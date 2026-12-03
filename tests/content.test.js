@@ -1,7 +1,15 @@
 // Run: node tests/content.test.js   (add --list to print every romanization for proofreading)
 global.window = global;
 const H = require('../js/hangul.js');
+global.Hangul = H;
+const Conj = require('../js/conjugate.js');
 require('../js/content-book.js');
+require('../js/book-kit.js');
+require('../js/book-a1.js');
+require('../js/book-a2a.js');
+require('../js/book-a2b.js');
+KIT.expand(BOOK, Conj);
+const VERBS = KIT.verbIndex(BOOK);
 require('../js/content-scenes.js');
 let fail = 0, pass = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('✗ ' + msg); } };
@@ -25,6 +33,36 @@ for (const ch of BOOK) {
   // ids unique
   const ids = ch.items.map(i => i.id);
   ok(new Set(ids).size === ids.length, `${ch.id} duplicate item ids: ${ids.filter((x, i) => ids.indexOf(x) !== i)}`);
+}
+
+// 1b) chapters 6–20: fills, conjugation drills, tables
+const JAMO = /[ㄱ-ㅎㅏ-ㅣ]/;
+ok(BOOK.length === 20 && BOOK.every((c, i) => c.n === i + 1), `20 chapters numbered in order (got ${BOOK.map(c => c.n)})`);
+const allIds = BOOK.flatMap(c => c.items.map(i => i.id).concat((c.quizzes || []).map(q => q.id)));
+ok(new Set(allIds).size === allIds.length, `item/quiz ids unique across the book: ${allIds.filter((x, i) => allIds.indexOf(x) !== i).slice(0, 5)}`);
+for (const ch of BOOK) {
+  for (const it of ch.items) {
+    if (it.kind === 'fill') {
+      ok(it.ko.split('__').length === 2, `${it.id} has exactly one blank`);
+      ok(!it.wrong.includes(it.answer) && new Set(it.wrong).size === it.wrong.length && it.wrong.length >= 2, `${it.id} distractors distinct and ≠ answer`);
+      ok(!!it.en && !!it.explain, `${it.id} has English and explanation`);
+      ok(H.check(H.romanize(it.answer), [it.answer]).result !== 'wrong', `${it.id} romanized answer "${H.romanize(it.answer)}" accepted`);
+    }
+    if (it.kind === 'conj') {
+      ok(!JAMO.test(it.ko), `${it.id} no stray jamo: ${it.ko}`);
+      const w = Conj.wrongForms(it.base, it.form, it.type, it.verb);
+      ok(!w.includes(it.ko), `${it.id} wrong forms exclude answer`);
+    }
+  }
+  for (const q of ch.quizzes || []) ok(q.answer >= 0 && q.answer < q.options.length && new Set(q.options).size === q.options.length, `${q.id} options valid`);
+  for (const l of ch.lessons) for (const p of l.pages) for (const b of p.blocks) {
+    if (b.t === 'conjtable') for (const base of b.verbs) for (const f of b.forms) {
+      ok(!!Conj.FORMS[f], `${l.id} table form ${f} exists`);
+      const v = VERBS[base]; ok(!!v, `${l.id} table verb ${base} is in a chapter verb list`);
+      if (v && Conj.FORMS[f]) ok(!JAMO.test(Conj.conjugate(base, f, v.type, v)), `${l.id} ${base} ${f}`);
+    }
+    if (b.t === 'check') ok(new Set(b.options).size === b.options.length, `${l.id} check options distinct`);
+  }
 }
 
 // 2) scenes: graph is valid, hint answers and correct chips are accepted

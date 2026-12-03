@@ -1,13 +1,16 @@
 /* 한국어 두 길 — main app */
 (function () {
   'use strict';
-  const H = window.Hangul, S = window.Speech, BOOK = window.BOOK, SCENES = window.SCENES;
+  const H = window.Hangul, S = window.Speech, BOOK = window.BOOK, SCENES = window.SCENES, C = window.Conj;
+  // turn each chapter's verb list into conjugation drills
+  KIT.expand(BOOK, C);
+  const VERBS = KIT.verbIndex(BOOK);
 
   // ===========================================================================
   // Storage
   const KEY = 'korean-two-paths-v1';
   const DEFAULT = {
-    lessons: {}, srs: {}, best: {}, scenes: {},
+    lessons: {}, srs: {}, best: {}, scenes: {}, exams: [],
     settings: { nameKo: '', countryKo: '', romaji: 'show', rate: 0.9, unlockAll: false, mic: true },
     streak: { last: null, count: 0 },
   };
@@ -15,6 +18,7 @@
   try { state = Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(KEY) || '{}')); }
   catch (e) { state = JSON.parse(JSON.stringify(DEFAULT)); }
   state.settings = Object.assign({}, DEFAULT.settings, state.settings || {});
+  if (!Array.isArray(state.exams)) state.exams = [];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } };
   S.rate = state.settings.rate;
 
@@ -128,11 +132,12 @@
     const h = location.hash.replace(/^#\/?/, '') || 'home';
     const [name, ...args] = h.split('/');
     const fn = routes[name] || routes.home;
+    clearInterval(examTick);
     window.scrollTo(0, 0);
     $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (TAB_OF[name] || 'home')));
     fn(...args);
   }
-  const TAB_OF = { home: 'home', book: 'book', chapter: 'book', lesson: 'book', review: 'review', live: 'live', scene: 'live', settings: 'settings' };
+  const TAB_OF = { home: 'home', book: 'book', chapter: 'book', lesson: 'book', review: 'review', live: 'live', scene: 'live', settings: 'settings', exam: 'exam', examedit: 'exam', examtake: 'exam', examresult: 'exam' };
   window.addEventListener('hashchange', render);
 
   function topbar(title, backHash, opts) {
@@ -183,6 +188,10 @@
         <span class="d-num">${due}</span>
         <span class="d-text"><b>Daily review</b><br>${due ? `${due} card${due > 1 ? 's' : ''} ready to refresh` : 'Nothing due — practice anyway'}</span>
       </a>
+      <a class="daily examcard" href="#/exam">
+        <span class="d-num">시험</span>
+        <span class="d-text"><b>TOPIK I practice exam</b><br>${state.exams.some(e => e.attempts.length) ? 'See your scores or take another paper' : 'Take a real past paper and see if you reach level 2 (A2)'}</span>
+      </a>
       ${!S.hasKoreanVoice ? `<p class="warn">No Korean voice was found on this device, so audio may not play. See <a href="#/settings">Settings</a> for how to add one.</p>` : ''}
     `;
   };
@@ -205,7 +214,7 @@
           ${un ? '' : `<span class="lockic">${ICON.lock}</span>`}
         </a></li>`;
       }).join('')}
-      <li class="soon">More chapters coming: particles, verbs & the polite present, past tense, numbers, negation…</li></ol>`;
+      <li class="soon">Chapters 1–20 cover the grammar and vocabulary of TOPIK I (levels 1–2, about A1–A2). Test yourself in <a href="#/exam">Exam</a>.</li></ol>`;
   };
 
   routes.chapter = function (id) {
@@ -291,6 +300,8 @@
         <tbody>${b.rows.map(r => `<tr>${r.map(c => `<td>${rich(esc(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
       case 'triples': return `<div class="triples"><div class="tr-head"><span>plain</span><span>aspirated</span><span>tense</span></div>${b.items.map(row => `
         <div class="tr-row">${row.map(w => w ? `<button class="tr-cell" data-say="${esc(w.ko)}"><b>${esc(w.ko)}</b><small>${esc(w.en)}</small></button>` : '<span class="tr-cell empty">—</span>').join('')}</div>`).join('')}</div>`;
+      case 'conjtable': return `<div class="tablewrap"><table class="conjtable"><thead><tr><th>verb</th>${b.forms.map(f => `<th>${esc(C.FORMS[f].label)}</th>`).join('')}</tr></thead>
+        <tbody>${b.verbs.map(base => { const v = VERBS[base] || { base, type: 'reg' }; return `<tr><td><span class="kw" data-say="${esc(base)}">${esc(base)}</span>${v.en ? `<small>${esc(v.en)}</small>` : ''}</td>${b.forms.map(f => { const x = C.conjugate(base, f, v.type, v); return `<td><span class="kw" data-say="${esc(x)}">${esc(x)}</span></td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>`;
       case 'check': return `<div class="check" data-answer="${b.answer}" data-explain="${esc(b.explain || '')}">
         <p class="cq">✏️ ${rich(esc(b.q))}</p>
         <div class="opts">${b.options.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join('')}</div>
@@ -353,7 +364,13 @@
     const unseen = shuffle(pool.filter(it => !state.srs[it.id]));
     const rest = shuffle(pool.filter(it => state.srs[it.id] && !isDue(it.id)));
     const order = dailyMode ? [...due, ...rest, ...unseen] : [...due, ...unseen, ...rest];
-    const chosen = order.slice(0, size);
+    // generated verb drills are numerous: keep them to at most 40% of a session
+    const chosen = []; let nConj = 0;
+    for (const it of order) {
+      if (chosen.length >= size) break;
+      if (it.kind === 'conj') { if (nConj >= Math.ceil(size * 0.4)) continue; nConj++; }
+      chosen.push(it);
+    }
     return shuffle(chosen).map(it => makeQuestion(it, pool)).filter(Boolean);
   }
 
@@ -378,6 +395,8 @@
       sound: ['pron-pick', 'pron-pick', 'listen-word'],
       phrase: ['phrase-meaning', 'meaning-phrase', 'build', 'type-phrase'].concat(S.canListen && state.settings.mic ? ['say'] : []),
       quiz: ['quiz'],
+      fill: ['fill-mc', 'fill-mc', 'fill-type'],
+      conj: ['conj-mc', 'conj-mc', 'conj-type'],
     };
     const t = pick(typesFor[it.kind] || ['quiz']);
     const base = { id: it.id, item: it };
@@ -428,12 +447,31 @@
         const opts = [it.pron, ...it.wrong.filter(w => w !== it.pron)].slice(0, 3);
         return mc(`<span class="qko">${esc(it.ko)}</span>${it.en ? `<small>${esc(it.en)}</small>` : ''}How is it pronounced?`, `[${it.pron}]`, opts.slice(1).map(o => `[${o}]`), Object.assign(base, { audioAfter: it.ko }));
       }
+      case 'fill-mc': {
+        const opts = [...new Set(it.wrong.filter(w => w !== it.answer))].slice(0, 3);
+        return Object.assign(mc(`${blankSentence(it)}Choose the missing part`, it.answer, opts), base, { audioAfter: fullSentence(it), explain: it.explain });
+      }
+      case 'fill-type':
+        return Object.assign(base, { type: 'type-ko', prompt: `${blankSentence(it)}Type the missing part`, accept: [it.answer], strict: true, audioAfter: fullSentence(it), explain: it.explain });
+      case 'conj-mc': case 'conj-type': {
+        const prompt = `<span class="qko" data-say="${esc(it.base)}">${esc(it.base)}</span><small>${esc(it.verb.en || '')}</small>Make the <b>${esc(it.label)}</b> form`;
+        if (t === 'conj-type') return Object.assign(base, { type: 'type-ko', prompt, accept: [it.ko], strict: true, audioAfter: it.ko });
+        const wrongs = C.wrongForms(it.base, it.form, it.type, it.verb);
+        for (const f of ['present', 'past', 'future', 'if', 'formal']) { if (wrongs.length >= 3) break; const x = C.conjugate(it.base, f, it.type, it.verb); if (x !== it.ko && !wrongs.includes(x)) wrongs.push(x); }
+        return Object.assign(mc(prompt, it.ko, shuffle(wrongs).slice(0, 3)), base, { audioAfter: it.ko });
+      }
       case 'quiz': {
         const correct = it.options[it.answer];
         return Object.assign(mc(esc(it.q), correct, it.options.filter((_, i) => i !== it.answer)), base, { explain: it.explain });
       }
     }
     return null;
+  }
+
+  const fullSentence = it => it.full.replace(/\s*\(.*?\)/g, '');
+  function blankSentence(it) {
+    const [a, b] = it.ko.split('__');
+    return `<span class="qko fillq">${esc(a)}<span class="blank">　　</span>${esc(b)}</span><small>${esc(it.en)}</small>`;
   }
 
   // --- session runner
@@ -456,7 +494,7 @@
           <div class="score"><b>${score}</b>/${questions.length}</div>
           <p class="big2">${pct >= 0.9 ? '완벽해요! Perfect!' : pct >= 0.7 ? '잘했어요! Well done!' : '괜찮아요 — keep going!'}</p>
           ${mistakes.length ? `<div class="mistakes"><h3>To look at again</h3><ul>${mistakes.map(q => {
-            const it = q.item; return `<li data-say="${esc(it.say || it.ko || '')}"><b>${esc(it.ko || '')}</b> ${it.ko ? rom(it.ko, it.rom) : ''} <span>${esc(it.en || it.q || '')}</span></li>`;
+            const it = q.item.kind === 'fill' ? Object.assign({}, q.item, { ko: fullSentence(q.item) }) : q.item; return `<li data-say="${esc(it.say || it.ko || '')}"><b>${esc(it.ko || '')}</b> ${it.ko ? rom(it.ko, it.rom) : ''} <span>${esc(it.en || it.q || '')}</span></li>`;
           }).join('')}</ul></div>` : ''}
           <div class="stack"><button class="btn primary" id="again">Practise again</button>
           <a class="btn ghost" href="#/${opts.back}">Done</a></div></section>`;
@@ -481,7 +519,7 @@
     const reveal = (ok, html) => {
       answered = true;
       fb.className = 'feedback show ' + (ok === true ? 'ok' : ok === 'close' ? 'close' : 'bad');
-      const it = q.item;
+      const it = q.item.kind === 'fill' ? Object.assign({}, q.item, { ko: fullSentence(q.item) }) : q.item;
       const korean = it.ko && it.kind !== 'quiz' ? `<div class="fb-ko" data-say="${esc(it.say || it.ko)}">${esc(it.ko)} ${it.pron ? `<span class="pron">[${esc(it.pron)}]</span>` : ''} ${rom(it.ko, it.kind === 'letter' ? it.rom : null)} ${speakBtn(it.say || it.ko, 'mini')}</div>` : '';
       fb.innerHTML = `<p class="fb-title">${ok === true ? 'Correct! 맞아요' : ok === 'close' ? 'Almost!' : 'Not quite'}</p>${html || ''}${korean}
         ${q.explain ? `<p class="fb-ex">${esc(q.explain)}</p>` : ''}<button class="btn primary" id="cont">Continue</button>`;
@@ -907,6 +945,235 @@
 
   // ===========================================================================
   // SETTINGS
+  // ===========================================================================
+  // EXAM — answer sheet for a real TOPIK I past paper, marked with the official key
+  const EX = {
+    L: { name: 'Listening', ko: '듣기', from: 0, n: 30, min: 40 },
+    R: { name: 'Reading', ko: '읽기', from: 30, n: 40, min: 60 },
+  };
+  const BUB = ['', '①', '②', '③', '④'];
+  let examTick = null;
+  const examById = id => state.exams.find(e => e.id === id);
+  const keyDone = (e, part) => e.key.slice(EX[part].from, EX[part].from + EX[part].n).every(x => x >= 1 && x <= 4);
+  /** Parse "3 1 4 2…", "3142…" or "③①④②…" into a list of 1–4 */
+  const parseKey = str => String(str).replace(/[①②③④]/g, c => BUB.indexOf(c)).replace(/[^1-4]/g, '').split('').map(Number);
+  const parsePoints = str => (String(str).match(/\d+(\.\d+)?/g) || []).map(Number);
+  const ptsOf = (e, i) => e.points ? e.points[i] : (i < 30 ? 100 / 30 : 2.5);
+
+  function markExam(e, answers) {
+    const res = { L: null, R: null, wrong: [], estimate: !e.points };
+    for (const part of ['L', 'R']) {
+      if (!keyDone(e, part)) continue;
+      let pts = 0, right = 0;
+      for (let i = EX[part].from; i < EX[part].from + EX[part].n; i++) {
+        if (answers[i] === e.key[i]) { pts += ptsOf(e, i); right++; }
+        else res.wrong.push({ q: i + 1, you: answers[i] || 0, key: e.key[i], pts: ptsOf(e, i) });
+      }
+      res[part] = { pts: Math.round(pts), right, n: EX[part].n };
+    }
+    res.complete = !!(res.L && res.R);
+    res.total = (res.L ? res.L.pts : 0) + (res.R ? res.R.pts : 0);
+    res.level = !res.complete ? null : res.total >= 140 ? 2 : res.total >= 80 ? 1 : 0;
+    return res;
+  }
+
+  routes.exam = function () {
+    const list = state.exams;
+    view().innerHTML = topbar('Exam', 'home') + `
+      <section class="pagehead"><p class="eyebrow">시험 · TOPIK I practice</p><h1>Do I pass A2?</h1>
+      <p class="lede">Sit a real past TOPIK I paper with this app as your answer sheet. It times you like the real exam and marks you with the official answer key.</p></section>
+      <div class="exam-how">
+        <h3>How it works</h3>
+        <ol>
+          <li>Download a TOPIK I past paper from the official site, <a href="https://www.topik.go.kr" target="_blank" rel="noopener">topik.go.kr</a> (menu <b>학습자료 → 기출문제</b>). Each paper has a question booklet (PDF), the listening audio (MP3) and the answer key (정답).</li>
+          <li>Add the paper here and type in the answer key — or skip that and add it after the exam so you can’t peek.</li>
+          <li>Play the audio, read the booklet, and mark your answers ①–④ here. Listening: 30 questions, 40 min. Reading: 40 questions, 60 min.</li>
+          <li>See your score out of 200: <b>80+ = level 1</b>, <b>140+ = level 2 (≈ A2)</b>.</li>
+        </ol>
+      </div>
+      <ol class="exams">${list.map(e => {
+        const last = e.attempts[e.attempts.length - 1];
+        const r = last && markExam(e, last.answers);
+        return `<li class="exam-row">
+          <div><b>${esc(e.title)}</b><br><small>${e.attempts.length ? `${e.attempts.length} attempt${e.attempts.length > 1 ? 's' : ''}${r && r.complete ? ` · last: ${r.total}/200 · ${r.level ? 'Level ' + r.level : 'no level'}` : ''}` : 'Not taken yet'}${keyDone(e, 'L') && keyDone(e, 'R') ? '' : ' · <span class="warnc">answer key missing</span>'}</small></div>
+          <div class="row">
+            ${e.draft ? `<a class="btn primary" href="#/examtake/${e.id}">Resume</a>` : `<a class="btn primary" href="#/examtake/${e.id}">Take it</a>`}
+            ${last ? `<a class="btn ghost" href="#/examresult/${e.id}/${e.attempts.length - 1}">Results</a>` : ''}
+            <a class="btn ghost" href="#/examedit/${e.id}">Key</a>
+          </div></li>`;
+      }).join('') || '<li class="soon">No papers yet.</li>'}</ol>
+      <a class="btn primary wide" href="#/examedit/new">+ Add a past paper</a>
+      <p class="note">The app can’t download the papers for you: the official site doesn’t allow automatic downloads. Everything you enter stays on this device.</p>`;
+  };
+
+  // --- add / edit a paper and its key
+  routes.examedit = function (id) {
+    const isNew = id === 'new';
+    const e = isNew ? { id: 'e' + Date.now(), title: '', key: Array(70).fill(0), points: null, attempts: [], draft: null } : examById(id);
+    if (!e) return go('#/exam');
+    const key = e.key.slice();
+    const keyStr = part => key.slice(EX[part].from, EX[part].from + EX[part].n).map(x => x || '·').join('');
+    view().innerHTML = topbar(isNew ? 'Add a paper' : 'Answer key', 'exam') + `
+      <section class="pagehead"><p class="eyebrow">시험 · Paper</p><h1>${isNew ? 'Add a past paper' : esc(e.title)}</h1></section>
+      <form class="examform" autocomplete="off">
+        <label class="field"><span>Name of the paper</span><input id="title" class="txt" placeholder="e.g. TOPIK I · 91st exam" value="${esc(e.title)}" required></label>
+        <p class="note">Answer key: from the 정답 file of the same exam. You can leave it empty and add it after you’ve taken the exam.</p>
+        ${['L', 'R'].map(part => `
+          <fieldset class="keyset"><legend>${EX[part].name} ${EX[part].ko} · questions ${EX[part].from + 1}–${EX[part].from + EX[part].n}</legend>
+            <label class="field"><span>Type or paste the answers in order (e.g. <code>3142…</code> or <code>③①④②…</code>)</span>
+            <input class="txt keytxt" data-part="${part}" inputmode="numeric" value="${keyStr(part).replace(/·/g, '').length ? keyStr(part) : ''}"></label>
+            <p class="count" data-part="${part}"></p>
+          </fieldset>`).join('')}
+        <details ${e.points ? 'open' : ''}><summary>Points per question (optional, for an exact score)</summary>
+          <p class="note">Questions are worth different points (배점), shown in the answer key. Enter them in order, separated by spaces. Without them the score is an estimate (each question weighted equally).</p>
+          ${['L', 'R'].map(part => `<label class="field"><span>${EX[part].name} (${EX[part].n} numbers, total 100)</span>
+            <input class="txt ptstxt" data-part="${part}" inputmode="numeric" value="${e.points ? e.points.slice(EX[part].from, EX[part].from + EX[part].n).join(' ') : ''}"></label>
+            <p class="count pcount" data-part="${part}"></p>`).join('')}
+        </details>
+        <p class="formerr"></p>
+        <div class="row"><button class="btn primary">Save</button>${isNew ? '' : '<button type="button" class="btn ghost danger" id="del">Delete paper</button>'}</div>
+      </form>`;
+    const upd = () => {
+      $$('.keytxt').forEach(inp => {
+        const part = inp.dataset.part, got = parseKey(inp.value), n = EX[part].n;
+        $(`.count[data-part="${part}"]`).innerHTML = got.length === 0 ? 'Empty — you can add it later.' : got.length === n ? `✓ ${n} answers` : `<span class="warnc">${got.length} of ${n} answers</span>`;
+      });
+      $$('.ptstxt').forEach(inp => {
+        const part = inp.dataset.part, got = parsePoints(inp.value), sum = got.reduce((a, b) => a + b, 0);
+        $(`.pcount[data-part="${part}"]`).innerHTML = !got.length ? '' : got.length === EX[part].n && sum === 100 ? `✓ ${got.length} numbers, total 100` : `<span class="warnc">${got.length} numbers, total ${sum}</span>`;
+      });
+    };
+    $$('.keytxt, .ptstxt').forEach(i => i.oninput = upd); upd();
+    $('form').onsubmit = ev => {
+      ev.preventDefault();
+      const err = $('.formerr'); err.textContent = '';
+      const title = $('#title').value.trim();
+      if (!title) { err.textContent = 'Give the paper a name.'; return; }
+      const newKey = Array(70).fill(0);
+      for (const inp of $$('.keytxt')) {
+        const part = inp.dataset.part, got = parseKey(inp.value);
+        if (got.length && got.length !== EX[part].n) { err.textContent = `${EX[part].name}: ${got.length} answers — it needs exactly ${EX[part].n} (or leave it empty).`; return; }
+        got.forEach((x, i) => newKey[EX[part].from + i] = x);
+      }
+      let points = null;
+      const pl = parsePoints($('.ptstxt[data-part="L"]').value), pr = parsePoints($('.ptstxt[data-part="R"]').value);
+      if (pl.length || pr.length) {
+        for (const [part, got] of [['L', pl], ['R', pr]]) {
+          const sum = got.reduce((a, b) => a + b, 0);
+          if (got.length !== EX[part].n || sum !== 100) { err.textContent = `${EX[part].name} points: need ${EX[part].n} numbers adding up to 100 (you have ${got.length}, total ${sum}).`; return; }
+        }
+        points = [...pl, ...pr];
+      }
+      Object.assign(e, { title, key: newKey, points });
+      if (isNew) state.exams.push(e);
+      save(); toast('Saved');
+      go('#/exam');
+    };
+    const del = $('#del');
+    if (del) del.onclick = () => {
+      if (!confirm(`Delete “${e.title}” and its results?`)) return;
+      state.exams = state.exams.filter(x => x !== e); save(); go('#/exam');
+    };
+  };
+
+  // --- taking the exam
+  routes.examtake = function (id) {
+    const e = examById(id);
+    if (!e) return go('#/exam');
+    if (!e.draft) {
+      view().innerHTML = topbar(esc(e.title), 'exam') + `
+        <section class="pagehead"><p class="eyebrow">시험 · Before you start</p><h1>${esc(e.title)}</h1></section>
+        <div class="exam-how"><ol>
+          <li>Have the question booklet (PDF) open — printed, or on another screen.</li>
+          <li>Have the listening MP3 ready. Start it when you start the listening section; don’t pause it.</li>
+          <li>Part 1 · Listening 듣기: questions 1–30, <b>40 minutes</b>.</li>
+          <li>Part 2 · Reading 읽기: questions 31–70, <b>60 minutes</b>.</li>
+          <li>Tap ①②③④ to answer. Your answers are saved as you go, so you can leave and come back.</li>
+        </ol></div>
+        <label class="switch"><input type="checkbox" id="timed" checked> Use the timer (recommended)</label>
+        <button class="btn primary wide" id="start">Start listening ▶</button>`;
+      $('#start').onclick = () => {
+        e.draft = { answers: Array(70).fill(0), part: 'L', started: Date.now(), timed: $('#timed').checked };
+        save(); routes.examtake(id);
+      };
+      return;
+    }
+    const d = e.draft, P = EX[d.part];
+    view().innerHTML = topbar(`${P.name} ${P.ko}`, 'exam') + `
+      <div class="examhead">
+        <div><b>${esc(e.title)}</b><br><small>Part ${d.part === 'L' ? 1 : 2} of 2 · questions ${P.from + 1}–${P.from + P.n}</small></div>
+        ${d.timed ? '<div class="timer" aria-live="off"></div>' : ''}
+      </div>
+      <p class="answered"></p>
+      <ol class="sheet">${Array.from({ length: P.n }, (_, k) => {
+        const i = P.from + k;
+        return `<li class="sq"><span class="qn">${i + 1}</span>${[1, 2, 3, 4].map(c => `<button class="bub ${d.answers[i] === c ? 'on' : ''}" data-i="${i}" data-c="${c}" aria-label="Question ${i + 1}, answer ${c}">${BUB[c]}</button>`).join('')}</li>`;
+      }).join('')}</ol>
+      <button class="btn primary wide" id="next">${d.part === 'L' ? 'Finish listening → start reading' : 'Finish the exam and see my score'}</button>`;
+    const count = () => {
+      const n = d.answers.slice(P.from, P.from + P.n).filter(Boolean).length;
+      $('.answered').textContent = `${n} of ${P.n} answered`;
+    };
+    count();
+    $('.sheet').onclick = ev => {
+      const b = ev.target.closest('.bub'); if (!b) return;
+      const i = +b.dataset.i, c = +b.dataset.c;
+      d.answers[i] = d.answers[i] === c ? 0 : c;
+      $$(`.bub[data-i="${i}"]`).forEach(x => x.classList.toggle('on', +x.dataset.c === d.answers[i]));
+      save(); count();
+    };
+    const advance = auto => {
+      clearInterval(examTick);
+      if (d.part === 'L') { d.part = 'R'; d.started = Date.now(); save(); if (auto) toast('Time’s up for listening — on to reading'); routes.examtake(id); window.scrollTo(0, 0); }
+      else {
+        e.attempts.push({ date: new Date().toISOString(), answers: d.answers.slice(), timed: d.timed });
+        e.draft = null; bumpStreak(); save();
+        if (auto) toast('Time’s up!');
+        go(`#/examresult/${e.id}/${e.attempts.length - 1}`);
+      }
+    };
+    $('#next').onclick = () => {
+      const blank = d.answers.slice(P.from, P.from + P.n).filter(x => !x).length;
+      if (blank && !confirm(`${blank} question${blank > 1 ? 's are' : ' is'} still blank. In the real exam a guess can’t hurt you. Finish anyway?`)) return;
+      advance(false);
+    };
+    if (d.timed) {
+      const tick = () => {
+        const left = Math.max(0, d.started + P.min * 60000 - Date.now());
+        const el = $('.timer'); if (!el) return clearInterval(examTick);
+        el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+        el.classList.toggle('low', left < 5 * 60000);
+        if (left <= 0) advance(true);
+      };
+      tick(); examTick = setInterval(tick, 1000);
+    }
+  };
+
+  // --- results
+  routes.examresult = function (id, n) {
+    const e = examById(id), a = e && e.attempts[+n];
+    if (!a) return go('#/exam');
+    const r = markExam(e, a.answers);
+    const date = new Date(a.date).toLocaleDateString();
+    const part = p => r[p] ? `<div class="pscore"><span>${EX[p].name} ${EX[p].ko}</span><b>${r[p].pts}<small>/100</small></b><small>${r[p].right}/${r[p].n} correct</small></div>`
+      : `<div class="pscore"><span>${EX[p].name} ${EX[p].ko}</span><b>–</b><small>no answer key yet</small></div>`;
+    const verdict = r.level === 2 ? ['pass2', '2급 · Level 2', 'You passed level 2 — that’s about A2. 축하해요!']
+      : r.level === 1 ? ['pass1', '1급 · Level 1', `You reached level 1. You need ${140 - r.total} more points for level 2.`]
+      : ['fail', 'No level yet', `Level 1 needs 80 points — you’re ${80 - r.total} away. Keep going with the Book!`];
+    view().innerHTML = topbar('Results', 'exam') + `
+      <section class="pagehead"><p class="eyebrow">${esc(e.title)} · ${date}</p><h1>Your result</h1></section>
+      ${r.complete ? `<div class="verdict ${verdict[0]}"><div class="vt">${r.total}<small>/200</small></div><div><b>${verdict[1]}</b><br>${verdict[2]}</div></div>`
+        : `<div class="verdict"><div><b>Add the answer key to see your score.</b><br>Your answers are saved.</div><a class="btn primary" href="#/examedit/${e.id}">Add the key</a></div>`}
+      ${r.estimate && (r.L || r.R) ? '<p class="note">⚠︎ Estimated score: points per question weren’t entered, so every question counts the same. Add the points under “Key” for an exact score.</p>' : ''}
+      <div class="pscores">${part('L')}${part('R')}</div>
+      ${r.wrong.length ? `<h3>Questions to look at again</h3>
+        <div class="tablewrap"><table class="wrongs"><thead><tr><th>No.</th><th>Section</th><th>Yours</th><th>Answer</th>${e.points ? '<th>Points</th>' : ''}</tr></thead><tbody>
+        ${r.wrong.map(w => `<tr><td>${w.q}</td><td>${w.q <= 30 ? '듣기' : '읽기'}</td><td>${w.you ? BUB[w.you] : '—'}</td><td><b>${BUB[w.key]}</b></td>${e.points ? `<td>${w.pts}</td>` : ''}</tr>`).join('')}
+        </tbody></table></div>` : ''}
+      ${e.attempts.length > 1 ? `<h3>All attempts</h3><ul class="attempts">${e.attempts.map((x, k) => { const m = markExam(e, x.answers); return `<li><a href="#/examresult/${e.id}/${k}">${new Date(x.date).toLocaleDateString()} — ${m.complete ? `${m.total}/200` : 'not marked'}</a></li>`; }).join('')}</ul>` : ''}
+      <div class="stack"><a class="btn primary" href="#/examtake/${e.id}">Take it again</a><a class="btn ghost" href="#/exam">All papers</a></div>`;
+  };
+
   routes.settings = function () {
     const s = state.settings;
     view().innerHTML = topbar('Settings', 'home', { right: '<span></span>' }) + `
@@ -949,7 +1216,11 @@
   // ===========================================================================
   // Boot
   const dictWords = [];
-  BOOK.forEach(ch => ch.items.forEach(it => { if (it.kind !== 'letter') dictWords.push(it.ko); }));
+  BOOK.forEach(ch => ch.items.forEach(it => {
+    if (it.kind === 'fill') dictWords.push(it.answer, ...fullSentence(it).replace(/[?.!,]/g, '').split(' '));
+    else if (it.kind !== 'letter') dictWords.push(it.ko);
+  }));
+  BOOK.forEach(ch => ch.lessons.forEach(l => l.pages.forEach(p => p.blocks.forEach(b => { if (b.t === 'phrases') b.items.forEach(x => dictWords.push(x.ko)); }))));
   SCENES.forEach(sc => Object.values(sc.steps).forEach(st => (st.responses || []).forEach(r => { if (Array.isArray(r.say)) dictWords.push(...r.say.filter(x => !x.includes('{'))); })));
   COUNTRIES.forEach(([c]) => dictWords.push(c));
   dictWords.push('저는', '사람이에요', '주세요', '있어요', '이에요', '예요', '씨');
