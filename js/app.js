@@ -139,6 +139,7 @@
     const [name, ...args] = h.split('/');
     const fn = routes[name] || routes.home;
     clearInterval(examTick);
+    if (name !== 'examtake') Booklet.close();
     window.scrollTo(0, 0);
     $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (TAB_OF[name] || 'home')));
     fn(...args);
@@ -1006,11 +1007,38 @@
             ${e.draft ? `<a class="btn primary" href="#/examtake/${e.id}">Resume</a>` : `<a class="btn primary" href="#/examtake/${e.id}">Take it</a>`}
             ${last ? `<a class="btn ghost" href="#/examresult/${e.id}/${e.attempts.length - 1}">Results</a>` : ''}
             ${e.builtin ? '' : `<a class="btn ghost" href="#/examedit/${e.id}">Key</a>`}
-          </div></li>`;
+          </div>
+          <div class="bk-slot" data-id="${e.id}" data-title="${esc(e.title)}"></div></li>`;
       }).join('') || '<li class="soon">No papers yet.</li>'}</ol>
       <a class="btn primary wide" href="#/examedit/new">+ Add a past paper</a>
-      <p class="note">The app can’t download the papers for you: the official site doesn’t allow automatic downloads. Everything you enter stays on this device.</p>`;
+      <p class="note">The app can’t download the papers for you: the official site doesn’t allow automatic downloads. Everything you enter — including attached booklets — stays on this device and is never uploaded.</p>`;
+    fillBookletSlots();
   };
+
+  // Booklet buttons: attach the question booklet (PDF) from this device, view it, or take it off
+  async function fillBookletSlots() {
+    const have = await Booklet.ids();
+    $$('.bk-slot').forEach(slot => {
+      const id = slot.dataset.id, on = have.includes(id);
+      slot.innerHTML = on
+        ? `<span class="bk-status">📖 Booklet attached</span><button class="linkbtn" data-bk="open">View</button><button class="linkbtn" data-bk="drop">Remove</button>`
+        : `<button class="linkbtn" data-bk="attach">📎 Attach the question booklet (PDF)</button>`;
+      slot.onclick = async ev => {
+        const act = ev.target.dataset && ev.target.dataset.bk;
+        if (act === 'attach' && await Booklet.pick(id)) { toast('Booklet saved on this device'); fillBookletSlots(); }
+        if (act === 'open') Booklet.open(id, slot.dataset.title);
+        if (act === 'drop' && confirm('Take the booklet off this device?')) { await Booklet.remove(id); Booklet.close(); fillBookletSlots(); }
+      };
+    });
+  }
+  async function bookletButton(e, el) {
+    const have = (await Booklet.ids()).includes(e.id);
+    el.innerHTML = have ? '<button class="btn ghost bk-toggle">📖 Booklet</button>' : '<button class="btn ghost bk-toggle">📎 Attach booklet</button>';
+    el.querySelector('button').onclick = async () => {
+      if (!have) { if (await Booklet.pick(e.id)) { toast('Booklet saved on this device'); bookletButton(e, el); Booklet.open(e.id, e.title); } return; }
+      if (Booklet.isOpen()) Booklet.close(); else Booklet.open(e.id, e.title);
+    };
+  }
 
   // --- add / edit a paper and its key
   routes.examedit = function (id) {
@@ -1097,19 +1125,21 @@
           <li>Part 2 · Reading 읽기: questions 31–70, <b>60 minutes</b>.</li>
           <li>Tap ①②③④ to answer. Your answers are saved as you go, so you can leave and come back.</li>
         </ol></div>
+        <div class="bk-slot" data-id="${e.id}" data-title="${esc(e.title)}"></div>
         <label class="switch"><input type="checkbox" id="timed" checked> Use the timer (recommended)</label>
         <button class="btn primary wide" id="start">Start listening ▶</button>`;
       $('#start').onclick = () => {
         e.draft = { answers: Array(70).fill(0), part: 'L', started: Date.now(), timed: $('#timed').checked };
         save(); routes.examtake(id);
       };
+      fillBookletSlots();
       return;
     }
     const d = e.draft, P = EX[d.part];
     view().innerHTML = topbar(`${P.name} ${P.ko}`, 'exam') + `
       <div class="examhead">
         <div><b>${esc(e.title)}</b><br><small>Part ${d.part === 'L' ? 1 : 2} of 2 · questions ${P.from + 1}–${P.from + P.n}</small></div>
-        ${d.timed ? '<div class="timer" aria-live="off"></div>' : ''}
+        <div class="eh-right"><span class="bk-btnslot"></span>${d.timed ? '<div class="timer" aria-live="off"></div>' : ''}</div>
       </div>
       <p class="answered"></p>
       <ol class="sheet">${Array.from({ length: P.n }, (_, k) => {
@@ -1117,6 +1147,7 @@
         return `<li class="sq"><span class="qn">${i + 1}</span>${[1, 2, 3, 4].map(c => `<button class="bub ${d.answers[i] === c ? 'on' : ''}" data-i="${i}" data-c="${c}" aria-label="Question ${i + 1}, answer ${c}">${BUB[c]}</button>`).join('')}</li>`;
       }).join('')}</ol>
       <button class="btn primary wide" id="next">${d.part === 'L' ? 'Finish listening → start reading' : 'Finish the exam and see my score'}</button>`;
+    bookletButton(e, $('.bk-btnslot'));
     const count = () => {
       const n = d.answers.slice(P.from, P.from + P.n).filter(Boolean).length;
       $('.answered').textContent = `${n} of ${P.n} answered`;
