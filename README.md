@@ -29,7 +29,8 @@ Audio uses the device's Korean text-to-speech voice. The microphone uses the bro
 | `js/content-scenes.js` | Role-play scenes (branching scripts) |
 | `js/speech.js` | Text-to-speech and speech recognition |
 | `js/app.js` | App: router, Book, Review Room, Live It, Exam, keyboard |
-| `tests/` | `node tests/hangul.test.js`, `node tests/conj.test.js` and `node tests/content.test.js` |
+| `js/exams.js` | Built-in past papers: official answer keys and points (TOPIK I 35th, B booklet) |
+| `tests/` | `node tests/hangul.test.js`, `node tests/conj.test.js`, `node tests/content.test.js`, `node tests/exams.test.js` |
 
 ## Accuracy
 - Pronunciation follows the National Institute of Korean Language's **Standard Pronunciation** rules (표준 발음법).

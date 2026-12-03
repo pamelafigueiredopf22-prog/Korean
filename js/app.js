@@ -19,6 +19,12 @@
   catch (e) { state = JSON.parse(JSON.stringify(DEFAULT)); }
   state.settings = Object.assign({}, DEFAULT.settings, state.settings || {});
   if (!Array.isArray(state.exams)) state.exams = [];
+  // built-in past papers (official keys): add them, and keep their key/points up to date
+  (window.BUILTIN_EXAMS || []).forEach(b => {
+    let e = state.exams.find(x => x.id === b.id);
+    if (!e) { e = { id: b.id, attempts: [], draft: null }; state.exams.unshift(e); }
+    Object.assign(e, { title: b.title, note: b.note, key: b.key.slice(), points: b.points.slice(), builtin: true });
+  });
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* private mode */ } };
   S.rate = state.settings.rate;
 
@@ -995,11 +1001,11 @@
         const last = e.attempts[e.attempts.length - 1];
         const r = last && markExam(e, last.answers);
         return `<li class="exam-row">
-          <div><b>${esc(e.title)}</b><br><small>${e.attempts.length ? `${e.attempts.length} attempt${e.attempts.length > 1 ? 's' : ''}${r && r.complete ? ` · last: ${r.total}/200 · ${r.level ? 'Level ' + r.level : 'no level'}` : ''}` : 'Not taken yet'}${keyDone(e, 'L') && keyDone(e, 'R') ? '' : ' · <span class="warnc">answer key missing</span>'}</small></div>
+          <div><b>${esc(e.title)}</b>${e.builtin ? ' <span class="badge">key included</span>' : ''}<br><small>${e.attempts.length ? `${e.attempts.length} attempt${e.attempts.length > 1 ? 's' : ''}${r && r.complete ? ` · last: ${r.total}/200 · ${r.level ? 'Level ' + r.level : 'no level'}` : ''}` : 'Not taken yet'}${keyDone(e, 'L') && keyDone(e, 'R') ? '' : ' · <span class="warnc">answer key missing</span>'}</small></div>
           <div class="row">
             ${e.draft ? `<a class="btn primary" href="#/examtake/${e.id}">Resume</a>` : `<a class="btn primary" href="#/examtake/${e.id}">Take it</a>`}
             ${last ? `<a class="btn ghost" href="#/examresult/${e.id}/${e.attempts.length - 1}">Results</a>` : ''}
-            <a class="btn ghost" href="#/examedit/${e.id}">Key</a>
+            ${e.builtin ? '' : `<a class="btn ghost" href="#/examedit/${e.id}">Key</a>`}
           </div></li>`;
       }).join('') || '<li class="soon">No papers yet.</li>'}</ol>
       <a class="btn primary wide" href="#/examedit/new">+ Add a past paper</a>
@@ -1010,7 +1016,7 @@
   routes.examedit = function (id) {
     const isNew = id === 'new';
     const e = isNew ? { id: 'e' + Date.now(), title: '', key: Array(70).fill(0), points: null, attempts: [], draft: null } : examById(id);
-    if (!e) return go('#/exam');
+    if (!e || e.builtin) return go('#/exam');
     const key = e.key.slice();
     const keyStr = part => key.slice(EX[part].from, EX[part].from + EX[part].n).map(x => x || '·').join('');
     view().innerHTML = topbar(isNew ? 'Add a paper' : 'Answer key', 'exam') + `
@@ -1083,6 +1089,7 @@
     if (!e.draft) {
       view().innerHTML = topbar(esc(e.title), 'exam') + `
         <section class="pagehead"><p class="eyebrow">시험 · Before you start</p><h1>${esc(e.title)}</h1></section>
+        ${e.note ? `<p class="warn">${esc(e.note)}</p>` : ''}
         <div class="exam-how"><ol>
           <li>Have the question booklet (PDF) open — printed, or on another screen.</li>
           <li>Have the listening MP3 ready. Start it when you start the listening section; don’t pause it.</li>
