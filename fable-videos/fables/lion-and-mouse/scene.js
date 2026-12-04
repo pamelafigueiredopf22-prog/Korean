@@ -1224,6 +1224,8 @@ function netRest(u, v, R) {
   const fold = (1 - prof / R.h) * (1 - v) * 10 * (0.6 + 0.4 * Math.sin(u * 17));   // where he is not, the net heaps in low folds
   return [x, lerp(hem - prof, hem, vv) - fold]; }
 NET.cutPoints = NET.cutList.map(([i, j]) => netNode(i, j + 0.5, NET.rect, 1, 0, 0, 0));   // page points of the ropes she bites
+// the page point of the c-th rope she bites, for any draped rect (e.g. one fitted to the lion's pose with rect.profile)
+export const netCutPoint = (c, R = NET.rect) => { const [i, j] = NET.cutList[Math.min(NET.cutList.length - 1, c)]; return netNode(i, j + 0.5, R, 1, 0, 0, 0); };
 function netNode(i, j, R, k, t, wiggle, slip) {
   const u = clamp((i + (j % 2 ? 0.5 : 0)) / (NET.NX - 0.5)), v = j / (NET.NY - 1), [rx, ry0] = netRest(u, v, R);
   const ry = ry0 + slip * R.h * 0.8 * (1 - v) + slip * 24;

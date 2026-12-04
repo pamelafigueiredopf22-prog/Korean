@@ -1,1144 +1,689 @@
-// The Lion and the Mouse: scenes, staging and timing.
-import { W, H, rng, paper, canvas, wash, ink, pool, strokes, ellipse, smooth, fluffy, sprite, drawSprite, bbox,
-  noise1, rgba, mix, tint, shade, clamp, lerp, ease, span, noiseTexture, glaze, shadeEdge, pencil, tuft } from '../../engine/watercolor.js';
-import { PAL, foliage, trunk, grass, flower, berries, mushroom, fern, hills, cloud, leaf, plant } from '../../engine/scenery.js';
-import { makeLion } from '../../engine/characters/lion.js';
-import { makeMouse } from '../../engine/characters/mouse.js';
-import { makeLionWalk } from '../../engine/characters/lion-walk.js';
-import { drawNet, drawNetBundle } from '../../engine/props.js';
-import { drawCaption } from '../../engine/stage.js';
+// The Lion and the Mouse: shots, camera, timing and acting (lion3 + mouse3 on the painted sets of scene.js).
+//
+// The cast are rigs, always drawn with drawAt (follow-through) from a pose FUNCTION of time, so every number eases and
+// nothing pops. Each place is one continuous performance (the glade at dusk, the forest, the mouse's home, the run,
+// the summer night); the shots are cameras on it, eased, cut or dissolved. Walks and runs are distance-driven (walk =
+// distance / stride, from a monotone distance curve), so feet never slide; on the run the ground itself scrolls under
+// her at exactly her speed. The mouse is drawn at half the lion's scale. Talking mouths follow the voice envelope of
+// whoever is speaking. The net is draped over the lion's actual outline every frame (rect.profile), and the ropes the
+// mouse bites are found on that same drape, so she gnaws where the rope really is; each snap lands on a narration beat.
+// Phrase onsets (WORD) were measured from the voice envelope (build/lion-and-mouse/timeline.json, 24 Hz).
+import { W, H, canvas, clamp, lerp, span, rgba, pool, ease } from '../../engine/watercolor.js';
+import { INK, cam, zzz, makeStage } from '../../engine/stage.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+import { makeMouse3, climbOffset, hopX } from '../../engine/characters/mouse3.js';
+import { view, GLADE, drawGlade, drawMoonPhases, RUN_PAN, runParallax, drawRunParallax, HILLS, drawHills, HOME, drawHome,
+  FOREST, NET, drawForest, netCutPoint, softStars } from './scene.js';
 
-const M = 96, MY = 54;              // layer margin for camera moves
-const LW = W + 2 * M, LH = H + 2 * MY;
-const INK = '#4a3226';
+let S;
+const R = {};
+const TAU = Math.PI * 2;
+const say = (id, t) => S.talking(id, t);
 
-let TL, L, ctx, PAPER, GRAIN, VIGNETTE, FRAME, FRAME_EDGE, bufA, bufB, mask, maskNoise;
-let S1, S2, TITLE, lionW, lionC, mouseW, mouseC;
-
-// ---------- timeline helpers ----------
-function line(id) { return L[id]; }
-function talking(id, t) {
-  const l = L[id]; if (!l || t < l.start || t > l.end) return 0;
-  const f = (t - l.start) * 24, i = Math.floor(f), k = f - i;
-  return lerp(l.env[i] || 0, l.env[i + 1] || 0, k);
-}
-function talk(ids, t) { return Math.max(...ids.map((id) => talking(id, t))); }
-// natural blinking: a quick close every few seconds
-function blink(t, seed) {
-  const period = 3.6 + noise1(seed, 3) * 2, ph = ((t + seed * 1.7) % period) / period * period;
-  return ph < 0.16 ? Math.sin((ph / 0.16) * Math.PI) : 0;
-}
-
-function layer(paintFn) {
-  const c = canvas(LW, LH), g = c.getContext('2d');
-  g.translate(M, MY); paintFn(g); return c;
-}
-function cam(g, c, p = 1) {
-  const z = 1 + (c.z - 1) * p;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2 - c.x * p, -H / 2 - c.y * p);
-}
-function drawLayer(g, c, img, p) { cam(g, c, p); g.drawImage(img, -M, -MY); }
-
-// ================= SCENE 1: golden evening, the lion asleep under his tree =================
-function paintScene1() {
-  const sky = layer((g) => {
-    const grd = g.createLinearGradient(0, -MY, 0, 760);
-    grd.addColorStop(0, '#e8c6ad'); grd.addColorStop(0.55, '#f2d4ae'); grd.addColorStop(1, '#f6e0b6');
-    g.fillStyle = grd; g.globalAlpha = 0.85; g.fillRect(-M, -MY, LW, LH); g.globalAlpha = 1;
-    wash(g, [[-M, -MY], [W + M, -MY], [W + M, 220], [-M, 300]], { color: '#e3b9a6', opacity: 0.35, seed: 3, bleed: 0.12, edge: 0 });
-    pool(g, 520, 600, 520, 300, '#fbd38a', 0.55);
-    pool(g, 520, 610, 180, 120, '#fff0c8', 0.6);
-  });
-  const clouds = [[300, 170, 190, 50, 1], [880, 110, 240, 55, 2], [1500, 200, 200, 45, 3], [1900, 120, 170, 40, 4], [-150, 260, 160, 40, 5]].map(([x, y, w, h, sd]) =>
-    ({ x, y, s: sprite({ x0: x - w, y0: y - h, x1: x + w, y1: y + h, w: 2 * w, h: 2 * h }, 1, (g) => cloud(g, x, y, w, h, { seed: sd * 13, color: sd % 2 ? '#f8e3d0' : '#f3d0bf' }), { granulate: false }) }));
-  const far = layer((g) => {
-    hills(g, 610, 70, '#c3a9b4', { seed: 4, opacity: 0.55, bumps: 3 });
-    // misty distant tree line
-    for (let i = 0; i < 26; i++) {
-      const x = -60 + i * 85 + noise1(i, 2) * 40, y = 600 + noise1(i, 5) * 30;
-      foliage(g, x, y - 20, 55, 45, { seed: 200 + i, haze: 0.62, hazeColor: '#e7cdb6', blobs: 4, opacity: 0.7, detail: false });
-    }
-    hills(g, 650, 40, '#b7b38e', { seed: 5, opacity: 0.55, bumps: 5 });
-  });
-  const mid = layer((g) => {
-    // slender background trees with branching crowns, softened by evening haze
-    const hz = { haze: 0.42, hazeColor: '#ecd2b4' };
-    for (const [x, h, sd, w] of [[110, 600, 1, 28], [400, 520, 3, 18], [1660, 560, 4, 22], [1880, 640, 5, 30]]) {
-      const base = 700, top = base - h;
-      trunk(g, [[x, base], [x + 6, base - h * 0.5], [x - 4, top + 60]], w, w * 0.45, { seed: sd * 7, ...hz });
-      trunk(g, [[x, base - h * 0.55], [x - 50, top + 90], [x - 90, top + 50]], w * 0.4, w * 0.15, { seed: sd * 7 + 1, ...hz });
-      trunk(g, [[x + 2, base - h * 0.62], [x + 55, top + 80], [x + 95, top + 60]], w * 0.4, w * 0.15, { seed: sd * 7 + 2, ...hz });
-      foliage(g, x - 80, top + 50, 120, 85, { seed: sd * 50, ...hz, blobs: 6, opacity: 0.8 });
-      foliage(g, x + 85, top + 60, 115, 80, { seed: sd * 50 + 1, ...hz, blobs: 6, opacity: 0.8 });
-      foliage(g, x, top - 10, 150, 105, { seed: sd * 50 + 2, ...hz, blobs: 7, opacity: 0.85 });
-    }
-    // soft bushes along the meadow edge
-    for (let i = 0; i < 9; i++) foliage(g, -40 + i * 250 + noise1(i, 9) * 80, 690, 120, 50, { seed: 400 + i, haze: 0.25, hazeColor: '#e9d2b0', blobs: 6, opacity: 0.75 });
-  });
-  const ground = layer((g) => {
-    wash(g, smooth([[-M - 50, 680], [400, 668], [900, 690], [1400, 676], [W + M + 50, 690], [W + M + 50, LH], [-M - 50, LH]]), { color: '#cdb478', opacity: 0.9, seed: 21, bleed: 0.02, layers: 24 });
-    wash(g, smooth([[-M - 50, 820], [600, 790], [1300, 820], [W + M + 50, 800], [W + M + 50, LH], [-M - 50, LH]]), { color: '#a9ae7f', opacity: 0.6, seed: 22, bleed: 0.03, layers: 20 });
-    wash(g, smooth([[-M - 50, 950], [700, 930], [1500, 960], [W + M + 50, 940], [W + M + 50, LH], [-M - 50, LH]]), { color: '#8f9a66', opacity: 0.45, seed: 23, bleed: 0.04, layers: 20 });
-    pool(g, 520, 720, 700, 120, '#fbd896', 0.35);
-    // warm shade under the big tree
-    pool(g, 1250, 830, 520, 80, '#6b5a3a', 0.25);
-    const r = rng(77);
-    // dappled light and leaf shade across the meadow
-    for (let i = 0; i < 26; i++) {
-      const x = r.range(-60, W + 60), y = r.range(720, 1060), sz = r.range(60, 170);
-      pool(g, x, y, sz, sz * 0.3, r() < 0.5 ? '#5f6b3a' : '#fbe2a0', r.range(0.12, 0.25));
-    }
-    strokes(g, [[-M, 700], [W + M, 700], [W + M, LH], [-M, LH]], { color: '#6f7d4c', count: 1400, len: 9, width: 1.1, alpha: 0.28, seed: 78, dir: () => -Math.PI / 2, curve: 0.4 });
-    strokes(g, [[-M, 700], [W + M, 700], [W + M, LH], [-M, LH]], { color: '#e9d79a', count: 500, len: 8, width: 1, alpha: 0.3, seed: 79, dir: () => -Math.PI / 2, curve: 0.4 });
-    for (let i = 0; i < 300; i++) {
-      const x = r.range(-80, W + 80), y = r.range(700, 1120);
-      if (x > 700 && x < 1560 && y < 860) continue; // keep the lion's bed clear
-      grass(g, x, y, { seed: 900 + i, h: 18 + (y - 700) * 0.09, n: 6, alpha: 0.55 });
-    }
-    for (let i = 0; i < 60; i++) {
-      const x = r.range(-60, W + 60), y = r.range(720, 1100);
-      if (x > 680 && x < 1580 && y < 870) continue;
-      const k = r();
-      if (k < 0.55) flower(g, x, y, { seed: 1200 + i, size: 4 + (y - 700) * 0.012, color: r.pick([PAL.pink, '#f1e2c8', '#e7a35a', '#d7b0c4']), stem: 8 + (y - 700) * 0.03 });
-      else if (k < 0.75) berries(g, x, y, { seed: 1300 + i, size: 3 + (y - 700) * 0.006 });
-    }
-  });
-  const bigTree = layer((g) => {
-    // roots and trunk of the lion's favourite old tree
-    trunk(g, [[1420, 800], [1400, 560], [1415, 300], [1395, 60], [1420, -80]], 170, 120, { seed: 31, under: true });
-    for (const [pts, w, sd] of [[[[1335, 795], [1290, 810], [1240, 818]], 40, 1], [[[1500, 795], [1550, 808], [1600, 815]], 40, 2], [[[1420, 800], [1440, 815], [1470, 822]], 30, 3]])
-      trunk(g, pts, w, 6, { seed: 40 + sd, under: true });
-    // a knot hole, cosy and dark
-    wash(g, ellipse(1435, 470, 22, 32, 20), { color: '#3c2a20', opacity: 0.85, seed: 33 });
-    ink(g, ellipse(1435, 470, 26, 36, 20), { alpha: 0.4, closed: true, seed: 34 });
-    // the long branch reaching over the lion
-    trunk(g, [[1380, 220], [1150, 170], [900, 150], [650, 165], [470, 140]], 60, 14, { seed: 35, under: true });
-    trunk(g, [[1050, 165], [980, 100], [940, 40]], 18, 5, { seed: 36 });
-    trunk(g, [[760, 160], [720, 205], [700, 250]], 12, 4, { seed: 37 });
-    // moss and mushrooms at the roots
-    for (const [x, y, sd, s] of [[1275, 815, 1, 1.0], [1300, 822, 2, 0.7], [1555, 812, 3, 0.9], [1585, 818, 4, 0.6], [1500, 805, 5, 0.55]]) mushroom(g, x, y, { seed: 60 + sd, s });
-    for (let i = 0; i < 6; i++) fern(g, 1600 + i * 30, 830, { seed: 70 + i, len: 120 + i * 10, angle: -1.9 + i * 0.25, curl: 0.6, color: PAL.moss });
-    for (let i = 0; i < 4; i++) fern(g, 1200 - i * 26, 830, { seed: 80 + i, len: 90, angle: -1.3 - i * 0.25, curl: -0.6, color: PAL.olive });
-  });
-  // canopy clusters along the top, each sways a little on its own
-  const canopy = [[420, 120, 170, 95], [640, 60, 220, 120], [900, 40, 240, 110], [1150, 70, 230, 120], [1400, 30, 300, 150], [1700, 70, 260, 140], [1900, 140, 200, 120], [760, 210, 120, 60], [1080, 180, 130, 70]].map(([x, y, rx, ry], i) =>
-    ({ x, y, s: sprite({ x0: x - rx, y0: y - ry, x1: x + rx, y1: y + ry, w: 2 * rx, h: 2 * ry }, 1, (g) => {
-      foliage(g, x, y, rx, ry, { seed: 500 + i * 11, colors: [PAL.olive, PAL.moss, PAL.ochre, PAL.sage, '#c98a4a'], blobs: 11, opacity: 0.88 });
-      for (let k = 0; k < 4; k++) leaf(g, x + (k - 1.5) * rx * 0.4, y + ry * 0.75 + (k % 2) * 12, 12, 0.3 * (k - 1.5), k % 2 ? PAL.ochre : PAL.olive);
-    }) }));
-  // foreground: lush clusters of leafy plants, ferns, berries and flowers that sway
-  const fg = [];
-  const r = rng(808);
-  const clusters = [[-30, 230, 1], [250, 150, 0], [560, 110, 0], [1380, 120, 0], [1640, 170, 1], [1930, 240, 1]];
-  for (const [i, [x, h, big]] of clusters.entries()) {
-    const y = H + 40;
-    fg.push({ x, y, ph: r() * 6, s: sprite({ x0: x - h * 1.3, y0: y - h * 1.35, x1: x + h * 1.3, y1: y + 10, w: h * 2.6, h: h * 1.35 + 10 }, 1, (g) => {
-      grass(g, x, y, { seed: 2000 + i, h: h * 0.7, n: 18, width: 4.5, alpha: 0.8, colors: [PAL.moss, PAL.deep, PAL.olive, '#7d8a52'] });
-      if (big) fern(g, x - h * 0.3, y, { seed: 2200 + i, len: h * 1.15, angle: -1.25, curl: 0.55, color: PAL.deep, alpha: 0.85, leaf: 1.6 });
-      plant(g, x, y, { seed: 2300 + i, h, n: big ? 7 : 5, under: true, colors: [PAL.moss, '#7f9a6a', PAL.olive, '#62774a'] });
-      if (i % 2) berries(g, x + h * 0.45, y - h * 0.55, { seed: 2400 + i, n: 5, size: 7 });
-      else flower(g, x - h * 0.4, y - h * 0.7, { seed: 2500 + i, size: 11, color: i % 3 ? '#f0e0c4' : PAL.pink, stem: h * 0.7 });
-      if (big) for (let k = 0; k < 3; k++) flower(g, x + (k - 1) * h * 0.35, y - h * (0.85 + k * 0.08), { seed: 2600 + i * 5 + k, size: 9, color: k % 2 ? PAL.pink : '#f3e6cc', stem: h * 0.8 });
-    }) });
-  }
-  for (let i = 0; i < 14; i++) {
-    const x = 120 + i * 130 + r.gauss(0, 25), y = H + 30, h = r.range(60, 110);
-    fg.push({ x, y, ph: r() * 6, s: sprite({ x0: x - h, y0: y - h * 1.2, x1: x + h, y1: y, w: 2 * h, h: h * 1.2 }, 1, (g) => {
-      grass(g, x, y, { seed: 2700 + i, h, n: 12, width: 4, alpha: 0.8, colors: [PAL.moss, PAL.deep, PAL.olive, '#7d8a52'] });
-    }, { granulate: false }) });
-  }
-  fg.sort((p, q) => q.s.h - p.s.h); // big clusters behind the small tufts
-  // sunbeams slanting through the canopy, painted once and softly blurred
-  const beams = canvas(W, H);
-  { const g = beams.getContext('2d'); g.filter = 'blur(28px)';
-    for (const [x0, w0, a] of [[380, 70, 0.5], [620, 120, 0.42], [900, 60, 0.35], [1120, 100, 0.3]]) {
-      const grd = g.createLinearGradient(x0, 0, x0 + 520, H);
-      grd.addColorStop(0, `rgba(255,236,190,${a})`); grd.addColorStop(0.7, `rgba(255,226,170,${a * 0.4})`); grd.addColorStop(1, 'rgba(255,220,160,0)');
-      g.fillStyle = grd; g.beginPath(); g.moveTo(x0, 150); g.lineTo(x0 + w0, 150); g.lineTo(x0 + w0 * 3 + 520, H); g.lineTo(x0 + 520, H); g.closePath(); g.fill();
-    } }
-  return { sky, clouds, far, mid, ground, bigTree, canopy, fg, beams };
-}
-
-function fireflies(g, t, n, area, seed, strength = 1) {
-  g.save(); g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < n; i++) {
-    const x = area.x0 + (area.x1 - area.x0) * noise1(t * 0.05 + i * 3.1, seed + i);
-    const y = area.y0 + (area.y1 - area.y0) * noise1(t * 0.04 + i * 5.7, seed + i + 50);
-    const glow = (0.5 + 0.5 * Math.sin(t * (0.8 + (i % 5) * 0.23) + i)) * strength;
-    if (glow < 0.05) continue;
-    const grd = g.createRadialGradient(x, y, 0, x, y, 18);
-    grd.addColorStop(0, `rgba(255,236,170,${0.75 * glow})`); grd.addColorStop(0.25, `rgba(255,210,120,${0.3 * glow})`); grd.addColorStop(1, 'rgba(255,200,100,0)');
-    g.fillStyle = grd; g.fillRect(x - 18, y - 18, 36, 36);
-  }
-  g.restore();
-}
-
-// dust motes drifting slowly in the sunbeams
-function motes(g, t, n, seed) {
-  g.save(); g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < n; i++) {
-    const u = noise1(i * 7.3, seed), v = ((t * 0.012 * (0.6 + noise1(i, seed + 3))) + noise1(i * 3.1, seed + 9)) % 1;
-    const x = 420 + u * 800 + v * 420 + Math.sin(t * 0.3 + i) * 12, y = 180 + v * 760;
-    const a = Math.sin(v * Math.PI) * (0.35 + 0.35 * Math.sin(t * 1.3 + i * 2));
-    if (a <= 0.02) continue;
-    g.fillStyle = `rgba(255,240,205,${a})`; g.beginPath(); g.arc(x, y, 1.2 + (i % 3) * 0.6, 0, 7); g.fill();
-  }
-  g.restore();
-}
-
-function zzz(g, t, x, y, t0, t1) {
-  if (t < t0 || t > t1) return;
-  g.save();
-  for (let k = 0; k < 3; k++) {
-    const ph = ((t - t0) / 3.2 + k / 3) % 1;
-    const a = Math.sin(ph * Math.PI) * clamp((t1 - t) / 1.2) * clamp((t - t0) / 1.5);
-    g.globalAlpha = a * 0.75;
-    g.fillStyle = INK;
-    g.font = `italic ${22 + ph * 26}px "Fell"`;
-    g.fillText('z', x + ph * 70 + Math.sin(ph * 6) * 8, y - ph * 120);
-  }
-  g.restore();
-}
-
-// where the mouse is in scene 1 (screen coords), and how she moves
-function mousePath1(t) {
-  const tIn = line('n04').start - 0.4, tPaw = line('n05').start + 2.2, tJump = line('n05').end - 2.4, tLand = tJump + 1.3;
-  if (t < tIn) return null;
-  const pts = [];
-  if (t < tPaw) { const k = (t - tIn) / (tPaw - tIn); return { x: lerp(-90, 650, k), y: 845, run: t * 2.1 }; }
-  if (t < tPaw + 0.5) { const k = ease((t - tPaw) / 0.5); return { x: lerp(650, 735, k), y: lerp(845, 782, k) - Math.sin(k * Math.PI) * 25, run: null, hop: 0 }; }
-  if (t < tJump) { const k = (t - tPaw - 0.5) / (tJump - tPaw - 0.5); return { x: lerp(735, 790, k), y: 780, run: t * 2.1 }; }
-  if (t < tLand) { const k = (t - tJump) / (tLand - tJump); return { x: lerp(790, 965, k), y: lerp(780, 765, k) - Math.sin(k * Math.PI) * 95, run: null, air: true }; }
-  const k = (t - tLand); return { x: 965 + k * 70, y: 765 + Math.min(1, k) * 60, run: t * 2.4 };
-}
-
-// ---------- night helpers ----------
-let STARS, NIGHT_SKY;
-function nightGrade(g, k) {
-  if (k <= 0) return;
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgba(52,66,124,${0.68 * k})`; g.fillRect(0, 0, W, H);
-  g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(30,40,100,${0.3 * k})`; g.fillRect(0, 0, W, H);
-  g.restore();
-}
-function stars(g, t, k, appear = 0, area = { x0: 560, x1: 1290, y0: 245, y1: 540 }) {
-  if (k <= 0) return;
-  g.save(); g.globalCompositeOperation = 'lighter';
-  STARS.forEach(([u, v, sz, ph], i) => {
-    const a = k * clamp((t - appear - i * 0.12) / 0.8) * (0.55 + 0.45 * Math.sin(t * (0.6 + ph) + i * 1.7));
-    if (a <= 0.02) return;
-    const x = area.x0 + u * (area.x1 - area.x0), y = area.y0 + v * (area.y1 - area.y0);
-    const grd = g.createRadialGradient(x, y, 0, x, y, 6 * sz);
-    grd.addColorStop(0, `rgba(255,248,220,${a})`); grd.addColorStop(0.3, `rgba(220,225,255,${a * 0.35})`); grd.addColorStop(1, 'rgba(200,210,255,0)');
-    g.fillStyle = grd; g.fillRect(x - 6 * sz, y - 6 * sz, 12 * sz, 12 * sz);
-  });
-  g.restore();
-}
-// phase: 0 = full, 1 = thin crescent
-function moon(g, x, y, r, k, phase = 0, skyCol = '#2a3360') {
-  if (k <= 0) return;
-  g.save();
-  g.globalAlpha = k;
-  pool(g, x, y, r * 4, r * 4, '#f4e6c0', 0.18, 'lighter');
-  g.fillStyle = '#f7eed6'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  g.fillStyle = 'rgba(214,200,170,0.5)';
-  for (const [dx, dy, rr] of [[-0.3, -0.2, 0.22], [0.25, 0.3, 0.15], [0.1, -0.4, 0.1]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, rr * r, 0, 7); g.fill(); }
-  if (phase > 0.01) { g.fillStyle = skyCol; g.beginPath(); g.arc(x - r * 2 * (1 - phase * 0.78), y - r * 0.08, r * 1.02, 0, 7); g.fill(); }
-  g.restore();
-}
-
-// The glade under the old tree, by day or night. `actors(g)` draws the characters in world space.
-function drawGlade(g, t, o) {
-  const c = o.cam, night = o.night || 0;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  drawLayer(g, c, S1.sky, 0.15);
-  if (night > 0) { cam(g, c, 0.15); g.globalAlpha = night; g.drawImage(NIGHT_SKY, -M, -MY); g.globalAlpha = 1; }
-  for (const cl of S1.clouds) { cam(g, c, 0.2); g.translate(t * 3.5, 0); drawSprite(g, cl.s, 0.9 * (1 - night)); }
-  drawLayer(g, c, S1.far, 0.35);
-  drawLayer(g, c, S1.mid, 0.6);
-  drawLayer(g, c, S1.ground, 1);
-  drawLayer(g, c, S1.bigTree, 1);
-  cam(g, c, 1);
-  o.actors(g);
-  for (const [i, cn] of S1.canopy.entries()) {
-    cam(g, c, 1.05);
-    const a = Math.sin(t * 0.5 + i) * 0.012;
-    g.translate(cn.x, cn.y - 80); g.rotate(a); g.translate(-cn.x, -(cn.y - 80));
-    drawSprite(g, cn.s);
-  }
-  cam(g, c, 1.05);
-  for (let i = 0; i < 4; i++) {
-    const period = 14, ph = ((t + i * 3.7) % period) / period;
-    const x = 500 + i * 330 + Math.sin(ph * 9 + i) * 60, y = 120 + ph * 900;
-    g.save(); g.globalAlpha = Math.sin(ph * Math.PI);
-    leafSprite(g, x, y, ph * 8 + i, i);
-    g.restore();
-  }
-  cam(g, c, 1);
-  if (night < 1) {
-    g.save(); g.globalCompositeOperation = 'screen'; g.globalAlpha = (0.75 + 0.25 * Math.sin(t * 0.25)) * (1 - night);
-    g.drawImage(S1.beams, 0, 0); g.restore();
-    g.save(); g.globalAlpha = 1 - night; motes(g, t, 40, 11); g.restore();
-  }
-  if (night < 0.5) fireflies(g, t, 22, { x0: 0, x1: W, y0: 380, y1: 980 }, 11, 0.8 * (1 - night));
-  for (const tuft of S1.fg) {
-    cam(g, c, 1.2);
-    g.translate(tuft.x, tuft.y); g.rotate(Math.sin(t * 0.6 + tuft.ph) * 0.02); g.translate(-tuft.x, -tuft.y);
-    drawSprite(g, tuft.s);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 1 - night;
-  const lg = g.createLinearGradient(0, 0, W, H);
-  lg.addColorStop(0, 'rgba(255,200,120,0.55)'); lg.addColorStop(1, 'rgba(120,70,40,0.25)');
-  g.fillStyle = lg; g.fillRect(0, 0, W, H); g.restore();
-  nightGrade(g, night);
-  if (night > 0) {
-    cam(g, c, 0.15);
-    stars(g, t, night, o.starsFrom ?? -99);
-    moon(g, 1160, 320, 30, night * (o.moonK ?? 1), o.moonPhase || 0);
-    cam(g, c, 1);
-    fireflies(g, t, o.flies ?? 26, { x0: 0, x1: W, y0: 420, y1: 1000 }, 41, night);
-    if (o.after) o.after(g);
-  }
-}
-
-function drawScene1(g, t) {
-  const t0 = 4, sceneEnd = line('n06').start + 1;
-  const k = clamp((t - t0) / (sceneEnd - t0));
-  const c = { z: 1.0 + 0.07 * ease(k), x: lerp(0, 60, ease(k)), y: lerp(0, 25, ease(k)) };
-  drawGlade(g, t, { cam: c, night: 0, actors: (g) => {
-    const mp = mousePath1(t);
-    const tJump = line('n05').end - 2.4;
-    const twitch = t > tJump + 0.4 && t < tJump + 1.4 ? Math.sin((t - tJump - 0.4) * Math.PI) : 0;
-    g.save(); g.translate(1060, 815); g.scale(0.82, 0.82);
-    lionW.draw(g, { breath: Math.sin(t * 2 * Math.PI / 5.2), eyes: [0, 0], headDY: -twitch * 4, headTilt: twitch * 0.02, tail: Math.sin(t * 0.7) * 0.6 + (noise1(t * 0.3, 4) - 0.5) });
-    g.restore();
-    zzz(g, t, 930, 560, line('n02').start, tJump);
-    if (mp) {
-      g.save(); g.translate(mp.x, mp.y); g.scale(0.55, 0.55);
-      mouseW.draw(g, { t, run: mp.run, hop: 0, flutter: mp.run != null || mp.air ? 1 : 0.3, look: mp.air ? -0.25 : 0, blink: blink(t, 2) });
-      g.restore();
-    }
-  } });
-}
-
-// ================= SCENE 3: night falls, the moon waxes and wanes =================
-function drawScene3(g, t) {
-  const n09 = line('n09'), n10 = line('n10');
-  const k = clamp((t - n09.start + 1) / (n10.end + 3 - n09.start));
-  const c = { z: 1.04 - 0.04 * ease(k), x: lerp(40, 0, ease(k)), y: lerp(15, 0, ease(k)) };
-  const night = span(t, n09.start + 0.5, n09.start + 6);
-  // the moon grows round, then thin, then round again
-  const mp = span(t, n10.start + 1.0, n10.start + 2.6) - span(t, n10.start + 3.0, n10.start + 4.6);
-  drawGlade(g, t, { cam: c, night, starsFrom: n09.start + 3.2, moonPhase: mp, actors: (g) => {
-    g.save(); g.translate(1060, 815); g.scale(0.82, 0.82);
-    const sleepy = span(t, n09.start + 1, n09.start + 4);
-    lionW.draw(g, { breath: Math.sin(t * 2 * Math.PI / 5.6), eyes: [1 - sleepy, 1 - sleepy], smile: 0.6, headDY: sleepy * 4, tail: Math.sin(t * 0.6) * 0.5 });
-    g.restore();
-    zzz(g, t, 930, 560, n09.start + 5, n10.end + 4);
-    // the mouse scampers home through the grass
-    const run = (t - n09.start + 0.6);
-    const mx = 760 - run * 150;
-    if (mx > -80) {
-      g.save(); g.translate(mx, 842 + Math.min(1, run) * 4); g.scale(-0.55, 0.55);
-      mouseW.draw(g, { t, run: t * 2.4, flutter: 1, blink: blink(t, 2) });
-      g.restore();
-    }
-  } });
-}
-
-let LEAVES;
-function leafSprite(g, x, y, rot, i) {
-  const s = LEAVES[i % LEAVES.length];
-  g.translate(x, y); g.rotate(rot); g.translate(-x, -y);
-  g.drawImage(s.c, x - s.w / 2, y - s.h / 2, s.w, s.h);
-}
-
-// ================= SCENE 2: close up, a paw on a tiny tail =================
-function paintScene2() {
-  const bg = layer((g) => {
-    const grd = g.createLinearGradient(0, -MY, 0, H);
-    grd.addColorStop(0, '#ecc9a6'); grd.addColorStop(0.6, '#f2d9ae'); grd.addColorStop(1, '#e8cf9a');
-    g.fillStyle = grd; g.globalAlpha = 0.8; g.fillRect(-M, -MY, LW, LH); g.globalAlpha = 1;
-    // out-of-focus trees and leaves, painted sharp then blurred as one (depth of field)
-    const soft = layer((h) => {
-      for (const [x, w, sd] of [[180, 90, 1], [520, 50, 2], [1250, 70, 3]]) trunk(h, [[x, 1100], [x + 10, 500], [x - 10, -60]], w, w * 0.7, { seed: sd * 3, haze: 0.5, hazeColor: '#efd3b2' });
-      for (let i = 0; i < 10; i++) foliage(h, i * 230 - 50, 60 + (i % 3) * 70, 200, 120, { seed: 600 + i, haze: 0.4, hazeColor: '#efd3b2', blobs: 7, detail: false });
-    });
-    g.filter = 'blur(9px)'; g.drawImage(soft, -M, -MY); g.filter = 'none';
-    pool(g, 450, 380, 600, 380, '#fde0a0', 0.45);
-    // bokeh
-    const r = rng(41);
-    for (let i = 0; i < 30; i++) pool(g, r.range(-50, W + 50), r.range(0, 600), r.range(14, 40), r.range(14, 40), r() < 0.5 ? '#fff3cf' : '#f9d79a', r.range(0.25, 0.55));
-    // ground
-    wash(g, smooth([[-M - 50, 760], [700, 740], [1300, 770], [W + M + 50, 750], [W + M + 50, LH], [-M - 50, LH]]), { color: '#c4ae74', opacity: 0.9, seed: 51, bleed: 0.04 });
-    wash(g, smooth([[-M - 50, 900], [800, 880], [W + M + 50, 900], [W + M + 50, LH], [-M - 50, LH]]), { color: '#9da477', opacity: 0.55, seed: 52, bleed: 0.03 });
-    for (let i = 0; i < 70; i++) grass(g, r.range(-80, W + 80), r.range(790, 1100), { seed: 700 + i, h: 40 + r() * 40, n: 7, width: 4, alpha: 0.5 });
-    for (let i = 0; i < 14; i++) flower(g, r.range(0, 560), r.range(820, 1060), { seed: 800 + i, size: 10, color: r.pick([PAL.pink, '#f1e2c8', '#e7a35a']), stem: 30 });
-    for (const [x, y, s, sd] of [[260, 1000, 2.2, 1], [360, 1020, 1.5, 2], [120, 960, 1.2, 3]]) mushroom(g, x, y, { seed: 90 + sd, s });
-  });
-  const sharpFg = layer((g) => {
-    for (let i = 0; i < 5; i++) grass(g, -40 + i * 45, H + 40, { seed: 3000 + i, h: 260, n: 8, width: 9, alpha: 0.8, colors: [PAL.deep, PAL.moss], lean: 0.3 });
-    plant(g, 40, H + 60, { seed: 3300, h: 330, n: 6, colors: [PAL.deep, PAL.moss, '#62774a'], under: true });
-    plant(g, W - 60, H + 80, { seed: 3301, h: 300, n: 5, colors: [PAL.moss, PAL.deep, '#62774a'], spread: 1.6, under: true });
-    fern(g, W - 40, H + 20, { seed: 3200, len: 420, angle: -2.2, curl: -0.6, color: PAL.deep, alpha: 0.75, leaf: 3 });
-  });
-  const fg = canvas(LW, LH);
-  { const g = fg.getContext('2d'); g.filter = 'blur(6px)'; g.drawImage(sharpFg, 0, 0); }
-  return { bg, fg };
-}
-
-function drawScene2(g, t) {
-  const s0 = line('n06').start - 1, sEnd = TL.duration;
-  const k = clamp((t - s0) / (sEnd - s0));
-  // gentle drift toward whoever is speaking
-  const lionTalk = talk(['l01', 'l02', 'l03'], t), mouseTalk = talk(['m01', 'm02', 'm03'], t);
-  const focus = noise1(t * 0.1, 3) * 0.3;
-  const c = { z: 1.02 + 0.05 * ease(k), x: lerp(-10, 30, ease(k)) + focus * 20, y: -10 };
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  drawLayer(g, c, S2.bg, 0.5);
-
-  const n06 = line('n06'), n07 = line('n07'), n08 = line('n08'), m03 = line('m03'), l01 = line('l01');
-  // lion acting
-  const eyeR = span(t, n06.start + 1.0, n06.start + 2.2);
-  const eyeL = span(t, n06.start + 6.0, n06.start + 6.8);
-  const awake = Math.min(eyeR, 1);
-  const bl = t > l01.start ? blink(t, 7) : 0;
-  const chuckling = t > n07.start + 0.5 && t < n07.end + 0.3;
-  const smile = clamp(span(t, n07.start, n07.start + 1) * 1 - span(t, n07.end + 0.3, l01.start + 30) * 0.4 + span(t, line('l03').start, line('l03').start + 1) * 0.6);
-  // the paw: tucked back, then up, forward, and gently down onto the tail tip...
-  const T = n06.start, press = T + 5.2;
-  const up1 = span(t, T + 3.4, T + 4.5), down1 = span(t, T + 4.6, press);
-  // ...and later lifted away again so the tail springs free
-  const R = n08.start, up2 = span(t, R + 0.6, R + 1.6), down2 = span(t, R + 1.8, R + 2.8);
-  const pinned = t >= press && t < R + 1.0;
-  const pawLift = up1 * (1 - down1) + up2 * (1 - down2);
-  const pawReach = 85 * (1 - up1) + 85 * up2;
-  // moods, eased in and out around each line
-  const mood = (id, pre = 0.3, post = 0.8) => { const l = line(id); return span(t, l.start - pre, l.start + 0.4) * (1 - span(t, l.end + post - 0.4, l.end + post)); };
-  const curious = mood('l01'), amused = mood('l02'), tender = mood('l03', 0.3, 1.5);
-  const listen = Math.max(mood('m01', 0.2, 0.4), mood('m02', 0.2, 0.6));
-  const l02 = line('l02'), hoho = t > l02.start - 0.05 && t < l02.start + 1.0;
-  const laughing = chuckling || hoho;
-  const soft = 1 - 0.3 * tender; // softer, half-lidded eyes when he is being kind
-  const nod = -lionTalk * 4 - (tender * Math.max(0, Math.sin((t - line('l03').start) * 2.2)) * 4);
-  const lst = {
-    breath: Math.sin(t * 2 * Math.PI / 5.5) * (1 - awake * 0.5),
-    eyes: laughing ? [0, 0] : [Math.min(eyeL, 1 - bl) * soft, Math.min(eyeR, 1 - bl) * soft],
-    happy: laughing,
-    mouth: lionTalk * 0.85 + (chuckling ? 0.25 + 0.2 * Math.sin(t * 11) : 0),
-    smile: clamp(smile + curious * 0.25 + amused * 0.6 + tender * 0.8),
-    browUp: Math.max(curious, amused * 0.8, listen * 0.35),
-    browSad: Math.max(tender * 0.7, mood('m02', 0.2, 0.6) * 0.4),
-    headTilt: (laughing ? Math.sin(t * 9) * 0.015 : 0) - 0.035 * awake + noise1(t * 0.4, 9) * 0.02 - curious * 0.05 + amused * 0.04 - tender * 0.03 - listen * 0.04,
-    headDY: (laughing ? Math.abs(Math.sin(t * 9)) * -5 : 0) + nod,
-    tail: Math.sin(t * 0.8) * 0.7,
-    pawLift, pawReach,
-    leg: false,
-  };
-  cam(g, c, 1);
-  g.save(); g.translate(1650, 954); g.scale(2.3, 2.3);
-  lionC.draw(g, lst);
-  g.restore();
-
-  // the mouse: frozen, then pleading, then joyful, then away home
-  const leave = m03.end + 0.4;
-  const jumpy = span(t, press, press + 0.18) - span(t, press + 0.25, press + 0.7);
-  const lookBack = span(t, press + 0.1, press + 0.4) - span(t, press + 1.4, press + 2.0);
-  const joy = t > n08.end - 0.4 && t < leave ? 1 : 0;
-  let mx = 600, flip = 1, run = null, hop = jumpy * 26;
-  if (joy) hop = Math.abs(Math.sin((t - n08.end) * 6)) * 26;
-  if (t > leave) { flip = -1; run = t * 2.6; mx = 600 - (t - leave) * 260; }
-  const mst = {
-    t, run, hop, flip, tailForward: t < R + 2.0,
-    talk: mouseTalk, look: run ? 0 : (-0.2 - mouseTalk * 0.05) * (1 - lookBack) + 0.32 * lookBack,
-    blink: t > press - 0.3 && t < press + 1.5 ? 0 : blink(t, 3),
-    happy: joy && !mouseTalk, joy: joy ? 0.6 + 0.4 * Math.sin(t * 8) : 0, flutter: run ? 1 : 0.3 + jumpy,
-  };
-  if (mx > -200) {
-    g.save(); g.translate(mx, 918); g.scale(1.55 * flip, 1.55);
-    mouseC.draw(g, mst);
-    g.restore();
-  }
-  g.save(); g.translate(1650, 954); g.scale(2.3, 2.3);
-  const leg = lionC.drawLeg(g, lst);
-  // a soft little puff where the paw meets the tail
-  const puff = span(t, press - 0.05, press + 0.1) * (1 - span(t, press + 0.2, press + 0.9));
-  if (puff > 0.01) {
-    g.save(); g.strokeStyle = rgba(INK, 0.55 * puff); g.lineWidth = 1.6; g.lineCap = 'round';
-    const [px, py] = [leg.tip[0] + 6, leg.tip[1] + 22], grow = span(t, press, press + 0.6) * 10;
-    for (const [a, l] of [[-2.6, 14], [-2.1, 12], [-1.6, 10], [-0.55, 10]]) {
-      g.beginPath(); g.moveTo(px + Math.cos(a) * (12 + grow), py + Math.sin(a) * (12 + grow));
-      g.lineTo(px + Math.cos(a) * (12 + grow + l), py + Math.sin(a) * (12 + grow + l)); g.stroke();
-    }
-    g.restore();
-  }
-  g.restore();
-
-  fireflies(g, t, 10, { x0: 0, x1: W, y0: 100, y1: 800 }, 21, 0.6);
-  drawLayer(g, c, S2.fg, 1.25);
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.save(); g.globalCompositeOperation = 'soft-light';
-  const lg = g.createLinearGradient(0, 0, W, H);
-  lg.addColorStop(0, 'rgba(255,200,120,0.5)'); lg.addColorStop(1, 'rgba(120,70,40,0.25)');
-  g.fillStyle = lg; g.fillRect(0, 0, W, H); g.restore();
-}
-
-// ================= title card =================
-function paintTitle() {
-  return layer((g) => {
-    wash(g, fluffy(960, 470, 560, 260, 9, 0.12, 5), { color: '#e9c98f', opacity: 0.45, seed: 1, bleed: 0.12, edge: 0.2 });
-    wash(g, fluffy(1010, 520, 380, 170, 8, 0.15, 6), { color: '#c9b98a', opacity: 0.25, seed: 2, bleed: 0.12, edge: 0 });
-    for (let i = 0; i < 7; i++) fern(g, 420 + i * 30, 760, { seed: 10 + i, len: 140 - i * 6, angle: -2.0 + i * 0.22, curl: 0.5, color: i % 2 ? PAL.moss : PAL.olive });
-    for (let i = 0; i < 6; i++) fern(g, 1530 - i * 28, 760, { seed: 20 + i, len: 130 - i * 6, angle: -1.1 - i * 0.2, curl: -0.5, color: i % 2 ? PAL.olive : PAL.moss });
-    berries(g, 560, 735, { seed: 3, size: 7 }); berries(g, 1390, 740, { seed: 4, size: 6 });
-    for (const [x, c, sd] of [[620, PAL.pink, 1], [680, '#f1e2c8', 2], [1320, '#e7a35a', 3], [1260, PAL.pink, 4]]) flower(g, x, 735, { seed: sd, size: 11, color: c, stem: 30 });
-    mushroom(g, 1450, 770, { seed: 5, s: 1.4 }); mushroom(g, 1490, 772, { seed: 6, s: 0.9 });
-    wash(g, smooth([[380, 770], [960, 750], [1560, 772], [1560, 800], [380, 800]]), { color: '#a9ae7f', opacity: 0.4, seed: 7, edge: 0 });
-  });
-}
-
-function drawTitle(g, t) {
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  // a warm evening glow on the title page
-  g.fillStyle = 'rgba(250,214,160,0.22)'; g.fillRect(0, 0, W, H);
-  pool(g, 960, 470, 900, 520, '#fbd9a0', 0.35);
-  const c = { z: 1 + t * 0.004, x: 0, y: 0 };
-  drawLayer(g, c, TITLE, 1);
-  cam(g, c, 1);
-  g.save();
-  g.textAlign = 'center';
-  const a1 = span(t, 0.6, 2.4), a2 = span(t, 1.4, 3.2), a3 = span(t, 2.4, 4.0);
-  g.fillStyle = INK;
-  g.globalAlpha = a1 * 0.9; g.font = '150px "Fell"'; g.fillText('The Lion', 960, 420 + (1 - a1) * 10);
-  g.globalAlpha = a2 * 0.9; g.font = 'italic 120px "Fell"'; g.fillText('& the Mouse', 960, 560 + (1 - a2) * 10);
-  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 650);
-  g.restore();
-  g.save(); g.translate(800, 768); g.scale(0.8, 0.8);
-  mouseW.draw(g, { t, blink: blink(t, 5), look: -0.1, tailForward: false, flutter: 0.2 });
-  g.restore();
-  fireflies(g, t, 8, { x0: 300, x1: 1600, y0: 150, y1: 800 }, 31, 0.7);
-}
-
-// ================= painted edge: the picture stops just short of the paper's edge =================
-function buildFrame() {
-  const r = rng(2024), pts = [], inset = 30;
-  const side = (x0, y0, x1, y1) => {
-    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 28);
-    for (let i = 0; i < n; i++) {
-      const k = i / n, nx = -(y1 - y0), ny = x1 - x0, d = Math.hypot(nx, ny);
-      const bite = r() < 0.03 ? r.range(6, 14) : 0;               // the odd dry-brush bite
-      const off = (noise1(i * 0.22, x0 + y0) - 0.5) * 16 + r.gauss(0, 0.8) - bite;
-      pts.push([x0 + (x1 - x0) * k + nx / d * off, y0 + (y1 - y0) * k + ny / d * off]);
-    }
-  };
-  side(inset, inset, W - inset, inset); side(W - inset, inset, W - inset, H - inset);
-  side(W - inset, H - inset, inset, H - inset); side(inset, H - inset, inset, inset);
-  const shape = smooth(pts, true, 2);
-  const m = canvas(W, H, false), mg = m.getContext('2d');
-  mg.filter = 'blur(2.5px)'; mg.fillStyle = '#fff'; mg.beginPath(); mg.moveTo(shape[0][0], shape[0][1]);
-  for (const p of shape) mg.lineTo(p[0], p[1]); mg.closePath(); mg.fill();
-  FRAME = m;
-  const e = canvas(W, H, false), eg = e.getContext('2d');
-  eg.filter = 'blur(1.6px)'; eg.strokeStyle = 'rgba(110,75,45,0.28)'; eg.lineWidth = 3.5; eg.lineJoin = 'round';
-  eg.beginPath(); eg.moveTo(shape[0][0], shape[0][1]); for (const p of shape) eg.lineTo(p[0], p[1]); eg.closePath(); eg.stroke();
-  eg.filter = 'none';
-  // a few splatters flicked past the edge
-  for (const [cx, cy, n] of [[60, 70, 14], [W - 80, H - 60, 18], [W - 120, 40, 8], [90, H - 50, 10]]) {
-    for (let i = 0; i < n; i++) {
-      eg.fillStyle = rgba(r.pick([PAL.moss, PAL.ochre, PAL.rust, PAL.olive]), r.range(0.25, 0.55));
-      eg.beginPath(); eg.arc(cx + r.gauss(0, 45), cy + r.gauss(0, 30), Math.pow(r(), 2) * 5 + 0.8, 0, 7); eg.fill();
-    }
-  }
-  FRAME_EDGE = e;
-}
-
-// ================= transitions & finish =================
-function buildMaskNoise() {
-  const w = 240, h = 135, c = canvas(w, h, false), g = c.getContext('2d');
-  g.drawImage(noiseTexture(), 0, 0, 512, 512, 0, 0, w * 1.1, h * 1.1);
-  const d = g.getImageData(0, 0, w, h).data, out = new Float32Array(w * h);
-  let lo = 1, hi = 0;
-  for (let i = 0; i < w * h; i++) { out[i] = d[i * 4] / 255; lo = Math.min(lo, out[i]); hi = Math.max(hi, out[i]); }
-  for (let i = 0; i < w * h; i++) {
-    const x = (i % w) / w, y = Math.floor(i / w) / h;
-    // blend in a soft radial bias so colour blooms outward from the centre like a wet wash
-    out[i] = 0.55 * (out[i] - lo) / (hi - lo) + 0.45 * Math.hypot(x - 0.5, (y - 0.5) * 0.6) * 1.6;
-  }
-  mask = canvas(w, h, false);
-  return out;
-}
-function dissolve(g, drawA, drawB, t, p) {
-  const ga = bufA.getContext('2d'), gb = bufB.getContext('2d');
-  drawA(ga, t); drawB(gb, t);
-  const w = mask.width, h = mask.height, mg = mask.getContext('2d');
-  const img = mg.createImageData(w, h);
-  const th = p * 1.5 - 0.3;
-  for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = 255 * clamp((th - maskNoise[i]) / 0.3);
-  mg.putImageData(img, 0, 0);
-  gb.save(); gb.setTransform(1, 0, 0, 1, 0, 0); gb.globalCompositeOperation = 'destination-in';
-  gb.imageSmoothingQuality = 'high'; gb.filter = 'blur(14px)'; gb.drawImage(mask, -20, -20, W + 40, H + 40); gb.restore();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(bufA, 0, 0); g.drawImage(bufB, 0, 0);
-}
-
-function finish(g, t) {
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.filter = 'contrast(1.14) saturate(1.12)'; g.drawImage(g.canvas, 0, 0); g.filter = 'none';
-  g.drawImage(VIGNETTE, 0, 0);
-  g.save();
-  g.globalCompositeOperation = 'destination-in'; g.drawImage(FRAME, 0, 0);   // trim to the painted edge
-  g.globalCompositeOperation = 'destination-over'; g.drawImage(PAPER, 0, 0); // bare paper around it
-  g.globalCompositeOperation = 'source-over'; g.drawImage(FRAME_EDGE, 0, 0);
-  g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.35; g.drawImage(GRAIN, 0, 0);
-  g.restore();
-  drawCaption(g, t, TL);
-  const fadeIn = 1 - span(t, 0, 1.2), fadeOut = span(t, TL.duration - 7, TL.duration - 0.5);
-  if (fadeIn > 0) { g.fillStyle = `rgba(242,231,211,${fadeIn})`; g.fillRect(0, 0, W, H); }
-  if (fadeOut > 0) { g.fillStyle = `rgba(20,24,44,${fadeOut})`; g.fillRect(0, 0, W, H); }
-}
-
-// ================= entry points =================
-window.FABLE = {
-  async setup(timeline) {
-    TL = timeline; L = Object.fromEntries(timeline.lines.map((l) => [l.id, l]));
-    for (const [name, style] of [['im-fell-english-latin-400-normal', 'normal'], ['im-fell-english-latin-400-italic', 'italic']]) {
-      const f = new FontFace('Fell', `url(../../engine/fonts/${name}.woff2)`, { style });
-      document.fonts.add(await f.load());
-    }
-    ctx = document.getElementById('c').getContext('2d');
-    PAPER = paper(W, H, '#f3e8d5', 7);
-    GRAIN = paper(W, H, '#ffffff', 8);
-    VIGNETTE = canvas(W, H);
-    { const g = VIGNETTE.getContext('2d'), v = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 1.0);
-      v.addColorStop(0, 'rgba(60,35,20,0)'); v.addColorStop(1, 'rgba(70,40,20,0.22)'); g.fillStyle = v; g.fillRect(0, 0, W, H); }
-    bufA = canvas(W, H, false); bufB = canvas(W, H, false);
-    buildFrame();
-    maskNoise = buildMaskNoise();
-    lionW = makeLion(1.0, 1); lionC = makeLion(2.6, 1);
-    mouseW = makeMouse(0.9, 2); mouseC = makeMouse(1.9, 2);
-    LEAVES = [PAL.ochre, PAL.rust, PAL.olive, '#d7954a'].map((col, i) => sprite({ x0: -14, y0: -14, x1: 14, y1: 14, w: 28, h: 28 }, 1, (g) => leaf(g, 0, 0, 12, 0, col), { granulate: false }));
-    TITLE = paintTitle();
-    S1 = paintScene1();
-    S2 = paintScene2();
-    lionWalk = makeLionWalk(1.6, 1);
-    NIGHT_SKY = layer((g) => {
-      const grd = g.createLinearGradient(0, -MY, 0, 760);
-      grd.addColorStop(0, '#5d6aa8'); grd.addColorStop(0.7, '#8c8fbf'); grd.addColorStop(1, '#b7a9c6');
-      g.fillStyle = grd; g.fillRect(-M, -MY, LW, LH);
-      wash(g, fluffy(900, 300, 520, 90, 9, 0.3, 3), { color: '#a6a3d0', opacity: 0.25, seed: 5, bleed: 0.12, edge: 0 });
-    });
-    { const r = rng(4242); STARS = []; for (let i = 0; i < 46; i++) STARS.push([r(), r(), r.range(0.6, 1.4), r()]); }
-    S4 = paintForest();
-    S5 = paintHome();
-    S5R = paintRun();
-    S6BG = paintFriendsBg();
-    // a few soft tufts of the lion's mane that fold over the sleeping mouse
-    BLANKET = sprite({ x0: 720, y0: 700, x1: 845, y1: 760, w: 120, h: 60 }, 2, (g) => {
-      const MC = ['#94431f', '#a64e26', '#8a3a1e'];
-      [[826, 724, 2.95, 50, 20], [822, 735, 3.05, 46, 19], [818, 746, 3.15, 40, 17]].forEach(([cx, cy, a, len, w], i) => {
-        const sh = tuft(cx, cy, a, 0, len, w, 0.5);
-        wash(g, sh, { color: MC[i], opacity: 0.88, seed: 1700 + i, bleed: 0.03, layers: 14, under: true });
-        shadeEdge(g, sh, { color: '#4a1a0a', alpha: 0.35, width: 6, dx: 2, dy: -2 });
-        strokes(g, sh, { color: '#5e230f', count: 26, len: 9, width: 0.8, alpha: 0.45, seed: 1720 + i, dir: () => a, curve: 0.3 });
-        strokes(g, sh, { color: '#e3965a', count: 10, len: 8, width: 0.7, alpha: 0.35, seed: 1730 + i, dir: () => a, curve: 0.3 });
-      });
-    });
-    // the order of the story, and when each picture dissolves into the next
-    SCENES = [
-      [0, drawTitle], [7.6 - 2.2, drawScene1], [line('n06').start - 0.7, drawScene2],
-      [line('n09').start - 0.9, drawScene3], [line('n11').start - 1.2, drawScene4],
-      [line('n15').start - 0.9, drawHome], [line('n16').start - 0.5, drawRun],
-      [line('m05').start - 1.5, drawRescue], [line('l05').start - 1.3, drawFriends],
-      [line('n20').start - 1.3, drawGoodnight],
-    ];
-  },
-  frame(t) {
-    const g = ctx;
-    let i = 0;
-    while (i + 1 < SCENES.length && t >= SCENES[i + 1][0]) i++;
-    const [start, draw] = SCENES[i], D = i === 1 ? 2.2 : 1.8;
-    if (i > 0 && t < start + D) dissolve(g, SCENES[i - 1][1], draw, t, (t - start) / D);
-    else draw(g, t);
-    finish(g, t);
-  },
-};
-let SCENES;
-
-// =====================================================================================
-// THE REST OF THE STORY
-// =====================================================================================
-let S4, S5, S5R, S6BG, lionWalk, BLANKET;
-
-// ---------- the forest at dusk, where the net waits ----------
-function paintForest() {
-  const DUSK = '#c9a7b4';
-  const sky = layer((g) => {
-    const grd = g.createLinearGradient(0, -MY, 0, 800);
-    grd.addColorStop(0, '#a99bc4'); grd.addColorStop(0.55, '#e3b8ad'); grd.addColorStop(1, '#f2d2ae');
-    g.fillStyle = grd; g.fillRect(-M, -MY, LW, LH);
-    pool(g, 1250, 620, 600, 300, '#fbd9a4', 0.45);
-  });
-  const far = layer((g) => {
-    const r = rng(404);
-    for (let i = 0; i < 13; i++) { // misty trunks far away, fading into the dusk
-      const x = -60 + i * 160 + r.range(-50, 50), w = r.range(16, 36);
-      trunk(g, [[x, 820], [x + r.gauss(0, 6), 300], [x + r.gauss(0, 8), -60]], w, w * 0.7, { seed: 600 + i, haze: r.range(0.68, 0.8), hazeColor: DUSK });
-    }
-    for (let i = 0; i < 12; i++) foliage(g, i * 180 - 40, r.range(-20, 80), 170, 110, { seed: 650 + i, haze: 0.6, hazeColor: DUSK, blobs: 6, opacity: 0.7, leafDensity: 160 });
-    hills(g, 760, 30, '#b5a6a6', { seed: 66, opacity: 0.5 });
-  });
-  const mid = layer((g) => {
-    const hz = { haze: 0.3, hazeColor: DUSK };
-    for (const [x, w, sd] of [[80, 70, 1], [420, 46, 2], [1640, 56, 3]]) {
-      trunk(g, [[x, 880], [x + 8, 400], [x - 6, -60]], w, w * 0.75, { seed: 700 + sd, ...hz });
-      foliage(g, x + 30, 40 + sd * 20, 190, 120, { seed: 720 + sd, ...hz, blobs: 7, opacity: 0.85 });
-    }
-    for (let i = 0; i < 8; i++) foliage(g, -60 + i * 290, 840, 150, 60, { seed: 740 + i, haze: 0.2, hazeColor: DUSK, blobs: 6, opacity: 0.8 });
-  });
-  const ground = layer((g) => {
-    wash(g, smooth([[-M - 50, 840], [600, 820], [1300, 850], [W + M + 50, 830], [W + M + 50, LH], [-M - 50, LH]]), { color: '#a9a172', opacity: 0.9, seed: 801, bleed: 0.02, layers: 24 });
-    wash(g, smooth([[-M - 50, 960], [700, 940], [1500, 970], [W + M + 50, 950], [W + M + 50, LH], [-M - 50, LH]]), { color: '#7f8a5e', opacity: 0.55, seed: 802, bleed: 0.03, layers: 20 });
-    // a soft path through the trees
-    wash(g, smooth([[300, 900], [800, 880], [1400, 890], [W + 60, 905], [W + 60, 960], [1300, 950], [700, 960], [200, 950]]), { color: '#d8c39a', opacity: 0.55, seed: 803, edge: 0.1 });
-    strokes(g, [[-M, 840], [W + M, 840], [W + M, LH], [-M, LH]], { color: '#5f6b3a', count: 1300, len: 9, width: 1.1, alpha: 0.28, seed: 804, dir: () => -Math.PI / 2, curve: 0.4 });
-    const r = rng(805);
-    for (let i = 0; i < 160; i++) { const x = r.range(-80, W + 80), y = r.range(850, 1120); if (y < 975 && x > 700 && x < 1450) continue; grass(g, x, y, { seed: 810 + i, h: 18 + (y - 840) * 0.1, n: 6, alpha: 0.55 }); }
-    for (let i = 0; i < 40; i++) { const x = r.range(-60, W + 60), y = r.range(860, 1100); if (y < 975 && x > 700 && x < 1450) continue; if (r() < 0.6) flower(g, x, y, { seed: 900 + i, size: 4 + (y - 840) * 0.012, color: r.pick([PAL.pink, '#f1e2c8', '#cdb3d6']), stem: 10 }); }
-    for (const [x, y, s] of [[260, 905, 1.1], [300, 912, 0.7], [1620, 905, 0.9], [1580, 912, 0.6]]) mushroom(g, x, y, { seed: x, s });
-    for (let i = 0; i < 5; i++) fern(g, 120 + i * 30, 900, { seed: 950 + i, len: 130, angle: -1.9 + i * 0.25, curl: 0.6, color: PAL.moss });
-  });
-  // the tree whose branch hides the net
-  const tree = layer((g) => {
-    trunk(g, [[1560, 900], [1540, 600], [1555, 300], [1540, -60]], 150, 110, { seed: 830, under: true });
-    for (const [pts, w, sd] of [[[[1490, 895], [1440, 910], [1400, 915]], 36, 1], [[[1630, 895], [1680, 910], [1720, 915]], 36, 2]]) trunk(g, pts, w, 6, { seed: 840 + sd, under: true });
-    trunk(g, [[1520, 200], [1300, 165], [1080, 150], [860, 160], [700, 140]], 54, 14, { seed: 835, under: true });
-  });
-  const canopy = [[760, 150, 170, 105], [1010, 110, 210, 120], [1250, 60, 230, 115], [1520, 30, 260, 130], [1820, 120, 220, 150], [480, 20, 220, 110], [180, 70, 220, 140], [880, 240, 90, 60], [1380, 215, 100, 60]].map(([x, y, rx, ry], i) =>
-    ({ x, y, s: sprite({ x0: x - rx, y0: y - ry, x1: x + rx, y1: y + ry, w: 2 * rx, h: 2 * ry }, 1, (g) => {
-      foliage(g, x, y, rx, ry, { seed: 860 + i * 11, colors: [PAL.moss, '#6f8a6e', PAL.olive, '#8a9a6a', PAL.ochre], blobs: 10, opacity: 0.9 });
-      for (let k = 0; k < 3; k++) { // a few trailing strands of leaves
-        const sx = x + (k - 1) * rx * 0.5, len = ry * (0.6 + k * 0.25);
-        for (let j = 0; j < 6; j++) leaf(g, sx + Math.sin(j) * 6, y + ry * 0.6 + j * len / 6, 9, 0.5 * (j % 2 ? 1 : -1), j % 2 ? PAL.olive : PAL.moss);
-      }
-    }) }));
-  const fg = [];
-  const r = rng(870);
-  for (const [i, [x, h, big]] of [[-20, 230, 1], [300, 130, 0], [1480, 120, 0], [1900, 240, 1]].entries()) {
-    const y = H + 40;
-    fg.push({ x, y, ph: r() * 6, s: sprite({ x0: x - h * 1.3, y0: y - h * 1.35, x1: x + h * 1.3, y1: y + 10, w: h * 2.6, h: h * 1.35 + 10 }, 1, (g) => {
-      grass(g, x, y, { seed: 880 + i, h: h * 0.7, n: 18, width: 4.5, alpha: 0.8, colors: [PAL.moss, PAL.deep, PAL.olive] });
-      if (big) fern(g, x - h * 0.3, y, { seed: 890 + i, len: h * 1.15, angle: -1.25, curl: 0.55, color: PAL.deep, alpha: 0.85, leaf: 1.6 });
-      plant(g, x, y, { seed: 895 + i, h, n: big ? 7 : 5, under: true, colors: [PAL.moss, '#6f8a6e', PAL.olive, '#5c7048'] });
-    }) });
-  }
-  return { sky, far, mid, ground, tree, canopy, fg };
-}
-
-function drawForest(g, t, c, night, actors, after) {
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  drawLayer(g, c, S4.sky, 0.15);
-  drawLayer(g, c, S4.far, 0.35);
-  drawLayer(g, c, S4.mid, 0.65);
-  drawLayer(g, c, S4.ground, 1);
-  drawLayer(g, c, S4.tree, 1);
-  cam(g, c, 1);
-  actors(g);
-  for (const [i, cn] of S4.canopy.entries()) {
-    cam(g, c, 1.03); g.translate(cn.x, cn.y - 60); g.rotate(Math.sin(t * 0.5 + i) * 0.012); g.translate(-cn.x, -(cn.y - 60)); drawSprite(g, cn.s);
-  }
-  cam(g, c, 1);
-  fireflies(g, t, 18, { x0: 0, x1: W, y0: 300, y1: 950 }, 51, 0.7 * (1 - night));
-  for (const tuft of S4.fg) {
-    cam(g, c, 1.2); g.translate(tuft.x, tuft.y); g.rotate(Math.sin(t * 0.6 + tuft.ph) * 0.02); g.translate(-tuft.x, -tuft.y); drawSprite(g, tuft.s);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 1 - night;
-  const lg = g.createLinearGradient(W, 0, 0, H);
-  lg.addColorStop(0, 'rgba(255,190,140,0.5)'); lg.addColorStop(1, 'rgba(90,60,90,0.3)');
-  g.fillStyle = lg; g.fillRect(0, 0, W, H); g.restore();
-  nightGrade(g, night);
-  if (night > 0) { cam(g, c, 1); fireflies(g, t, 24, { x0: 0, x1: W, y0: 300, y1: 1000 }, 61, night); }
-  if (after) { cam(g, c, 1); after(g); }
-}
-
-// soft roar waves: gentle curved lines spreading out
-function roarWaves(g, t, x, y, t0, t1, dir = -1, scale = 1) {
-  if (t < t0 || t > t1 + 2) return;
-  g.save(); g.strokeStyle = INK; g.lineCap = 'round';
-  for (let k = 0; k < 6; k++) {
-    const ph = (t - t0) / 1.6 - k * 0.33;
-    if (ph < 0 || ph > 1 || t0 + (k * 0.33 + 0) * 1.6 > t1) continue;
-    const rr = (30 + ph * 260) * scale;
-    g.globalAlpha = 0.5 * Math.sin(ph * Math.PI); g.lineWidth = 3.2 * (1 - ph * 0.5);
-    g.beginPath(); g.arc(x, y, rr, dir < 0 ? Math.PI * 0.82 : -Math.PI * 0.18, dir < 0 ? Math.PI * 1.18 : Math.PI * 0.18); g.stroke();
-    g.beginPath(); g.arc(x, y, rr, dir < 0 ? Math.PI * 1.25 : -Math.PI * 0.4, dir < 0 ? Math.PI * 1.4 : -Math.PI * 0.25); g.stroke();
-  }
-  g.restore();
-}
-
-// ================= SCENE 4: a walk in the forest, and the net =================
-const LION4 = [1050, 905], LS4 = 0.62;
-function drawScene4(g, t) {
-  const n11 = line('n11'), n12 = line('n12'), n13 = line('n13'), l04 = line('l04'), n14 = line('n14');
-  // camera: wide, then a slow look up at the hidden net, then back down to the lion
-  const up = span(t, n12.start + 0.6, n12.start + 3.0) * (1 - span(t, n12.end - 0.3, n13.start + 0.6));
-  const drift = clamp((t - n11.start) / 40);
-  const c = { z: 1.0 + 0.2 * up + 0.05 * drift, x: lerp(0, 20, up) + drift * 20, y: lerp(0, -120, up) + drift * 10 };
-  const dropT0 = n13.start + 0.35, drop = clamp((t - dropT0) / 0.7) ** 2;
-  const landed = t > dropT0 + 0.7;
-  const struggle = landed ? span(t, dropT0 + 0.8, dropT0 + 1.4) * (1 - span(t, n13.end - 0.5, n13.end + 0.6)) : 0;
-  const roarK = span(t, n14.start + 2.6, n14.start + 3.2) * (1 - span(t, n14.end + 0.2, n14.end + 1.0));
-  const lookUp = span(t, n14.start + 0.8, n14.start + 2.4) * (1 - span(t, n14.end + 0.4, n14.end + 1.6));
-  const sad = Math.max(span(t, l04.start - 0.6, l04.start + 0.2) * (1 - span(t, n14.start + 0.6, n14.start + 1.4)), struggle * 0.5);
-  // walking in from the right
-  const arrive = n12.start + 1.2, tIn = n11.start - 1.2;
-  const wk = clamp((t - tIn) / (arrive - tIn));
-  const lx = lerp(2200, LION4[0], 1 - (1 - wk) * (1 - wk));
-  const walking = wk < 1;
-  const jitter = struggle * (Math.sin(t * 7) * 6 + Math.sin(t * 11.3) * 3);
-  drawForest(g, t, c, 0.2 * clamp((t - n11.start) / 30), (g) => {
-    if (drop <= 0) drawNetBundle(g, 980, 300, 1, t);
-    g.save(); g.translate(lx + jitter, LION4[1]); g.scale(LS4, LS4);
-    const curious = span(t, n12.start, n12.start + 1) * (1 - span(t, n13.start, n13.start + 0.5));
-    lionWalk.draw(g, {
-      t, walk: walking ? t * 0.85 : (struggle > 0.05 ? Math.sin(t * 3) * 0.08 : null),
-      breath: Math.sin(t * 2 * Math.PI / 4.5),
-      eyes: roarK > 0.3 ? [0, 0] : [1 - blink(t, 9) - sad * 0.25, 1 - blink(t, 9) - sad * 0.25],
-      browUp: Math.max(curious * 0.6, landed && t < dropT0 + 1.6 ? 1 : 0),
-      browSad: sad,
-      smile: walking ? 0.5 : 0.2 * (1 - sad),
-      mouth: Math.max(talking('l04', t) * 0.8, roarK * (0.85 + 0.1 * Math.sin(t * 6))),
-      headTilt: (struggle ? Math.sin(t * 5) * 0.05 : 0) + curious * Math.sin(t * 1.5) * 0.04 + lookUp * 0.12,
-      headDY: sad * 10 - lookUp * 18,
-    });
-    g.restore();
-    if (drop > 0) drawNet(g, lx - 30 + jitter * 0.6, LION4[1] + 4, 560, 380, { t, wiggle: struggle, drop, seed: 9 });
-    const head = [lx - 150 * LS4, LION4[1] - 280 * LS4 - lookUp * 18 * LS4];
-    roarWaves(g, t, head[0] - 40, head[1], n14.start + 2.7, n14.end + 0.2, -1, 1.2);
-  });
-}
-
-// ================= SCENE 5a: the mouse's cosy home in the roots =================
-function paintHome() {
-  const bg = layer((g) => {
-    const grd = g.createLinearGradient(0, -MY, 0, 900);
-    grd.addColorStop(0, '#7d86b8'); grd.addColorStop(1, '#c7b8c8');
-    g.fillStyle = grd; g.fillRect(-M, -MY, LW, LH);
-    const r = rng(1001);
-    for (let i = 0; i < 18; i++) { const x = r.range(900, W + 80), w = r.range(20, 50); trunk(g, [[x, 860], [x, 300], [x, -60]], w, w * 0.8, { seed: 1010 + i, haze: 0.55, hazeColor: '#b9b0c8' }); }
-    for (let i = 0; i < 7; i++) foliage(g, 950 + i * 170, r.range(40, 140), 160, 100, { seed: 1030 + i, haze: 0.55, hazeColor: '#b9b0c8', blobs: 6, leaves: false, detail: false });
-    wash(g, smooth([[-M - 50, 880], [800, 860], [W + M + 50, 875], [W + M + 50, LH], [-M - 50, LH]]), { color: '#9a9a70', opacity: 0.9, seed: 1040, bleed: 0.02 });
-    strokes(g, [[-M, 870], [W + M, 870], [W + M, LH], [-M, LH]], { color: '#5f6b3a', count: 900, len: 9, width: 1.1, alpha: 0.3, seed: 1041, dir: () => -Math.PI / 2, curve: 0.4 });
-    for (let i = 0; i < 60; i++) grass(g, r.range(-60, W + 60), r.range(880, 1110), { seed: 1050 + i, h: 30, n: 7, alpha: 0.6 });
-  });
-  // the great old tree base with a little round-topped door
-  const home = layer((g) => {
-    const base = smooth([[-M - 40, -MY - 20], [520, -MY - 20], [600, 300], [640, 600], [760, 820], [900, 905], [700, 915], [400, 908], [-M - 40, 912]]);
-    wash(g, base, { color: PAL.bark, opacity: 0.94, seed: 1100, under: true, bleed: 0.015 });
-    shadeEdge(g, base, { color: PAL.barkDark, alpha: 0.5, width: 80, dx: 30 });
-    strokes(g, base, { color: PAL.barkDark, count: 700, len: 30, width: 1.5, alpha: 0.35, seed: 1101, dir: () => -Math.PI / 2 + 0.1, curve: 0.15 });
-    pencil(g, base.slice(5, 60), { seed: 1102, alpha: 0.5 });
-    // roots
-    for (const [pts, w, sd] of [[[[700, 880], [820, 905], [960, 915]], 46, 1], [[[300, 900], [180, 915], [60, 920]], 40, 2]]) trunk(g, pts, w, 8, { seed: 1110 + sd, under: true });
-    // moss
-    for (let i = 0; i < 6; i++) foliage(g, 520 + i * 60, 890 - (i % 2) * 10, 60, 22, { seed: 1120 + i, colors: [PAL.moss, PAL.olive, PAL.sage], blobs: 4, leaves: false, opacity: 0.8 });
-    // the door: an arched opening glowing warm inside
-    const arch = smooth([[330, 900], [320, 760], [360, 680], [430, 655], [500, 680], [540, 760], [530, 900]]);
-    wash(g, arch, { color: '#f1b768', opacity: 0.95, seed: 1130, under: true });
-    glaze(g, arch, 430, 820, 120, 110, '#fff0c2', 0.8);
-    // little shelves and a tiny bed inside
-    wash(g, [[350, 780], [510, 780], [510, 790], [350, 790]], { color: '#8a5a38', opacity: 0.8, seed: 1131 });
-    for (const [x, c] of [[370, '#b4503a'], [392, '#6f8a6e'], [410, '#c9a24f'], [470, '#d99a8e']]) wash(g, [[x, 780], [x + 14, 780], [x + 14, 755], [x, 755]], { color: c, opacity: 0.85, seed: x, layers: 10 });
-    wash(g, smooth([[360, 900], [370, 860], [480, 858], [500, 900]]), { color: '#d99a8e', opacity: 0.85, seed: 1132 });
-    const door = smooth([[530, 900], [540, 770], [600, 715], [640, 740], [645, 900]]); // swung open
-    wash(g, door, { color: '#9a6a44', opacity: 0.95, seed: 1133, under: true });
-    for (const x of [565, 590, 615]) ink(g, [[x, 905], [x + 4, 760]], { alpha: 0.35, seed: x });
-    g.fillStyle = '#e8c070'; g.beginPath(); g.arc(560, 830, 5, 0, 7); g.fill();
-    pencil(g, arch, { closed: true, seed: 1134, width: 2, alpha: 0.6 });
-    pencil(g, door, { closed: true, seed: 1135, alpha: 0.55 });
-    // round window
-    const win = ellipse(230, 560, 46, 46, 30);
-    wash(g, win, { color: '#f4c27a', opacity: 0.95, seed: 1136, under: true });
-    ink(g, [[184, 560], [276, 560]], { alpha: 0.6, width: 3 }); ink(g, [[230, 514], [230, 606]], { alpha: 0.6, width: 3 });
-    pencil(g, win, { closed: true, seed: 1137, width: 2.5, alpha: 0.7 });
-    // doorstep, mushrooms, flowers
-    wash(g, smooth([[300, 910], [580, 902], [600, 925], [290, 930]]), { color: '#bfa98a', opacity: 0.9, seed: 1138, under: true });
-    for (const [x, sc] of [[700, 1.3], [745, 0.9], [130, 1.1], [170, 0.7]]) mushroom(g, x, 910, { seed: x, s: sc });
-    for (let i = 0; i < 6; i++) flower(g, 620 + i * 32, 890 - (i % 2) * 8, { seed: 1140 + i, size: 7, color: i % 2 ? PAL.pink : '#f1e2c8', stem: 20 });
-    // a little lantern on a twig post
-    ink(g, [[760, 905], [758, 700]], { width: 5, alpha: 0.8, color: '#5a3d2b', taper: false });
-    ink(g, [[758, 702], [742, 690]], { width: 3, alpha: 0.8, color: '#5a3d2b', taper: false });
-    const lamp = smooth([[748, 690], [772, 690], [778, 720], [742, 720]]);
-    wash(g, lamp, { color: '#ffd27a', opacity: 0.95, seed: 1150, under: true, layers: 10 });
-    pencil(g, lamp, { closed: true, seed: 1151, width: 2, alpha: 0.7 });
-    // ivy and moss climbing the old tree
-    const r = rng(1160);
-    for (let v = 0; v < 4; v++) {
-      let x = 90 + v * 150, y = 120 + v * 60;
-      for (let j = 0; j < 16; j++) { x += r.gauss(0, 8); y += 26; leaf(g, x + (j % 2 ? 10 : -10), y, 11, j % 2 ? 0.6 : -0.6, j % 3 ? PAL.moss : PAL.olive); }
-    }
-    for (let i = 0; i < 5; i++) foliage(g, 80 + i * 110, 300 + (i % 2) * 260, 50, 30, { seed: 1170 + i, colors: [PAL.moss, PAL.olive], blobs: 4, opacity: 0.75 });
-  });
-  // plants and ferns along the open side
-  const plants = layer((g) => {
-    plant(g, 1250, 930, { seed: 1180, h: 140, n: 6, under: true }); plant(g, 1560, 940, { seed: 1181, h: 180, n: 7, under: true });
-    plant(g, 1880, 950, { seed: 1182, h: 230, n: 7, under: true });
-    for (let i = 0; i < 6; i++) fern(g, 1380 + i * 28, 935, { seed: 1190 + i, len: 140, angle: -2.0 + i * 0.25, curl: 0.55, color: PAL.moss });
-    for (const [x, sc] of [[1450, 1.0], [1490, 0.7], [1700, 0.8]]) mushroom(g, x, 935, { seed: x, s: sc });
-    berries(g, 1320, 870, { seed: 1195, size: 7 }); berries(g, 1660, 860, { seed: 1196, size: 7 });
-  });
-  return { bg, home, plants };
-}
-
-function drawHome(g, t) {
-  const n15 = line('n15'), m04 = line('m04');
-  const k = clamp((t - n15.start + 1) / (m04.end - n15.start + 2));
-  const c = { z: 1.0 + 0.06 * ease(k), x: 30 * ease(k), y: 10 * ease(k) };
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  drawLayer(g, c, S5.bg, 0.5);
-  drawLayer(g, c, S5.home, 1);
-  drawLayer(g, c, S5.plants, 1);
-  // the mouse on her doorstep: dozing, then she hears the roar far away
-  const hear = n15.start + 3.6, leave = m04.end + 0.2;
-  const startle = span(t, hear, hear + 0.25) - span(t, hear + 0.3, hear + 0.8);
-  const run = t > leave;
-  const mx = run ? 860 + (t - leave) * 520 : 860;
-  cam(g, c, 1);
-  g.save(); g.translate(mx, 905); g.scale(1.25, 1.25);
-  mouseC.draw(g, {
-    t, run: run ? t * 2.8 : null, hop: startle * 30, flutter: run ? 1 : 0.3,
-    happy: t < hear - 0.2, look: run ? 0 : (t < hear ? 0.05 : -0.1), talk: talking('m04', t),
-    blink: t > hear && t < hear + 2 ? 0 : blink(t, 4), joy: t > m04.start && !run ? 0.5 + 0.3 * Math.sin(t * 7) : 0,
-  });
-  g.restore();
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  nightGrade(g, 0.6);
-  cam(g, c, 1);
-  pool(g, 760, 690, 90, 90, '#ffd88a', 0.35 + 0.05 * Math.sin(t * 3), 'lighter'); // lantern
-  // warm light spilling from the door and window, glowing through the night
-  g.save(); g.globalCompositeOperation = 'lighter';
-  pool(g, 430, 800, 260, 200, '#ffcf80', 0.28); pool(g, 230, 560, 120, 120, '#ffcf80', 0.3);
-  pool(g, 700, 920, 300, 60, '#ffcf80', 0.12);
-  g.restore();
-  cam(g, c, 0.5); stars(g, t, 1, -99, { x0: 1000, x1: 1850, y0: 40, y1: 330 }); moon(g, 1650, 160, 34, 1, 0, '#2c3366');
-  cam(g, c, 1);
-  fireflies(g, t, 16, { x0: 600, x1: W, y0: 400, y1: 950 }, 71, 1);
-  roarWaves(g, t, 2050, 640, hear - 0.2, hear + 2.2, -1, 1.6);
-}
-
-// ================= SCENE 5b: running through the moonlit forest =================
-const RUN_W = 5600, RUN_GROUND = 880;
-const ROOTS = [1000, 2050, 3100, 4200];
-function rootHump(x) { let h = 0; for (const r of ROOTS) h = Math.max(h, 64 * Math.max(0, 1 - ((x - r) / 120) ** 2)); return h; }
-function paintRun() {
-  const strip = (w, h, fn) => { const c = canvas(w, h), g = c.getContext('2d'); fn(g); return c; };
-  const far = strip(3200, H, (g) => {
-    const grd = g.createLinearGradient(0, 0, 0, 900); grd.addColorStop(0, '#7d86b8'); grd.addColorStop(1, '#c4b6c6');
-    g.fillStyle = grd; g.fillRect(0, 0, 3200, H);
-    const r = rng(1201);
-    for (let i = 0; i < 40; i++) { const x = r.range(0, 3200), w = r.range(18, 46); trunk(g, [[x, 880], [x, 300], [x, -60]], w, w * 0.8, { seed: 1210 + i, haze: 0.55, hazeColor: '#b9b0c8' }); }
-    for (let i = 0; i < 18; i++) foliage(g, i * 190, r.range(30, 150), 170, 100, { seed: 1260 + i, haze: 0.5, hazeColor: '#b9b0c8', blobs: 6, leaves: false, detail: false });
-  });
-  const ground = strip(RUN_W, H, (g) => {
-    wash(g, smooth([[-50, RUN_GROUND - 10], [RUN_W / 2, RUN_GROUND - 20], [RUN_W + 50, RUN_GROUND - 10], [RUN_W + 50, H + 50], [-50, H + 50]]), { color: '#9a9a70', opacity: 0.92, seed: 1300, bleed: 0.01 });
-    strokes(g, [[0, RUN_GROUND], [RUN_W, RUN_GROUND], [RUN_W, H], [0, H]], { color: '#5f6b3a', count: 2600, len: 9, width: 1.1, alpha: 0.3, seed: 1301, dir: () => -Math.PI / 2, curve: 0.4 });
-    const r = rng(1302);
-    for (let i = 0; i < 260; i++) grass(g, r.range(0, RUN_W), r.range(RUN_GROUND - 5, H), { seed: 1310 + i, h: r.range(25, 60), n: 8, alpha: 0.7 });
-    for (const x of ROOTS) { // big roots she hops over
-      const pts = []; for (let k = -140; k <= 140; k += 20) pts.push([x + k, RUN_GROUND - rootHump(x + k) + 14]);
-      trunk(g, pts, 46, 46, { seed: 1350 + x, under: true });
-    }
-    for (let i = 0; i < 26; i++) { const x = r.range(0, RUN_W); if (r() < 0.5) mushroom(g, x, RUN_GROUND + r.range(10, 60), { seed: 1400 + i, s: r.range(0.6, 1.2) }); else flower(g, x, RUN_GROUND + r.range(0, 80), { seed: 1450 + i, size: 7, color: r.pick([PAL.pink, '#f1e2c8', '#cdb3d6']), stem: 18 }); }
-    for (let i = 0; i < 14; i++) fern(g, 200 + i * 400 + r.range(-80, 80), RUN_GROUND + 20, { seed: 1500 + i, len: 150, angle: -1.6 + r.gauss(0, 0.4), curl: 0.5, color: PAL.moss });
-  });
-  const top = ((w, h, fn) => { const c = canvas(w, h, false); fn(c.getContext('2d')); return c; })(RUN_W * 1.3, H, (g) => { // ferns hanging from above, very close
-    const r = rng(1600);
-    for (let i = 0; i < 9; i++) {
-      const x = 500 + i * 820 + r.range(-100, 100);
-      for (let k = 0; k < 5; k++) fern(g, x + k * 26, -20, { seed: 1610 + i * 5 + k, len: 340 + k * 20, angle: 1.2 + k * 0.12, curl: -0.5, color: PAL.deep, alpha: 0.9, leaf: 2.2 });
-    }
-  });
-  const topBlur = canvas(top.width, H, false); { const g = topBlur.getContext('2d'); g.filter = 'blur(4px)'; g.drawImage(top, 0, 0); }
-  return { far, ground, top: topBlur };
-}
-
-function drawRun(g, t) {
-  const n16 = line('n16'), t0 = n16.start - 0.6;
-  const sx = Math.max(0, (t - t0)) * 330;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  g.drawImage(S5R.far, -sx * 0.25 - 100, 0);
-  g.drawImage(S5R.ground, -sx, 0);
-  const mx = 820, gx = sx + mx, hump = rootHump(gx);
-  const slope = rootHump(gx + 20) - rootHump(gx - 20);
-  g.save(); g.translate(mx, RUN_GROUND + 4 - hump); g.rotate(-slope * 0.008); g.scale(1.1, 1.1);
-  mouseC.draw(g, { t, run: t * 2.9, flutter: 1, look: -slope * 0.004, blink: blink(t, 6) });
-  g.restore();
-  g.drawImage(S5R.top, -sx * 1.3, 0);
-  nightGrade(g, 0.8);
-  stars(g, t, 0.8, -99, { x0: 100, x1: 1800, y0: 30, y1: 300 });
-  moon(g, 1500 - sx * 0.05, 150, 30, 1, 0, '#2c3366');
-  fireflies(g, t, 20, { x0: 0, x1: W, y0: 300, y1: 950 }, 81, 1);
-}
-
-// ================= SCENE 5c: nibble, nibble, nibble =================
-const LION5 = [1050, 908], LS5 = 0.62;
-function netCut(t) {
-  const n17 = line('n17'), n18 = line('n18');
-  // a little during the nibbling, then "one rope... another... and another... until at last"
-  return 0.22 * span(t, n17.start + 2.5, n17.end) + 0.12 * span(t, n18.start + 0.6, n18.start + 0.9)
-    + 0.12 * span(t, n18.start + 1.8, n18.start + 2.1) + 0.12 * span(t, n18.start + 2.9, n18.start + 3.2)
-    + 0.42 * span(t, n18.start + 4.0, n18.start + 5.8);
-}
-function drawRescue(g, t) {
-  const m05 = line('m05'), n17 = line('n17'), n18 = line('n18');
-  const k = clamp((t - m05.start + 1.5) / (n18.end - m05.start + 3));
-  const c = { z: 1.95 + 0.08 * ease(k), x: -40 + 10 * ease(k), y: 255 };
-  const free = n18.start + 6.0, freeK = span(t, free, free + 1.4);
-  drawForest(g, t, c, 0.75, (g) => {
-    const watching = span(t, m05.start - 0.5, m05.start + 0.5);
-    const joy = span(t, free + 0.3, free + 1.2);
-    g.save(); g.translate(LION5[0], LION5[1]); g.scale(LS5, LS5);
-    lionC.draw(g, {
-      breath: Math.sin(t * 2 * Math.PI / 5),
-      eyes: joy > 0.5 ? [1, 1] : [1 - blink(t, 13) - 0.2 * (1 - watching), 1 - blink(t, 13) - 0.2 * (1 - watching)],
-      browSad: (1 - joy) * (0.7 - 0.3 * watching), browUp: Math.max(watching * 0.4 * (1 - joy), joy),
-      smile: 0.15 + 0.5 * watching * span(t, n17.start, n17.end) + joy, headTilt: -0.04 * watching, tail: Math.sin(t * 0.8) * (0.3 + joy),
-      headDY: (1 - watching) * 6,
-    });
-    g.restore();
-    // the net: draped over him, ropes snapping, then slipping away (drawn before the mouse so she stays in front)
-    if (freeK < 1) drawNet(g, LION5[0] - 25, LION5[1] + 4, 540, 300 * (1 - freeK * 0.9), { t, cut: Math.min(1, netCut(t)), alpha: 1 - freeK, seed: 11, wiggle: 0.05 });
-    // the mouse: arrives running, speaks, then nibbles along the edge rope
-    const arriveAt = m05.start + 0.2, tIn = arriveAt - 2.2;
-    let mx, run = null, look = -0.18, chew = 0, hop = 0;
-    if (t < arriveAt) { const q = clamp((t - tIn) / 2.2); mx = lerp(380, 735, q); run = t * 2.8; look = 0; }
-    else if (t < n17.start + 0.8) { mx = 735; }
-    else if (t < free) { const q = clamp((t - n17.start - 0.8) / (free - n17.start - 0.8)); mx = lerp(745, 800, q); chew = 0.5 + 0.5 * Math.sin(t * 16); look = 0.18; hop = (Math.abs(Math.sin(t * 8)) * 2); }
-    else { mx = 800; hop = Math.abs(Math.sin((t - free) * 6)) * 14 * (1 - span(t, free + 3, free + 4)); look = -0.25; }
-    g.save(); g.translate(mx, LION5[1] + 2); g.scale(0.5, 0.5);
-    mouseC.draw(g, { t, run, look, hop, talk: Math.max(talking('m05', t), chew * 0.7), flutter: run ? 1 : 0.3, blink: blink(t, 5),
-      happy: t > free + 0.4, joy: t > free + 0.4 ? 0.6 + 0.4 * Math.sin(t * 8) : 0 });
-    g.restore();
-    // tiny bits of rope fluff while she nibbles
-    if (t > n17.start + 1 && t < free) {
-      g.save(); g.fillStyle = rgba('#b8986a', 0.8);
-      for (let i = 0; i < 6; i++) {
-        const ph = ((t * 1.3 + i / 6) % 1), x = mx + 40 + Math.sin(i * 2.1) * 10 + ph * (i % 2 ? 18 : -10), y = LION5[1] - 30 - ph * 22 + ph * ph * 40;
-        g.globalAlpha = 1 - ph; g.fillRect(x, y, 3, 1.4);
-      }
-      g.restore();
-    }
-  });
-}
-
-// ================= SCENE 6: friends =================
-function paintFriendsBg() {
-  const c = canvas(LW, LH), g = c.getContext('2d');
-  const tmp = canvas(LW, LH), h = tmp.getContext('2d');
-  for (const L2 of [S4.sky, S4.far, S4.mid, S4.ground, S4.tree]) h.drawImage(L2, 0, 0);
-  g.filter = 'blur(10px)'; g.drawImage(tmp, 0, 0); g.filter = 'none';
+// ---------------------------------------------------------------- timing helpers
+const s5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const sm = (t, a, b) => s5((t - a) / (b - a));
+const bump = (t, a, b, c, d) => sm(t, a, b) * (1 - sm(t, c, d));
+const hold = (t, a, b, r = 0.4) => bump(t, a - r, a, b, b + r);
+const phase = (t, a, len) => { const u = (t - a) / len; return u > 0 && u < 1 ? u : 0; };
+const mixv = (a, b, k) => { const z = Math.exp(lerp(Math.log(a.z), Math.log(b.z), k)); return { z, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; };
+function camPath(t, v0, moves) {
+  let c = v0;
+  for (const m of moves) { if (m.cut !== undefined) { if (t >= m.cut) c = m.v; continue; } c = mixv(c, m[2], sm(t, m[0], m[1])); }
   return c;
 }
-function drawFriends(g, t) {
-  const l05 = line('l05'), m06 = line('m06'), n19 = line('n19');
-  const k = clamp((t - l05.start + 1) / (n19.end - l05.start + 3));
-  const c = { z: 1.02 + 0.06 * ease(k), x: lerp(-10, 30, ease(k)), y: -10 };
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(PAPER, 0, 0);
-  drawLayer(g, c, S6BG, 0.5);
-  const lionTalk = talking('l05', t), mouseTalk = talking('m06', t);
-  const tender = span(t, l05.start + 2.2, l05.start + 3);
-  const best = span(t, n19.start + 1.5, n19.start + 2.5);
-  cam(g, c, 1);
-  g.save(); g.translate(1650, 954); g.scale(2.3, 2.3);
-  const lst = {
-    breath: Math.sin(t * 2 * Math.PI / 5.5),
-    eyes: best > 0.5 ? [0, 0] : [(1 - blink(t, 17)) * (1 - 0.25 * tender), (1 - blink(t, 17)) * (1 - 0.25 * tender)], happy: best > 0.5,
-    mouth: lionTalk * 0.85, smile: 0.5 + 0.5 * Math.max(tender, best, span(t, m06.start, m06.start + 1)),
-    browUp: (1 - tender) * span(t, l05.start - 0.3, l05.start + 0.4), browSad: tender * 0.6 * (1 - best),
-    headTilt: -0.04 - best * 0.05 + noise1(t * 0.4, 19) * 0.02, headDY: -lionTalk * 4 + best * 8,
-    tail: Math.sin(t * 0.8) * 0.8, leg: false,
-  };
-  lionC.draw(g, lst);
-  g.restore();
-  // she stands on his big paw, looking up at him
-  const hop = best > 0.2 ? Math.abs(Math.sin((t - n19.start) * 5)) * 18 * (1 - span(t, n19.end - 1, n19.end)) : 0;
-  g.save(); g.translate(1650, 954); g.scale(2.3, 2.3); lionC.drawLeg(g, lst); g.restore();
-  g.save(); g.translate(905, 862); g.scale(1.3, 1.3);
-  mouseC.draw(g, { t, talk: mouseTalk, look: -0.22, hop, blink: blink(t, 8), happy: best > 0.5 && !mouseTalk, joy: best > 0.5 ? 0.5 + 0.4 * Math.sin(t * 7) : 0, flutter: 0.3 });
-  g.restore();
-  // a few little painted hearts drifting up
-  if (best > 0) {
-    g.save();
-    for (let i = 0; i < 4; i++) {
-      const ph = clamp((t - n19.start - 1.6 - i * 0.7) / 4);
-      if (ph <= 0 || ph >= 1) continue;
-      const x = 1050 + i * 60 + Math.sin(ph * 6 + i) * 20, y = 640 - ph * 260, s2 = 10 + i * 2;
-      g.globalAlpha = Math.sin(ph * Math.PI) * 0.8; g.fillStyle = '#d97a76';
-      g.beginPath(); g.moveTo(x, y + s2 * 0.9);
-      g.bezierCurveTo(x - s2 * 1.4, y - s2 * 0.2, x - s2 * 0.5, y - s2 * 1.2, x, y - s2 * 0.4);
-      g.bezierCurveTo(x + s2 * 0.5, y - s2 * 1.2, x + s2 * 1.4, y - s2 * 0.2, x, y + s2 * 0.9); g.fill();
-    }
-    g.restore();
+// a camera on (cx, ground gy) at zoom z, with that ground at screen y sy (so the cast stand clear of the caption band)
+const V = (cx, gy, z, sy = 800) => view(cx, gy - (sy - 540) / z, z);
+// a monotone cubic through [[t, v, slope?], ...]: a distance that never goes backwards
+function monotone(keys) {
+  const n = keys.length, T = keys.map((k) => k[0]), Vv = keys.map((k) => k[1]), d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d[i] = (Vv[i + 1] - Vv[i]) / (T[i + 1] - T[i]);
+  m[0] = keys[0][2] ?? d[0]; m[n - 1] = keys[n - 1][2] ?? d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = keys[i][2] ?? (d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2);
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) { m[i] = m[i + 1] = 0; continue; }
+    const a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+    if (s > 9) { const k = 3 / Math.sqrt(s); m[i] = k * a * d[i]; m[i + 1] = k * b * d[i]; }
   }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  nightGrade(g, 0.55);
-  cam(g, c, 1);
-  fireflies(g, t, 16, { x0: 0, x1: W, y0: 100, y1: 900 }, 91, 1);
+  return (t) => {
+    if (t <= T[0]) return Vv[0];
+    if (t >= T[n - 1]) return Vv[n - 1];
+    let i = 0; while (t > T[i + 1]) i++;
+    const h = T[i + 1] - T[i], u = (t - T[i]) / h, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * Vv[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * Vv[i + 1] + (u3 - u2) * h * m[i + 1];
+  };
+}
+function walkDist(u) {
+  const a = 0.3, v = 1 / (1 - a);
+  if (u <= 0) return 0; if (u >= 1) return 1;
+  if (u < a) return v * u * u / (2 * a);
+  if (u > 1 - a) return 1 - v * (1 - u) * (1 - u) / (2 * a);
+  return v * (a / 2 + (u - a));
 }
 
-// ================= SCENE 7: goodnight under the old tree =================
-function drawGoodnight(g, t) {
-  const n20 = line('n20'), n21 = line('n21'), n22 = line('n22'), n23 = line('n23'), n24 = line('n24');
-  const push = span(t, n20.start, n23.end + 6), slow = clamp((t - n24.end) / 40);
-  const c = { z: 1.0 + 0.16 * push + 0.04 * slow, x: -110 * push, y: 60 * push };
-  const yawn = span(t, n22.start + 0.2, n22.start + 1.0) * (1 - span(t, n22.start + 2.4, n22.start + 3.2));
-  const sleep = span(t, n22.start + 3.0, n22.start + 4.0);
-  const scootT = n22.start + 3.2, scoot = clamp((t - scootT) / 2.4); // a few small shuffling steps
-  const settle = span(t, scootT + 2.2, scootT + 3.6);                  // wiggling in, then still
-  drawGlade(g, t, { cam: c, night: 1, flies: 26, actors: (g) => {
-    const breath = Math.sin(t * 2 * Math.PI / (5.2 + sleep));
-    g.save(); g.translate(1060, 815); g.scale(0.82, 0.82);
-    const watch = 1 - sleep;
-    lionW.draw(g, {
-      breath,
-      eyes: yawn > 0.3 || sleep > 0.5 ? [0, 0] : [(1 - blink(t, 23)) * 0.75, (1 - blink(t, 23)) * 0.75],
-      mouth: yawn, smile: 0.7 * (1 - yawn), headTilt: -0.05 * watch + yawn * 0.06, headDY: -yawn * 8 + sleep * 4,
-      tail: Math.sin(t * 0.5) * 0.4 * watch,
-    });
-    g.restore();
-    // the mouse: on his paw watching the fireflies, then she shuffles into the bottom of his mane,
-    // wiggles to get cosy, and his soft fur folds over her like a blanket
-    const p0 = [792, 778], p1 = [772, 742];
-    const step = scoot > 0 && scoot < 1 ? Math.abs(Math.sin(scoot * Math.PI * 4)) * 6 : 0;
-    const headBob = -breath * 3 * 0.82 * span(t, scootT + 1.5, scootT + 2.4) + sleep * 4 * 0.82 * clamp(scoot);
-    const x = lerp(p0[0], p1[0], ease(scoot)), y = lerp(p0[1], p1[1], ease(scoot)) - step + headBob;
-    const wiggle = scoot >= 1 ? Math.sin(t * 13) * 0.09 * (1 - settle) : 0;
-    const face = scoot > 0 ? -1 : 1; // she turns to face us as she snuggles in
-    g.save(); g.translate(x, y); g.rotate(wiggle); g.scale(face * 0.5 * (1 - 0.06 * settle), 0.5 * (1 - 0.1 * settle));
-    mouseW.draw(g, { t, run: scoot > 0 && scoot < 1 ? t * 1.6 : null, look: scoot < 1 ? -0.3 : 0.1 + 0.15 * settle,
-      happy: scoot >= 1, blink: blink(t, 29), hop: 0, flutter: 0.2, noTail: scoot >= 1 });
-    g.restore();
-    if (settle > 0) { // tufts of his mane drifting over her
-      g.save(); g.globalAlpha = settle; g.translate(0, headBob - (y - lerp(p0[1], p1[1], 1) - headBob) * 0); drawSprite(g, BLANKET); g.restore();
-    }
-    zzz(g, t, 960, 560, n23.start + 2.5, TL.duration + 10);
-  }, after: (g) => {
-    // closing words, painted softly in the sky
-    const a = span(t, n24.end + 2.5, n24.end + 5) * (1 - span(t, TL.duration - 12, TL.duration - 7));
-    if (a > 0) {
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
-      g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 220);
-      g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 280);
-      g.restore();
-    }
-  } });
+// phrase onsets measured from the voice envelope
+const WORD = {
+  lived: 15.06, big: 18.44, mane: 20.52, sleepy: 26.46, lay: 28.34, asleep: 32.3,
+  mouse: 34.49, pitter: 38.82, rush: 42.51, look: 44.46, ran: 48.21, nose: 49.6,
+  eye: 51.66, gently: 55.58, paw: 57.33, tail: 58.7,
+  well: 61.82, tickling: 63.98, dream: 65.44, oh: 70.0, sorry: 70.58, mean: 71.62, hurrying: 75.12,
+  please: 77.51, maybe: 79.84, help: 81.09, chuckle: 84.54, deep: 86.71, thunder: 89.33,
+  hoho: 92.74, you: 93.57, helpme: 94.57, small: 96.24, still: 100.3, off: 102.26, hurry: 103.72,
+  lifted: 106.5, letgo: 108.55, thanks: 111.58, kind: 112.91, never: 115.04,
+  scampered: 118.25, stars: 120.71, oneByOne: 121.83, days: 125.2, round: 127.12,
+  walking: 135.66, looking: 138.12, hidden: 141.18, net: 142.93, hunters: 145.13,
+  swish: 148.73, fell: 149.23, pulled: 150.85, wriggled: 153.31, held: 157.19,
+  ohdear: 159.8, cannot: 163.05, lifted2: 166.21, roar: 168.16, rolled: 169.54,
+  heard: 178.26, knew: 180.8, friend: 184.06, needs: 186.64, coming: 188.39,
+  pitter2: 190.47, grass: 192.43, roots: 193.8, ferns: 195.01, fast: 196.47,
+  worry: 199.54, still2: 201.46, know: 203.75, teeth: 209.67, nibble: 211.96,
+  snapped: 215.51, another: 217.22, another2: 218.31, atLast: 219.51, fellAway: 220.56, free: 222.64,
+  saved: 227.2, laughed: 229.61, right: 233.32, kindToMe: 235.33, scared: 237.04, soNow: 239.83,
+  friends: 247.89, summer: 252.61, glow: 257.44, littlest: 268.65, biggest: 269.36,
+  yawning: 272.2, curled: 274.58, inside: 277.66, stars2: 282.26, quiet: 284.18, close: 286.51, goodnight: 291.29,
+};
+
+// ---------------------------------------------------------------- actors
+// An actor moves only sideways, turns round on the spot, and is drawn with drawAt.
+//   rig, s, x0, y (feet), face0 (+1 facing right, -1 facing left)
+//   dist(t): distance travelled so far (page px, >= 0, monotone) along the facing direction of the moment, or
+//   moves [{ t0, t1, to | by }] (eased walks snapped to whole half-cycles)
+//   turns [{ a, b, swap }]: turn 0 -> 1 from a to b, mirror at swap (turn 0, fresh follow-through)
+//   dx(t), dy(t): extra root offsets (not walking: hops, climbs);  pose(t) -> state
+function actor(o) {
+  const half = 0.5 * o.s * o.rig.STRIDE;
+  const turns = o.turns || [];
+  const faceAt = (t) => { let f = o.face0; for (const T of turns) if (t >= T.swap) f = -f; return f; };
+  let from = o.x0;
+  const moves = (o.moves || []).map((m) => {
+    const to = m.by !== undefined ? from + m.by : m.to;
+    const d = Math.round((to - from) / half) * half, r = { ...m, from, d };
+    if (d * faceAt(m.t0 + 1e-3) < 0) console.warn('[story] walking backwards!', o.name, JSON.stringify(m));
+    from += d; return r;
+  });
+  // a free distance curve: each piece goes the way the actor faces at its start
+  const segs = o.legs || [];
+  const A = {
+    name: o.name, rig: o.rig, s: o.s, o,
+    x(t) {
+      let x = o.x0;
+      for (const m of moves) x += m.d * walkDist(clamp((t - m.t0) / (m.t1 - m.t0)));
+      for (const L of segs) x += faceAt(L.t0 + 1e-3) * (L.d(Math.max(L.t0, Math.min(t, L.t1))) - L.d(L.t0));
+      return x + (o.dx ? o.dx(t) : 0);
+    },
+    y(t) { return o.y + (o.dy ? o.dy(t) : 0); },
+    face: faceAt,
+    since(t, s0) { let s = s0; for (const T of turns) if (t >= T.swap) s = Math.max(s, T.swap); return s; },
+    st(t) {
+      let walk = 0, amt = 0;
+      for (const m of moves) {
+        walk += Math.abs(m.d) * walkDist(clamp((t - m.t0) / (m.t1 - m.t0))) / (o.s * o.rig.STRIDE);
+        amt = Math.max(amt, bump(t, m.t0 - 0.15, m.t0 + 0.3, m.t1 - 0.3, m.t1 + 0.15));
+      }
+      for (const L of segs) {
+        walk += (L.d(Math.max(L.t0, Math.min(t, L.t1))) - L.d(L.t0)) / (o.s * o.rig.STRIDE);
+        amt = Math.max(amt, L.amt ? L.amt(t) : bump(t, L.t0 - 0.1, L.t0 + 0.25, L.t1 - 0.3, L.t1 + 0.1));
+      }
+      let turn = 0;
+      for (const T of turns) if (t >= T.a - 0.02 && t < T.swap) turn = sm(t, T.a, T.b);
+      const st = { t, walk, walkAmt: amt, turn, ...(o.pose ? o.pose(t) : {}) };
+      if (st.walkAmt === undefined) st.walkAmt = amt;
+      if (st.walkMul !== undefined) st.walkAmt *= st.walkMul;
+      return st;
+    },
+    tf(t, since0) { return { x: A.x(t), y: A.y(t), scale: o.s, face: -A.face(t), since: since0 === undefined ? undefined : A.since(t, since0) }; },
+    visible: o.visible || (() => true),
+  };
+  A.poseFn = (tt) => A.st(tt);
+  return A;
 }
+function drawActor(g, A, t, since0, o = {}) {
+  if (!A.visible(t)) return;
+  const x = A.x(t), y = A.y(t), f = A.face(t), s = A.s;
+  g.save(); g.translate(x, y); g.scale(-f * s, s);
+  if (o.shadow !== false && o.layer !== 'front') A.rig.shadow(g, A.st(t), o.shadowH || 0);
+  A.rig.drawAt(g, A.poseFn, t, { since: A.since(t, since0), layer: o.layer });
+  g.restore();
+}
+// draw into a buffer, then tint everything drawn there (the colour of the light the actors stand in)
+let ABUF;
+function tinted(g, col, a, fn) {
+  if (a <= 0.01) { fn(g); return; }
+  const b = ABUF.getContext('2d');
+  b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, W, H);
+  b.setTransform(g.getTransform()); fn(b);
+  b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = 'source-atop'; b.globalAlpha = a; b.fillStyle = col; b.fillRect(0, 0, W, H);
+  b.globalAlpha = 1; b.globalCompositeOperation = 'source-over';
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(ABUF, 0, 0); g.restore();
+}
+// lion (back layer), then whatever goes between (a mouse under his paw or in his mane), then his near paw and tufts
+function sandwich(g, lion, t, since0, between) {
+  drawActor(g, lion, t, since0, { layer: 'back' });
+  if (between) between(g);
+  drawActor(g, lion, t, since0, { layer: 'front', shadow: false });
+}
+
+// ---------------------------------------------------------------- little effects
+// the sound of a gentle roar: soft warm rings drifting out from his mouth (dir -1: to the left)
+function roarRings(g, t, x, y, t0, t1, s = 1, dir = -1, k = 1) {
+  if (t < t0 || t > t1 + 2.4) return;
+  g.save(); g.lineCap = 'round';
+  for (let i = 0; i < 8; i++) {
+    const born = t0 + i * (t1 - t0) / 7, u = (t - born) / 2.4;
+    if (u <= 0 || u >= 1) continue;
+    const r = (30 + 340 * ease(u)) * s, a = k * 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.5);
+    g.strokeStyle = `rgba(255,236,196,${a})`; g.lineWidth = (7 - 4.5 * u) * s;
+    g.beginPath(); g.arc(x, y, r, dir < 0 ? Math.PI - 0.55 : -0.55, dir < 0 ? Math.PI + 0.55 : 0.55); g.stroke();
+  }
+  g.restore();
+}
+// a little firefly that comes close (glow + tiny wings)
+function firefly(g, x, y, t, k = 1) {
+  if (k <= 0) return;
+  const glow = k * (0.65 + 0.35 * Math.sin(t * 2.6));
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const gr = g.createRadialGradient(x, y, 0, x, y, 40); gr.addColorStop(0, `rgba(255,240,170,${0.9 * glow})`); gr.addColorStop(0.25, `rgba(255,214,120,${0.35 * glow})`); gr.addColorStop(1, 'rgba(255,200,100,0)');
+  g.fillStyle = gr; g.fillRect(x - 40, y - 40, 80, 80); g.restore();
+  g.save(); g.globalAlpha = 0.5 * k; g.fillStyle = 'rgba(230,230,255,0.6)'; const w = Math.sin(t * 40) * 3;
+  g.beginPath(); g.ellipse(x - 3, y - 4, 4, 2 + w * 0.3, -0.5, 0, TAU); g.ellipse(x + 3, y - 4, 4, 2 - w * 0.3, 0.5, 0, TAU); g.fill(); g.restore();
+}
+// a rope snapping: the two frayed ends flick apart, a puff of fibres and a tiny twinkle (u: 0..1 over ~0.6 s)
+function snapBurst(g, x, y, u, s = 1) {
+  if (u <= 0 || u >= 1) return;
+  g.save(); g.lineCap = 'round';
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI / 2 + (i - 4) * 0.42 + 0.2 * Math.sin(i * 7.1), d = (10 + 34 * ease(u) * (0.6 + 0.4 * ((i * 37) % 10) / 10)) * s;
+    g.strokeStyle = `rgba(214,186,130,${0.85 * (1 - u)})`; g.lineWidth = 1.6 * s;
+    g.beginPath(); g.moveTo(x + Math.cos(a) * d * 0.5, y + Math.sin(a) * d * 0.5 + 18 * u * u * s); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d + 26 * u * u * s); g.stroke();
+  }
+  g.globalCompositeOperation = 'lighter';
+  pool(g, x, y, 26 * s, 26 * s, '#fff0c8', 0.5 * (1 - u));
+  g.restore();
+}
+// a sunflower seed (held while she nibbles, then dropped)
+function seed(g, x, y, a, s) {
+  g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s);
+  g.fillStyle = '#4a4038'; g.beginPath(); g.ellipse(0, 0, 9, 5, 0, 0, TAU); g.fill();
+  g.strokeStyle = 'rgba(240,232,214,0.85)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(-6, -1.5); g.lineTo(6, -1.5); g.moveTo(-5, 1.8); g.lineTo(5, 1.8); g.stroke();
+  g.restore();
+}
+
+// ================================================================ TITLE CARD (0 .. 5.6)
+const TITLE_Y = 860;
+const titleLion = (t) => ({ t, lie: 1, sleep: 1 - sm(t, 2.2, 3.4), eyeN: sm(t, 2.3, 3.0), eyeF: sm(t, 3.2, 3.8), smile: 0.8, happy: 0.6 * bump(t, 4.2, 4.6, 5.2, 5.8) });
+const titleMouse = (t) => ({ t, wave: bump(t, 1.4, 1.8, 3.6, 4.1), happy: 0.6 * bump(t, 4.0, 4.4, 5.2, 5.8), headTurn: 0.45, smile: 0.85 });
+function drawTitle(g, t) {
+  S.paperBg(g); g.fillStyle = 'rgba(250,200,150,0.14)'; g.fillRect(0, 0, W, H);
+  cam(g, { z: 1 + t * 0.004, x: 0, y: 0 }, 1);
+  g.save(); g.textAlign = 'center'; g.fillStyle = INK;
+  const a1 = span(t, 0.5, 2.2), a2 = span(t, 1.2, 3.0), a3 = span(t, 2.2, 3.8);
+  g.globalAlpha = a1 * 0.9; g.font = '112px "Fell"'; g.fillText('The Lion', 960, 250 + (1 - a1) * 10);
+  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Mouse', 960, 365 + (1 - a2) * 10);
+  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 450);
+  g.restore();
+  g.save(); g.globalAlpha = span(t, 0.2, 1.4);
+  pool(g, 1100, TITLE_Y + 4, 420, 24, '#8a7058', 0.2);
+  const ls = 0.62, ms = 0.31;
+  g.save(); g.translate(1240, TITLE_Y); g.scale(ls, ls); R.lion.shadow(g, titleLion(t)); R.lion.drawAt(g, titleLion, t, { since: 0 }); g.restore();
+  g.save(); g.translate(760, TITLE_Y); g.scale(-ms, ms); R.mouse.shadow(g, titleMouse(t)); R.mouse.drawAt(g, titleMouse, t, { since: 0 }); g.restore();
+  g.restore();
+}
+
+// ================================================================ THE GLADE AT DUSK (n01 .. m03), then night, then days
+// The lion lies under his old oak, facing left. n02 he lifts his head, proud; shakes out his warm mane; n03 a big
+// yawn and he settles to sleep. n04 the mouse comes scurrying along the grass from the right, n05 glancing back as she
+// runs, and leaps right over his sleeping nose; she lands, stops short with a squeak. n06 he opens one big golden eye,
+// then the other; she tiptoes away... and very gently his paw comes down on the end of her tail. She looks back at him
+// over her shoulder while they talk; he chuckles; he lifts his paw and lets her go; she turns round to thank him,
+// waves, and scampers away into the grass as night falls.
+const GL = { x: GLADE.lion.x, y: GLADE.groundAt(GLADE.lion.x), s: 0.8 };
+const GMS = GL.s * 0.5;
+const PR = 70, PY = 5;                                // the paw's reach and resting height on her tail (lion units)
+let glade, GSP;                                       // the cast, and spots measured from the rigs
+function lionGladePose(t) {
+  const awake1 = sm(t, WORD.lived + 0.1, WORD.lived + 1.7) * (1 - sm(t, WORD.lay - 0.2, WORD.asleep + 0.3));
+  const awake2 = sm(t, WORD.eye + 0.1, WORD.eye + 0.8) * (1 - sm(t, 118.2, 121.0));
+  const drowsy = t > 45 && t < 60 ? sm(t, WORD.eye - 0.3, WORD.eye + 0.3) * (1 - sm(t, 54.4, 56.4)) : 0;   // head still down, one eye open
+  const pawUp = bump(t, WORD.paw, WORD.paw + 0.5, WORD.paw + 1.05, WORD.paw + 1.6) + bump(t, WORD.lifted + 0.1, WORD.lifted + 0.7, WORD.letgo - 0.2, WORD.letgo + 0.6);
+  const reach = PR * sm(t, WORD.paw + 0.2, WORD.paw + 1.5) * (1 - sm(t, WORD.letgo - 0.3, WORD.letgo + 0.9));
+  const py = PY * sm(t, WORD.paw + 1.0, WORD.paw + 1.6) * (1 - sm(t, WORD.lifted, WORD.lifted + 0.4));
+  const chk = 0.85 * hold(t, 85.0, 91.4, 0.5) + 0.55 * hold(t, 92.7, 94.4, 0.3);
+  return {
+    lie: 1, sleep: 1 - Math.max(awake1, awake2), tired: 0.85 * drowsy,
+    eyeN: t < 45 ? 0.9 : sm(t, WORD.eye + 0.2, WORD.eye + 1.0) * 0.95, eyeF: t < 45 ? 0.9 : 0.95 * sm(t, 54.6, 55.3),
+    browUp: 0.45 * bump(t, 52.0, 52.6, 55.0, 56.0) + 0.35 * bump(t, 80.9, 81.4, 83.0, 84.0) + 0.3 * hold(t, 62.0, 63.6),
+    headTilt: 0.14 * bump(t, WORD.big - 0.2, WORD.big + 0.4, 20.0, 20.6) - 0.08 * hold(t, 57.5, 117.0, 0.8) + 0.06 * bump(t, 62.6, 63.0, 63.6, 64.2) - 0.06 * bump(t, 96.0, 96.6, 98.6, 99.4),
+    headTurn: 0.25 * bump(t, 22.2, 23.4, 24.6, 25.6) - 0.18 * hold(t, 58.0, 116.5, 0.8),
+    smile: 0.6 + 0.3 * hold(t, 16, 24) + 0.3 * hold(t, 100.6, 117, 0.6),
+    shake: phase(t, WORD.mane + 0.2, 1.7), maneFluff: bump(t, WORD.mane + 0.1, WORD.mane + 0.6, 23.0, 24.5),
+    happy: 0.7 * bump(t, 22.0, 22.4, 23.6, 24.2) + 0.5 * bump(t, 100.8, 101.2, 102.0, 102.5) + 0.4 * bump(t, 112.6, 113.0, 114.4, 115.0),
+    yawn: phase(t, WORD.sleepy - 0.3, 3.0), sleepy: 0.8 * bump(t, 28.6, 29.6, 31.4, 32.6) + 0.35 * bump(t, WORD.dream - 0.2, WORD.dream + 0.4, 67.6, 68.4) + 0.3 * bump(t, WORD.hurry, WORD.hurry + 0.4, 105.4, 106.0),
+    earsBack: -0.4 * bump(t, 49.3, 49.5, 49.9, 50.4),
+    mouth: Math.max(say('l01', t), say('l02', t), say('l03', t)) * 0.9,
+    chuckle: chk, grateful: 0.5 * bump(t, 112.6, 113.2, 115.6, 116.4),
+    pawLift: pawUp, pawReach: reach, pawY: py,
+  };
+}
+function makeGlade() {
+  const lion = actor({ name: 'lion', rig: R.lion, s: GL.s, x0: GL.x, y: GL.y, face0: -1, pose: lionGladePose });
+  const tf = lion.tf(0);
+  const nose = R.lion.noseAt(() => ({ t: 0, lie: 1, sleep: 1 }), 0, tf);
+  const head = R.lion.headAt(() => ({ t: 0, lie: 1 }), 0, tf);
+  const pad = R.lion.pawPadAt(() => ({ t: 0, lie: 1, pawReach: PR, pawY: PY }), 0, tf);
+  const pad0 = R.lion.pawPadAt(() => ({ t: 0, lie: 1 }), 0, tf);
+  // the mouse: her tail tip lies under the pad when she has tiptoed away; she leapt his nose from the right
+  const TAIL = 150 * GMS, MY = GL.y + 10;
+  const xEnd = pad.x - TAIL, tip = 2 * R.mouse.STRIDE * GMS, xLand = xEnd + tip;
+  const hopH = Math.max(80, (MY - nose.y) / GMS + 8), xHop0 = nose.x + 90, x0 = 1790;
+  const D1 = x0 - xHop0, D2 = x0 - xLand;
+  const run = monotone([[WORD.mouse - 0.1, 0, 70], [WORD.ran + 0.6, D1 - 60], [48.95, D1], [49.95, D2 - 12], [50.5, D2, 0]]);
+  const hopU = (t) => clamp((t - 48.7) / 1.4);
+  const mouse = actor({ name: 'mouse', rig: R.mouse, s: GMS, x0, y: MY, face0: -1, visible: (t) => t > 33.6,
+    turns: [{ a: 109.1, b: 110.2, swap: 110.25 }, { a: 116.5, b: 117.5, swap: 117.55 }],
+    legs: [
+      { t0: WORD.mouse - 0.1, t1: 50.5, d: run, amt: (t) => sm(t, 34.3, 34.6) * (1 - 0.9 * bump(t, 48.85, 49.0, 49.7, 49.85)) * (1 - sm(t, 50.2, 50.6)) },
+      { t0: 55.7, t1: 57.5, d: (t) => tip * walkDist((t - 55.7) / 1.8) },
+      { t0: 117.6, t1: 120.6, d: monotone([[117.6, 0, 0], [118.4, 90], [120.6, 900]]), amt: (t) => sm(t, 117.5, 117.8) },
+    ],
+    pose: (t) => ({
+      scurry: 0.9 * sm(t, 34.3, 34.8) * (1 - sm(t, 50.0, 50.5)) + sm(t, 117.6, 118.0), hop: phase(t, 48.7, 1.4), hopHeight: hopH,
+      squeak: bump(t, 50.3, 50.5, 51.2, 51.8) + bump(t, 58.85, 59.0, 59.8, 60.6) + 0.7 * bump(t, WORD.oh - 0.05, WORD.oh + 0.15, 70.5, 70.9),
+      headTurn: 0.6 * bump(t, WORD.look, WORD.look + 0.5, 46.2, 46.8) + 0.55 * bump(t, 50.8, 51.4, 54.6, 55.4) + 0.75 * hold(t, 60.0, 108.8, 0.7) + 0.2 * hold(t, 110.4, 116.4),
+      eyeBig: 0.7 * bump(t, 52.0, 52.4, 55.0, 55.6) + 0.5 * bump(t, 108.6, 108.9, 109.6, 110.2),
+      shy: 0.6 * hold(t, 61.0, 69.6, 0.4) + 0.4 * hold(t, 96.3, 99.6, 0.3), sheepish: 0.8 * hold(t, WORD.sorry + 0.1, 74.4, 0.4) + 0.5 * hold(t, 86.0, 91.2, 0.5),
+      explain: 0.7 * hold(t, WORD.hurrying, 76.6, 0.3), plead: hold(t, WORD.please, 80.4, 0.4) + 0.5 * hold(t, 82.6, 84.0, 0.3),
+      cheer: 0.6 * bump(t, WORD.help - 0.1, WORD.help + 0.3, 82.2, 82.7), toes: 0.6 * hold(t, WORD.small + 0.2, 98.2, 0.4),
+      thank: hold(t, WORD.thanks + 0.05, 113.8, 0.35), wave: hold(t, WORD.never + 0.1, 116.3, 0.35),
+      happy: 0.6 * hold(t, 100.8, 105.4, 0.5) + 0.8 * hold(t, 110.4, 116.4, 0.4), smile: 0.55 + 0.35 * hold(t, 100.8, 117, 0.6) - 0.3 * hold(t, 58.9, 77.2, 0.5),
+      sad: 0.5 * hold(t, 59.2, 69.6, 0.5), earsBack: 0.3 * hold(t, 61.0, 77.3, 0.6),
+      mouth: Math.max(say('m01', t), say('m02', t), say('m03', t)) * 0.9,
+      tailLift: 0.25 * hold(t, 34.6, 49.8, 0.3) - 0.35 * hold(t, 59.0, 108.6, 0.4),
+    }),
+  });
+  glade = { lion, mouse };
+  GSP = { nose, head, pad, pad0, xEnd, xLand, xHop0 };
+  console.warn('[story] glade', JSON.stringify({ nose: [nose.x | 0, nose.y | 0], head: [head.x | 0, head.y | 0], pad: [pad.x | 0, pad.y | 0], pad0: [pad0.x | 0, pad0.y | 0], xEnd: xEnd | 0, xLand: xLand | 0, hopH: hopH | 0 }));
+}
+function gladeActors(h, t, since0, night = 0) {
+  const { lion, mouse } = glade;
+  const col = night ? '#262a5c' : '#e8906a', a = night ? 0.33 * night : 0.08;
+  tinted(h, col, a, (hh) => { sandwich(hh, lion, t, since0, null); if (t < 121) drawActor(hh, mouse, t, since0); });
+}
+// the shots on the glade
+const camGladeA = (t) => camPath(t, V(1220, 846, 1.12), [
+  [7.4, 14.2, V(980, 846, 1.0, 806)],                      // the quiet forest's edge, the gold grass
+  [14.6, 18.2, V(GSP.head.x + 70, 846, 1.75)],              // "there lived a great lion"
+  [20.2, 22.0, V(GSP.head.x + 40, 846, 2.0)],               // his warm mane
+  [24.4, 28.6, V(860, 846, 1.35)],                         // under his favourite old tree
+  [30.6, 34.4, V(820, 846, 1.45)],
+]);
+function camGladeB(t) {
+  const mx = glade.mouse.x(t);
+  const track = V(clamp(mx - 140, 400, 1700), 846, 2.0);
+  const fixed = camPath(t, V(GSP.nose.x + 200, 846, 1.65), [[47.6, 49.4, V(GSP.nose.x + 40, 846, 1.95)]]);
+  return mixv(track, fixed, sm(t, 41.6, 46.4));
+}
+const camGladeC = (t) => {
+  const mid = (GSP.xEnd + GSP.head.x) / 2, mx = GSP.xEnd;
+  return camPath(t, V(GSP.head.x - 30, 846, 2.5, 760), [
+    [55.4, 57.8, V(mid, 846, 2.05)],                       // the paw comes down on her tail
+    [69.4, 71.0, V(mx + 90, 846, 2.2)],                    // m01: close on her
+    [76.9, 78.6, V(mx + 110, 846, 2.1)],
+    [83.8, 86.0, V(mid, 846, 1.95)],                       // the chuckle
+    [92.2, 93.6, V(mid + 40, 846, 2.15)],
+    [99.8, 101.4, V(mid, 846, 2.0)],
+    [105.8, 107.6, V(mid - 10, 846, 2.15)],                // he lifts his paw
+    [110.6, 112.2, V(mx + 90, 846, 2.15)],                 // thank you!
+    [116.0, 118.8, V(mx - 100, 846, 1.6)],                 // she scampers off
+  ]);
+};
+function drawGladeDusk(g, t, c, since0) { S.paperBg(g); drawGlade(g, t, c, 'dusk', { actors: (h) => gladeActors(h, t, since0) }); }
+function drawGladeNight(g, t) {
+  S.paperBg(g);
+  const c = camPath(t, V(780, 846, 1.5), [[119.0, 124.6, V(960, 846, 1.0, 806)]]);
+  drawGlade(g, t, c, 'night', { starsAppear: WORD.stars - 0.2, fireflies: 8, actors: (h) => gladeActors(h, t, 116, 1),
+    after: (h) => zzz(h, t, GSP.head.x - 20, GSP.head.y - 80, 121.5, 1e9) });
+}
+function drawDays(g, t) {
+  S.paperBg(g);
+  const k = sm(t, 125.6, 132.6);
+  drawMoonPhases(g, t, k, { c: camPath(t, V(960, 846, 1.0, 806), [[125.2, 133.4, V(1040, 846, 1.06, 800)]]), actors: (h) => gladeActors(h, t, 116, 1),
+    after: (h) => zzz(h, t, GSP.head.x - 20, GSP.head.y - 80, 121.5, 1e9) });
+}
+
+// ================================================================ THE FOREST AND THE NET (n11 .. n14), and the rescue (m05 .. n19)
+// He pads in from the right looking for a cool place to rest, looks about, lies down with a contented sigh; the
+// camera finds the bundle of rope hidden in the leaves above him. Swish: the net drops and drapes itself over him;
+// he is surprised, pulls and pushes and wriggles, then lies tired and worried; he lifts his head and gives a long,
+// low, sleepy roar (soft rings rolling away through the trees). Later, by night, the mouse scurries in, talks to him,
+// and nibbles the ropes one by one (each snap on its word); the net slides away; he shakes out his mane, thanks her,
+// and nuzzles her; the very best of friends.
+const FT = { x: FOREST.trap.x + 40, y: FOREST.trap.y, s: 0.74 };
+const FMS = FT.s * 0.5;
+const FREE = WORD.fellAway + 0.3;                                    // the net starts to slide away
+const SNAPS = [WORD.snapped + 0.55, WORD.another + 0.15, WORD.another2 + 0.45, 219.45, 219.9, 220.3, 220.7];
+let forest, FSP;
+const netK = (t) => sm(t, WORD.swish + 0.02, WORD.swish + 0.95);
+// ropes cut so far: each one frays while she gnaws and snaps on its beat
+function netCuts(t) {
+  let c = 0;
+  SNAPS.forEach((ts, i) => { const t0 = i === 0 ? 209.2 : SNAPS[i - 1] + 0.15; c += i < 3 ? 0.8 * clamp((t - t0) / (ts - t0)) ** 1.5 + 0.2 * sm(t, ts - 0.04, ts + 0.04) : sm(t, ts - 0.15, ts + 0.1); });
+  return c;
+}
+function lionForestPose(t) {
+  const struggle = hold(t, WORD.pulled - 0.2, 156.8, 0.7);
+  const tired = sm(t, 156.6, 158.4) * (1 - 0.65 * hold(t, 166.6, 173.0, 0.8)) * (1 - sm(t, 199.8, 201.6) * 0.6) * (1 - sm(t, FREE, FREE + 1.0));
+  return {
+    lie: sm(t, 140.4, 142.8), headTurn: 0.45 * bump(t, WORD.looking, WORD.looking + 0.7, 139.0, 139.8) - 0.25 * bump(t, 139.3, 139.9, 140.4, 141.0) - 0.2 * hold(t, 200, 250, 1),
+    happy: 0.6 * bump(t, 142.6, 143.1, 144.2, 145.0) + 0.6 * bump(t, 222.8, 223.2, 224.8, 225.6) + 0.5 * hold(t, 243.6, 250, 0.6) + 0.45 * bump(t, 239.9, 240.3, 241.0, 241.4),
+    sleepy: 0.55 * hold(t, 144.6, 148.5, 0.6),
+    surprise: bump(t, WORD.swish + 0.05, WORD.swish + 0.3, 150.0, 150.8) + 0.4 * bump(t, 199.7, 200.0, 200.8, 201.4) + 0.6 * bump(t, FREE + 0.6, FREE + 0.9, FREE + 1.6, FREE + 2.0),
+    struggle, worry: 0.6 * hold(t, 150.2, 165.8, 0.6) + 0.3 * hold(t, 173.4, 203.6, 0.6), tired,
+    sad: 0.8 * hold(t, WORD.ohdear - 0.2, 166.0, 0.5) + 0.4 * hold(t, 173.4, 203.6, 0.6),
+    roar: hold(t, WORD.roar + 0.1, 172.9, 0.6), headTilt: 0.18 * hold(t, WORD.lifted2 + 0.2, 168.3, 0.6) - 0.1 * hold(t, 200.4, 221.0, 0.6),
+    eyeBig: 0.3 * bump(t, 216.0, 216.2, 216.6, 217.0) + 0.3 * bump(t, 217.6, 217.8, 218.2, 218.6),
+    smile: lerp(0.6, 0.2, hold(t, 149, 203.6, 0.6)) + 0.4 * hold(t, 223.0, 250, 0.6),
+    shake: phase(t, FREE + 2.2, 1.7), grateful: hold(t, 225.8, 234.2, 0.5) + 0.5 * hold(t, 243.4, 250, 0.6),
+    chuckle: 0.45 * hold(t, WORD.laughed, 231.0, 0.3) + 0.35 * hold(t, 246.8, 249.6, 0.4),
+    nuzzle: hold(t, 233.9, 235.6, 0.5) + hold(t, 241.0, 247.0, 0.7), browUp: 0.3 * hold(t, 236.0, 240.6, 0.5),
+    mouth: Math.max(say('l04', t), say('l05', t)) * 0.9,
+  };
+}
+function fitNet(lion, t, since0) {
+  // the real back line (the body's own outline, not its convex hull, so the net sags between mane and rump) and the mane
+  const o = lion.tf(t, since0), ol = R.lion.outlineAt(lion.poseFn, t, o), polys = [ol.body, ol.mane];
+  let x0 = 1e9, x1 = -1e9; for (const P of polys) for (const [x] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+  const N = 48, top = new Array(N + 1).fill(o.y);
+  const put = (x, y) => { const i = Math.round((x - x0) / (x1 - x0) * N); if (i >= 0 && i <= N) top[i] = Math.min(top[i], y); };
+  for (const P of polys) for (let i = 0; i < P.length; i++) { const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length]; for (let k = 0; k <= 8; k++) put(lerp(ax, bx, k / 8), lerp(ay, by, k / 8)); }
+  for (let i = 1; i < N; i++) if (top[i] >= o.y) top[i] = Math.min(top[i - 1], top[i + 1]);
+  const prof = top.map((y) => Math.max(0, o.y - y)), h = Math.max(...prof);
+  const profile = (x) => { const f = (x - x0) / (x1 - x0) * N; if (f <= 0 || f >= N) return 0; const i = Math.floor(f), k = f - i; return lerp(prof[i], prof[i + 1], k) * 0.97; };
+  return { x: (x0 + x1) / 2, y: o.y + 6, w: (x1 - x0) * 1.04, h, profile };
+}
+// she bites the ropes low on his front, near the hem, where a mouse can reach (rows 5..6 of 8)
+NET.cutList = [[2, 6, 0], [2, 6, 1], [3, 6, 0], [1, 5, 1], [2, 5, 0], [2, 5, 1], [3, 5, 0]];
+function makeForest() {
+  const D = 6 * R.lion.STRIDE * FT.s;
+  const lion = actor({ name: 'lion', rig: R.lion, s: FT.s, x0: FT.x + D, y: FT.y, face0: -1, moves: [{ t0: 133.3, t1: 140.3, by: -D }], pose: lionForestPose });
+  // where the ropes she bites are, on the net draped over him lying tired
+  const tiredFn = () => ({ t: 0, lie: 1, tired: 1 });
+  const probe = { ...lion, poseFn: tiredFn, tf: () => ({ x: FT.x, y: FT.y, scale: FT.s, face: 1 }) };
+  const rect = fitNet(probe, 0);
+  const cuts = NET.cutList.map((_, i) => netCutPoint(i, rect));
+  // her mouth at the first rope: the root sits a mouth-offset to the left of it
+  const mpose = () => ({ t: 0, gnaw: 1, gnawPhase: 0 });
+  const mo = R.mouse.mouthAt(mpose, 0, { x: 0, y: 0, scale: FMS, face: -1 });
+  const nib = cuts.slice(0, 3).map((p) => p[0] - mo.x);
+  for (let i = 1; i < 3; i++) if (nib[i] < nib[i - 1] + 6) nib[i] = nib[i - 1];   // she only steps forward along the hem
+  const xArrive = nib[0], x0 = xArrive - 3 * R.mouse.STRIDE * FMS * 2;
+  const mouse = actor({ name: 'mouse', rig: R.mouse, s: FMS, x0, y: FT.y + 8, face0: 1,
+    moves: [{ t0: 198.8, t1: 200.9, to: xArrive }, ...(Math.abs(nib[1] - nib[0]) > 6 ? [{ t0: SNAPS[0] + 0.15, t1: SNAPS[0] + 0.6, to: nib[1] }] : []), ...(Math.abs(nib[2] - nib[1]) > 6 ? [{ t0: SNAPS[1] + 0.15, t1: SNAPS[1] + 0.6, to: nib[2] }] : [])],
+    pose: (t) => ({
+      scurry: 0.9 * bump(t, 198.7, 198.9, 200.4, 200.9),
+      mouth: Math.max(say('m05', t), say('m06', t)) * 0.9, headTurn: 0.25 * hold(t, 201.2, 207.0, 0.5) + 0.2 * hold(t, 235, 242.5),
+      explain: 0.6 * hold(t, 199.8, 201.2, 0.3), point: 0.7 * hold(t, WORD.still2 + 0.1, 203.3, 0.3), pointUp: 0.3,
+      cheer: 0.6 * bump(t, WORD.know + 0.3, WORD.know + 0.6, 205.4, 206.0) + bump(t, FREE + 0.4, FREE + 0.8, FREE + 2.0, FREE + 2.6) + 0.8 * bump(t, 248.6, 249.0, 250.0, 250.6),
+      gnaw: hold(t, 208.0, 220.6, 0.4) * (1 - bump(t, SNAPS[0] + 0.05, SNAPS[0] + 0.2, SNAPS[0] + 0.55, SNAPS[0] + 0.75) * 0.8) * (1 - bump(t, SNAPS[1] + 0.05, SNAPS[1] + 0.2, SNAPS[1] + 0.55, SNAPS[1] + 0.75) * 0.8),
+      gnawPhase: t * 5.5,
+      squeak: 0.6 * bump(t, SNAPS[0], SNAPS[0] + 0.1, SNAPS[0] + 0.3, SNAPS[0] + 0.5),
+      happy: 0.6 * bump(t, WORD.know + 0.2, WORD.know + 0.5, 205.4, 206.0) + 0.5 * bump(t, SNAPS[2], SNAPS[2] + 0.2, SNAPS[2] + 0.5, SNAPS[2] + 0.8) + hold(t, FREE + 0.4, 229.0, 0.5) + hold(t, 239.8, 250.4, 0.5),
+      shy: 0.7 * hold(t, WORD.saved, 234.0, 0.5) + 0.5 * hold(t, WORD.scared, 239.6, 0.4), sad: 0.4 * hold(t, WORD.scared, 239.4, 0.4),
+      thank: 0.8 * hold(t, WORD.kindToMe, 236.9, 0.35), smile: 0.7 + 0.3 * hold(t, 239.8, 250.4),
+      wave: hold(t, 245.0, 248.4, 0.4),
+    }) });
+  forest = { lion, mouse };
+  FSP = { rect, cuts };
+  console.warn('[story] forest', JSON.stringify({ rect: { x: rect.x | 0, w: rect.w | 0, h: rect.h | 0 }, cuts: cuts.map((p) => [p[0] | 0, p[1] | 0]), mouth: [mo.x | 0, mo.y | 0], nib: nib.map((x) => x | 0) }));
+}
+const ftint = (night) => (night ? ['#202a5c', 0.3] : ['#a06080', 0.1]);
+function forestFrame(g, t, c, night, since0) {
+  S.paperBg(g);
+  const { lion, mouse } = forest, [col, a] = ftint(night), k = netK(t);
+  const net = { k, cuts: t > 208 ? netCuts(t) : 0, wiggle: hold(t, WORD.pulled - 0.2, 156.8, 0.7) * 0.9 + 0.15 * hold(t, 168.4, 172.8, 0.6), slip: sm(t, FREE, FREE + 2.4) };
+  if (k > 0.001) net.rect = fitNet(lion, t, since0);
+  drawForest(g, t, c, night ? 'night' : 'evening', {
+    net,
+    actors: (h) => tinted(h, col, a, (hh) => drawActor(hh, lion, t, since0)),
+    after: (h) => {
+      if (t > 198.5) tinted(h, col, a * 0.8, (hh) => drawActor(hh, mouse, t, since0));
+      const m = R.lion.mouthAt(lion.poseFn, t, lion.tf(t, since0));
+      roarRings(h, t, m.x - 10, m.y, WORD.roar + 0.3, 172.6, 1, -1, 0.9);
+      if (t > 215) SNAPS.forEach((ts, i) => { const p = netCutPoint(i, net.rect || FSP.rect); snapBurst(h, p[0], p[1], (t - ts) / 0.6, 0.9); });
+    },
+  });
+}
+const camForestEve = (t) => camPath(t, V(1250, FT.y, 1.12), [
+  [134.0, 140.6, V(FT.x - 20, FT.y, 1.28)],                // he pads in, looking for a cool place to rest
+  [142.6, 145.2, view(NET.hide[0] - 20, 600, 1.2)],       // the net hidden among the leaves, above him
+  [146.2, 148.4, V(FT.x - 10, FT.y, 1.12, 790)],           // the net above him
+  [150.4, 152.6, V(FT.x - 40, FT.y, 1.5)],                 // he pulls and pushes and wriggles
+  [158.6, 160.6, V(FT.x - 140, FT.y, 1.85)],               // "oh dear"
+  [166.0, 167.8, V(FT.x - 190, FT.y, 2.0)],                // he lifts his head
+  [169.2, 174.0, V(FT.x - 100, FT.y, 1.12, 800)],          // the roar rolls across the whole forest
+]);
+const camForestNight = (t) => camPath(t, V(FT.x - 260, FT.y, 1.75), [
+  [205.8, 208.4, V(FSP.cuts[0][0] + 60, FT.y, 2.3)],       // nibble, nibble
+  [219.6, 222.0, V(FT.x - 80, FT.y, 1.45)],                // the whole net falls away
+  [225.4, 227.4, V(FT.x - 230, FT.y, 1.9)],                // "you saved me!"
+  [240.4, 242.4, V(FT.x - 260, FT.y, 2.15)],               // the nuzzle
+  [244.6, 250.8, V(FT.x - 120, FT.y, 1.5)],
+]);
+
+// ================================================================ HOME: SHE HEARS THE ROAR (n15 .. m04)
+// By candlelight she sits on the edge of her walnut-shell bed nibbling a sunflower seed; the roar comes faintly
+// through the round window; her ears go up, the seed drops; she knows that voice; she hops down, and runs for the
+// round door, which swings open.
+const HS = 0.82;
+let home;
+function makeHome() {
+  const bedY = HOME.bed.y + 2, x0 = HOME.bed.x - 60, xFloor = x0 - 150, xDoor = HOME.door.x + 70;
+  const hop = { t0: WORD.needs - 0.2, len: 1.0 };
+  const legD = monotone([[hop.t0 + hop.len - 0.1, 0, 0], [WORD.coming + 0.2, xFloor - xDoor - 60], [189.6, xFloor - xDoor + 40]]);
+  const mouse = actor({ name: 'mouse', rig: R.mouse, s: HS, x0, y: bedY, face0: 1,
+    turns: [{ a: 185.0, b: 186.0, swap: 186.05 }],
+    dx: (t) => -(x0 - xFloor) * hopX(clamp((t - hop.t0) / hop.len)) * (t >= 186.05 ? 1 : 0),
+    dy: (t) => (HOME.floor - bedY) * hopX(clamp((t - hop.t0) / hop.len)),
+    legs: [{ t0: hop.t0 + hop.len - 0.1, t1: 189.6, d: legD, amt: (t) => sm(t, hop.t0 + hop.len - 0.2, hop.t0 + hop.len) }],
+    pose: (t) => ({
+      sit: 1 - sm(t, WORD.friend + 0.3, 185.0), gnaw: 0.7 * (1 - sm(t, 178.4, 178.9)), gnawPhase: t * 3,
+      squeak: bump(t, WORD.heard + 0.1, WORD.heard + 0.35, 179.6, 180.2), headTurn: 0.6 * hold(t, 178.6, 180.4, 0.4) + 0.4 * hold(t, 180.8, 184.4, 0.4),
+      eyeBig: hold(t, WORD.knew, 183.4, 0.3), shy: 0.8 * hold(t, WORD.knew + 0.1, 183.4, 0.3), browUp: 0.6 * hold(t, WORD.knew, 183.4, 0.3),
+      cheer: 0.8 * bump(t, WORD.friend + 0.2, WORD.friend + 0.5, 185.2, 185.6),
+      hop: phase(t, hop.t0, hop.len), hopHeight: 40,
+      scurry: sm(t, hop.t0 + hop.len - 0.2, hop.t0 + hop.len + 0.2), mouth: say('m04', t) * 0.9, smile: 0.6,
+      happy: 0.5 * bump(t, 175.4, 175.8, 177.0, 177.6),
+    }) });
+  home = { mouse, hop, x0, bedY };
+}
+function drawHomeShot(g, t) {
+  S.paperBg(g);
+  const { mouse } = home;
+  const c = camPath(t, V(HOME.bed.x + 80, HOME.floor, 1.55, 830), [
+    [177.6, 179.4, V(HOME.bed.x + 180, HOME.floor, 1.3, 820)],        // the roar comes through the window
+    [180.6, 182.6, V(HOME.bed.x - 40, HOME.floor, 1.85, 860)],        // she knows that voice
+    [185.6, 188.6, V(HOME.door.x + 280, HOME.floor, 1.25, 820)],      // off to the door
+  ]);
+  drawHome(g, t, c, 'night', { candle: 1, door: sm(t, 187.4, 188.4),
+    actors: (h) => tinted(h, '#f0a060', 0.05, (hh) => {
+      drawActor(hh, mouse, t, 174);
+      // the seed in her paws, dropping when she hears
+      const ms = R.mouse.mouthAt(mouse.poseFn, t, mouse.tf(t, 174)), drop = clamp((t - 178.5) / 0.45);
+      if (t < 178.5) seed(hh, ms.x + 4, ms.y + 4, 0.4, 0.9);
+      else { const m0 = home.seedAt || (home.seedAt = R.mouse.mouthAt(mouse.poseFn, 178.5, mouse.tf(178.5, 174))), e = Math.min(1, drop);
+        seed(hh, m0.x + 4 + 22 * e, m0.y + 4 + (home.bedY - 4 - m0.y - 4) * e * e, 0.4 + 1.2 * e, 0.9); }
+    }),
+    after: (h) => roarRings(h, t, HOME.window.x + 60, HOME.window.y, 177.6, 180.4, 0.45, -1, 0.7),
+  });
+}
+
+// ================================================================ OVER THE HILLS, AND THE RUN (n16)
+// A wide view under the moon: a tiny mouse scurrying along the winding path; then side-on, at her own size, cut
+// with quick dissolves: through the grass and over the stream's stones, over the roots, under the ferns, to the
+// forest's edge. The ground scrolls at exactly her running speed.
+const HMS = 0.55;
+let hillsRun;
+function makeHills() {
+  // walk phase from the arc length along the path, divided by her (shrinking) scale
+  const N = 400, u0 = 0.13, u1 = 0.3, cum = [0];
+  let prev = HILLS.pathAt(u0);
+  for (let i = 1; i <= N; i++) { const p = HILLS.pathAt(lerp(u0, u1, i / N)); cum.push(cum[i - 1] + Math.hypot(p.x - prev.x, p.y - prev.y) / (HMS * (prev.s + p.s) / 2 * R.mouse.STRIDE)); prev = p; }
+  const uAt = (t) => lerp(u0, u1, walkDist((t - 188.9) / 3.9) * 0.98 + 0.02 * clamp((t - 188.9) / 3.9));
+  hillsRun = { uAt, walkAt: (u) => { const f = clamp((u - u0) / (u1 - u0)) * N, i = Math.min(N - 1, Math.floor(f)); return lerp(cum[i], cum[i + 1], f - i); } };
+}
+function drawHillsShot(g, t) {
+  S.paperBg(g);
+  const u = hillsRun.uAt(t), p = HILLS.pathAt(u), s = HMS * p.s;
+  const st = (tt) => ({ t: tt, walk: hillsRun.walkAt(hillsRun.uAt(tt)), walkAmt: 1, scurry: 1 });
+  drawHills(g, t, camPath(t, view(860, 640, 1.15), [[189, 192.6, view(960, 630, 1.08)]]), 'night', { actors: (h) => tinted(h, '#1a2050', 0.4, (hh) => {
+    hh.save(); hh.translate(p.x, p.y); hh.rotate(p.a * 0.5); hh.scale(-s, s); R.mouse.shadow(hh, st(t)); R.mouse.drawAt(hh, st, t, { since: 188 }); hh.restore();
+  }) });
+}
+const RS = 1.1, RV = 250;
+const RUNS = [[192.3, 960], [193.85, 2010], [195.15, 2900], [196.55, 3290]];
+function drawRunShot(i) {
+  const [t0, s0] = RUNS[i];
+  return (g, t) => {
+    S.paperBg(g);
+    const sc = Math.min(RUN_PAN.max, s0 + RV * (t - t0));
+    const st = (tt) => ({ t: tt, walk: (s0 + RV * (tt - t0)) / (RS * R.mouse.STRIDE), walkAmt: 1, scurry: 1, tailLift: 0.2, smile: 0.4, browUp: 0.3 });
+    const c = view(960 + 30 * Math.sin(t * 0.7), 640, 1.12);
+    drawRunParallax(g, runParallax('night'), c, sc, t, { actors: (h) => tinted(h, '#1a2050', 0.3, (hh) => {
+      const y = RUN_PAN.groundAt(960, sc) - RUN_PAN.hopAt(sc);
+      hh.save(); hh.translate(960, y); hh.scale(-RS, RS); R.mouse.shadow(hh, st(t), RUN_PAN.hopAt(sc) / RS); R.mouse.drawAt(hh, st, t, { since: t0 - 0.5 }); hh.restore();
+    }), after: i === 2 ? (h) => tinted(h, '#1a2050', 0.3, (hh) => {
+      // under the ferns: she shows through the fronds a little, so she never quite disappears
+      const y = RUN_PAN.groundAt(960, sc) - RUN_PAN.hopAt(sc);
+      hh.save(); hh.globalAlpha = 0.4; hh.translate(960, y); hh.scale(-RS, RS); R.mouse.drawAt(hh, st, t, { since: t0 - 0.5 }); hh.restore();
+    }) : undefined });
+  };
+}
+
+// ================================================================ THE SUMMER NIGHT (n20 .. the end)
+// Under the old tree on a warm summer night: the lion lying awake, the mouse sitting by his paws; they watch the
+// fireflies; one comes close and she reaches for it. The moral: he looks down at her fondly; she cheers on "the
+// biggest things". He yawns; she climbs up his foreleg and hops into his mane; the mane tufts tuck her in; they sleep
+// under the stars; the whispered goodnight.
+let summer, SUM;
+function makeSummer() {
+  const LX = GLADE.under.x, LY = GLADE.groundAt(LX), LS = GL.s, ms = LS * 0.5;
+  const curl = (t) => ({
+    lie: 1, headTilt: 0.14 * hold(t, 252.6, 259.4, 0.8) - 0.08 * hold(t, 261.6, 268.4, 0.8), headTurn: -0.15 * hold(t, 261.6, 268.4, 0.8),
+    smile: 0.75 + 0.2 * hold(t, 262, 271), happy: 0.6 * bump(t, 258.0, 258.5, 259.4, 260.0) + 0.5 * bump(t, 265.0, 265.5, 266.8, 267.4),
+    chuckle: 0.3 * bump(t, 269.6, 269.9, 270.6, 271.0), yawn: phase(t, WORD.yawning + 0.2, 3.0),
+    sleepy: sm(t, 275.0, 276.4) * (1 - sm(t, 279.0, 279.6)), sleep: sm(t, 278.6, 281.0), blanket: sm(t, 278.2, 279.8),
+  });
+  const lion = actor({ name: 'lion', rig: R.lion, s: LS, x0: LX, y: LY, face0: -1, pose: curl });
+  const x0 = LX - 370 * LS, arm = 52 * LS, armD = 80;
+  const C0 = 274.2, C1 = 276.6, H1 = 277.6;          // the climb (C0..C1), then the hop into the mane (C1..H1)
+  SUM = { LX, LY, LS, ms, x0, arm, armD, C0, C1, H1 };
+  summer = { lion, curl };
+  console.warn('[story] summer', JSON.stringify({ x0: x0 | 0, nest: (() => { const n = R.lion.maneNestAt(lion.poseFn, 280, lion.tf(280, 250)); return [n.x | 0, n.y | 0]; })() }));
+}
+function summerMouseState(tt) {
+  const { C0, C1, H1, arm, armD, ms } = SUM;
+  if (tt < C1) return { t: tt, sit: 1 - sm(tt, 273.4, 274.1), gaze: 0.6 * hold(tt, 252.8, 259.4, 0.6), headTilt: 0.2 * hold(tt, 252.8, 259.4, 0.6) + 0.1 * hold(tt, 261.4, 268.0, 0.6),
+    headTurn: 0.3 * hold(tt, 261.4, 268.0, 0.6), point: hold(tt, WORD.glow - 0.6, 259.6, 0.4), pointUp: 0.8, happy: 0.7 * bump(tt, 258.4, 258.8, 259.8, 260.4) + 0.4 * hold(tt, 262, 267.6),
+    cheer: bump(tt, WORD.biggest - 0.1, WORD.biggest + 0.3, 270.6, 271.2), smile: 0.8,
+    climb: clamp((tt - C0) / (C1 - C0)), climbHeight: arm / ms, climbDist: armD, climbEdge: 60 };
+  return { t: tt, hop: clamp((tt - C1) / (H1 - C1)), hopHeight: 30, snuggle: sm(tt, H1 - 0.2, 279.4), happy: 0.6 * bump(tt, H1, H1 + 0.3, 278.4, 279.0) };
+}
+function drawSummerCast(h, t) {
+  const { lion, curl } = summer, { C1, H1, x0, LY, ms, armD, arm } = SUM;
+  sandwich(h, lion, t, 250, (hh) => {
+    let x = x0, y = LY;
+    if (t >= C1) {
+      const c = climbOffset(1, armD, arm / ms), top = [x0 - c[0] * ms, LY + c[1] * ms];
+      const n = R.lion.maneNestAt(lion.poseFn, t, lion.tf(t, 250)), u = hopX(clamp((t - C1) / (H1 - C1)));
+      x = lerp(top[0], n.x, u); y = lerp(top[1], n.y, u);
+    }
+    hh.save(); hh.translate(x, y); hh.scale(-ms, ms);
+    if (t < SUM.C0) R.mouse.shadow(hh, summerMouseState(t));
+    R.mouse.drawAt(hh, summerMouseState, t, { since: t < C1 ? 250 : C1 }); hh.restore();
+    void curl;
+  });
+}
+function drawSummer(g, t) {
+  S.paperBg(g);
+  const { LX, LY } = SUM, hx = LX - 300 * SUM.LS;
+  const c = camPath(t, V(LX - 120, LY, 1.5), [
+    [252.4, 257.0, V(LX - 160, LY, 1.6, 780)],                  // watching the fireflies glow
+    [260.6, 263.6, V(hx, LY, 1.95)],                            // the moral: the two of them
+    [271.6, 274.4, V(hx + 40, LY, 2.15)],                       // he yawns; she climbs into his mane
+    [281.6, 288.4, V(1020, LY, 1.0, 800)],                      // the stars are twinkling, the forest is quiet
+    [289.4, 294.6, V(hx + 40, LY, 1.6, 790)],                   // goodnight, little one
+    [296.4, 331.0, V(1000, LY, 1.02, 810)],
+  ]);
+  drawGlade(g, t, c, 'summer-night', { moonPhase: 0.5, fireflies: 18,
+    actors: (h) => tinted(h, '#3a3070', 0.26, (hh) => drawSummerCast(hh, t)),
+    after: (h) => {
+      // one firefly comes close, circles, and she reaches up toward it
+      const k = bump(t, 254.6, 255.6, 260.2, 261.4), fx = SUM.x0 + 40 + 60 * Math.sin(t * 0.9) - 120 * (1 - sm(t, 254.6, 257.4)), fy = SUM.LY - 170 + 26 * Math.sin(t * 1.7);
+      firefly(h, fx, fy, t, k);
+      const hd = R.lion.headAt(summer.lion.poseFn, t, summer.lion.tf(t, 250));
+      zzz(h, t, hd.x - 30, hd.y - 90, 281.2, 1e9);
+    } });
+}
+
+// ---------------------------------------------------------------- the end titles
+function drawEnd(g, t) {
+  const last = S.line('n24'), END = S.TL.duration;
+  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, END - 12, END - 7));
+  if (a <= 0) return;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
+  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 300);
+  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 355);
+  g.restore();
+}
+
+// ---------------------------------------------------------------- the edit: shots with cuts, dissolves and fades
+let SHOTS, BUF_A, BUF_B, MASKC;
+function dissolveInto(g, t, A, B, p, fade) {
+  const ga = BUF_A.getContext('2d'), gb = BUF_B.getContext('2d');
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  A(ga, t); B(gb, t);
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (fade) { g.drawImage(BUF_A, 0, 0); g.globalAlpha = s5(p); g.drawImage(BUF_B, 0, 0); g.globalAlpha = 1; return; }
+  const w = MASKC.width, h = MASKC.height, mg = MASKC.getContext('2d'), img = mg.createImageData(w, h), th = p * 1.5 - 0.3;
+  for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = 255 * clamp((th - S.maskNoise[i]) / 0.3);
+  mg.putImageData(img, 0, 0);
+  gb.save(); gb.globalCompositeOperation = 'destination-in'; gb.imageSmoothingQuality = 'high'; gb.filter = 'blur(14px)';
+  gb.drawImage(MASKC, -20, -20, W + 40, H + 40); gb.restore();
+  g.drawImage(BUF_A, 0, 0); g.drawImage(BUF_B, 0, 0);
+}
+function master(g, t) {
+  let i = 0; while (i + 1 < SHOTS.length && t >= SHOTS[i + 1][0]) i++;
+  const [start, draw, tr] = SHOTS[i], D = typeof tr === 'object' ? tr.fade : tr || 0;
+  if (i > 0 && D > 0 && t < start + D) dissolveInto(g, t, SHOTS[i - 1][1], draw, (t - start) / D, typeof tr === 'object');
+  else draw(g, t);
+  drawEnd(g, t);
+}
+
+window.FABLE = {
+  async setup(timeline) {
+    S = makeStage(timeline);
+    await S.setup(document.getElementById('c'));
+    R.lion = makeLionRig(2, 1); R.mouse = makeMouse3(2, 52);
+    BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false); ABUF = canvas(W, H, false);
+    makeGlade(); makeForest(); makeHome(); makeHills(); makeSummer();
+    SHOTS = [
+      [0, drawTitle],
+      [5.6, (g, t) => drawGladeDusk(g, t, camGladeA(t), 5), 2.0],
+      [WORD.mouse - 0.2, (g, t) => drawGladeDusk(g, t, camGladeB(t), 5), 0],
+      [WORD.eye - 0.1, (g, t) => drawGladeDusk(g, t, camGladeC(t), 5), 0],
+      [118.6, drawGladeNight, 2.0],
+      [125.0, drawDays, 1.6],
+      [133.2, (g, t) => forestFrame(g, t, camForestEve(t), false, 132), 1.8],
+      [175.1, drawHomeShot, 1.8],
+      [188.9, drawHillsShot, 1.4],
+      [RUNS[0][0], drawRunShot(0), 0.6],
+      [RUNS[1][0], drawRunShot(1), 0.4],
+      [RUNS[2][0], drawRunShot(2), 0.4],
+      [RUNS[3][0], drawRunShot(3), 0.4],
+      [199.2, (g, t) => forestFrame(g, t, camForestNight(t), true, 132), 1.0],
+      [250.8, drawSummer, 2.2],
+    ];
+  },
+  frame(t) { S.frame(t, [[0, master]]); },
+};
