@@ -96,5 +96,28 @@ story, never theatrical, never loud. He slows only a touch for the final lines, 
   3. Check that the share of clearly voiced frames is 0.12 or more for any line that isn't a whisper,
      and close to 0 for the whisper.
   4. Check that no peak is above −17 dBFS.
+  5. Check tempo: words / clip seconds about 2.4 or more on narrator story lines (the one big sound
+     beat, like "Swish!", may be slower).
+  Also accept spelling variants in the transcript: favourite/favorite, Mister/Mr., cosy/cozy.
   To redo one line, delete its clip from `build/<fable>/clips/` and run `tools/tts.py` again without `--force`.
   Most lines pass within 1–4 takes. If a line still fails, keep its best take.
+
+## Lessons from The Lion and the Mouse (second fable with Peter)
+
+- **Peter stops at commas and full stops, and longer at a tag change.** In this comma-heavy script he
+  left 0.5–1.7 s gaps inside lines, so narration came out at 2.3 words per clip-second. In `speech`,
+  drop commas that aren't needed ("big and strong", "hidden among the leaves was"), join two short
+  sentences with a comma, and put a mid-line tag after a comma, not after a full stop.
+  Don't drop every mid-line tag to save time: with one tag, long lines go flat (the lesson line had 7.7 semitones;
+  with a second tag, `[warm, smiling]`, it had 10.6).
+- `[suspenseful storytelling]` and `[mysterious]` make Peter go hushed, like `[softly]` (7 semitones, voiced share 0.11).
+  Use `[dramatic storytelling]` for suspense instead.
+- Bill (lion) and Jessica (mouse) on `eleven_v3`: lion stability 0.45, mouse 0.4. Bill gives the widest pitch range
+  of any voice (16–22 semitones), so he usually passes on the first take. Jessica's short pleading lines ("Please, let me go")
+  come out flat (6–10 semitones) in most takes, whatever the tag.
+- A laugh written as words ("Ho, ho!") won't pass the transcription check. Whisper hears "Oh" or "Oh ho ho".
+  `[chuckles warmly]` in front of it adds extra "ho"s. Tag it `[amused, laughing]` and check it by listening.
+- Whisper sometimes hears "lion" as "line" or "lime" when the line starts with "The lion began...". Retake.
+- The whispered goodnight (gain 1.6) can peak just above −17 dBFS. Retake it.
+- Runtime grows with the word count. This script has 580 words (the milkmaid has about 330). At 2.4 words per clip-second
+  with the guide's pauses, it runs about 330 s. If that is too long, cut words from the script; don't shorten the pauses.
