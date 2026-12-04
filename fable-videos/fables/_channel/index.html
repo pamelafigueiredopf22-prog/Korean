@@ -1,0 +1,274 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The Goodnight Fables: channel art</title>
+<style>html,body{margin:0;background:#222}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Channel art for The Goodnight Fables: everyone from the series settling down to sleep together under the old oak on
+// a summer night (The Lion and the Mouse glade, 'summer-night' mood). Render with tools/channel-art.sh, or by hand:
+//   PAGE='index.html?kind=poster'  node tools/render.js _channel --stills 12     1920x1080
+//   PAGE='index.html?kind=banner'  ...                                         2560x1440 (&guide: YouTube safe box)
+//   PAGE='index.html?kind=profile' ...                                         800x800   (&guide: the circle)
+//   &layout=grid  the bare glade with ground heights marked (for placing actors)
+// Everything is laid out in the glade's 1920x1080 page units; a base transform (k, ox, oy) maps them onto the canvas
+// (it wraps setTransform, so the engine's camera and grades go through it too). The glade layers are painted at 2x and
+// the rigs at res 2, so scaling up stays crisp. Actors are drawn into a buffer and tinted with the night (as the story
+// does) plus the lantern's warm light.
+import { makeStage, cam } from '../../engine/stage.js';
+import { clamp, pool, canvas, wash, smooth, penLine, shadeEdge, glaze } from '../../engine/watercolor.js';
+import * as SC from '../lion-and-mouse/scene.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeCatRig } from '../../engine/characters/cat3.js';
+import { makeMouseRig } from '../../engine/characters/mice3.js';
+import { makeCrow3 } from '../../engine/characters/crow3.js';
+import { makeCow } from '../../engine/characters/cow.js';
+import { makeHen, makeChick } from '../../engine/characters/hens.js';
+import { makeMilkmaid } from '../../engine/characters/milkmaid.js';
+import { makeFox2 } from '../../engine/characters/fox2.js';
+import { makeHare } from '../../engine/characters/hare.js';
+import { makeTortoise } from '../../engine/characters/tortoise.js';
+import { makeGrasshopper, makeAnt } from '../../engine/characters/insects.js';
+import { makeDove } from '../../engine/characters/dove.js';
+import { makeOwl } from '../../engine/characters/birds.js';
+import { makeMouse2 } from '../../engine/characters/mice.js';
+
+const Q = new URLSearchParams(location.search), KIND = Q.get('kind') || 'poster', GUIDE = Q.has('guide');
+const SIZES = { poster: [1920, 1080], banner: [2560, 1440], profile: [800, 800] };
+const [CW, CH] = SIZES[KIND];
+const cvs = document.getElementById('c'); cvs.width = CW; cvs.height = CH;
+const g = cvs.getContext('2d');
+let S, BUF; const R = {};
+let T = 12, G = g;          // G: the context actors are drawn into (the tint buffer)
+
+// ---------------------------------------------------------------- drawing helpers
+const at = (x, y, s, face, fn) => { G.save(); G.translate(x, y); G.scale(face * s, s); fn(G); G.restore(); };
+const rig = (r, x, y, s, face, st, o = {}) => at(x, y, s, face, (c) => {
+  if (o.shadow !== false && r.shadow && o.layer !== 'front') r.shadow(c, { ...st, t: T }, 0);
+  r.drawAt(c, (tt) => ({ ...st, t: tt }), T, { since: T - 4, ...o });
+});
+
+// a tin lantern standing on the ground (bottom centre x, y), h tall, with a candle inside
+function lantern(c, x, y, h = 60) {
+  const w = h * 0.52;
+  c.save();
+  const lg = c.createRadialGradient(x, y - h * 0.42, 1, x, y - h * 0.42, w * 0.8);
+  lg.addColorStop(0, '#fff6d0'); lg.addColorStop(0.45, '#ffd98a'); lg.addColorStop(1, '#e8a050');
+  c.fillStyle = lg; c.fillRect(x - w / 2, y - h * 0.72, w, h * 0.6);
+  c.fillStyle = '#f6ecd6'; c.fillRect(x - w * 0.12, y - h * 0.32, w * 0.24, h * 0.2);
+  c.fillStyle = '#fffbe8'; c.beginPath(); c.ellipse(x, y - h * 0.41, w * 0.07, h * 0.08, 0, 0, 7); c.fill();
+  c.fillStyle = '#4a3a34'; c.strokeStyle = '#2e221c'; c.lineWidth = Math.max(1, h * 0.03);
+  c.beginPath(); c.roundRect(x - w * 0.62, y - h * 0.14, w * 1.24, h * 0.14, h * 0.03); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(x - w * 0.62, y - h * 0.7); c.lineTo(x, y - h * 0.9); c.lineTo(x + w * 0.62, y - h * 0.7); c.closePath(); c.fill(); c.stroke();
+  for (const dx of [-w / 2, 0, w / 2]) { c.lineWidth = dx ? h * 0.045 : h * 0.02; c.beginPath(); c.moveTo(x + dx, y - h * 0.12); c.lineTo(x + dx, y - h * 0.72); c.stroke(); }
+  c.lineWidth = h * 0.035; c.beginPath(); c.arc(x, y - h * 0.97, h * 0.09, 0, 7); c.stroke();
+  c.restore();
+}
+function lanternGlow(c, x, y, h) {
+  c.save(); c.globalCompositeOperation = 'lighter';
+  pool(c, x, y - h * 0.45, h * 3.2, h * 2.4, '#ffb050', 0.16); pool(c, x, y - h * 0.45, h * 1.0, h * 0.9, '#ffe6a8', 0.22);
+  c.restore();
+}
+// a broad leaf lying on the grass, for the ant and the grasshopper
+function bigLeaf(c, x, y, L = 150) {
+  const pts = smooth([[x - L * 0.5, y - L * 0.02], [x - L * 0.3, y - L * 0.14], [x + L * 0.1, y - L * 0.15], [x + L * 0.46, y - L * 0.03], [x + L * 0.12, y + L * 0.08], [x - L * 0.3, y + L * 0.07]]);
+  wash(c, pts, { color: '#86a050', opacity: 0.95, under: '#efe6cc', seed: 81 });
+  shadeEdge(c, pts, { color: '#2f4220', alpha: 0.35, width: L * 0.08, dy: 4 });
+  glaze(c, pts, x - L * 0.05, y - L * 0.08, L * 0.3, L * 0.04, '#e6f0b0', 0.35);
+  penLine(c, pts, { closed: true, color: '#3a2a1e', w: 1.6, alpha: 0.8 });
+  penLine(c, [[x - L * 0.46, y - L * 0.02], [x + L * 0.6, y - L * 0.01]], { color: '#4a5a2a', w: 1.4, alpha: 0.7 });
+  for (let k = -3; k <= 3; k++) if (k) { const bx = x + k * L * 0.11;
+    penLine(c, [[bx, y - L * 0.02], [bx + L * 0.08, y - L * 0.11]], { color: '#4a5a2a', w: 0.9, alpha: 0.45 });
+    penLine(c, [[bx, y - L * 0.02], [bx + L * 0.08, y + L * 0.05]], { color: '#4a5a2a', w: 0.9, alpha: 0.45 }); }
+}
+// a soft heap of straw (centre x, ground y, half-width w, height h)
+function straw(c, x, y, w, h = w * 0.18) {
+  const pts = smooth([[x - w, y + h * 0.2], [x - w * 0.8, y - h * 0.4], [x - w * 0.3, y - h * 0.8], [x + w * 0.3, y - h * 0.75], [x + w * 0.85, y - h * 0.3], [x + w, y + h * 0.2], [x, y + h * 0.45]]);
+  wash(c, pts, { color: '#d2b062', opacity: 0.92, under: '#efe2c0', seed: 83 });
+  shadeEdge(c, pts, { color: '#7a5a2a', alpha: 0.3, width: h * 0.5, dy: 3 });
+  const n = Math.round(w * 1.2);
+  for (let i = 0; i < n; i++) { const u = (i * 0.6180339) % 1, v = (i * 0.7548776) % 1, px = x - w * 0.95 + u * w * 1.9;
+    const py = y + h * 0.3 - h * 0.95 * (1 - (u * 2 - 1) ** 2) * v, a = (v - 0.5) * 1.6 + Math.sin(i * 1.7) * 0.5, l = h * 0.35;
+    c.strokeStyle = i % 3 ? 'rgba(150,110,40,0.5)' : 'rgba(250,230,160,0.7)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l * 0.4); c.stroke(); }
+}
+// a little straw bale (bottom centre x, y), w wide, h tall
+function bale(c, x, y, w, h) {
+  const pts = [[x - w / 2, y], [x - w / 2, y - h + 5], [x - w / 2 + 5, y - h], [x + w / 2 - 5, y - h], [x + w / 2, y - h + 5], [x + w / 2, y]];
+  wash(c, pts, { color: '#d4b060', opacity: 0.95, under: '#efe2c0', seed: 85 });
+  shadeEdge(c, pts, { color: '#7a5a2a', alpha: 0.3, width: 10, dy: 3 });
+  for (let i = 0; i < 50; i++) { const px = x - w / 2 + ((i * 0.618) % 1) * (w - 8), py = y - h + 3 + ((i * 0.7549) % 1) * (h - 6); c.strokeStyle = 'rgba(140,100,40,0.5)'; c.lineWidth = 1; c.beginPath(); c.moveTo(px, py); c.lineTo(px + w * 0.06, py + 1.5); c.stroke(); }
+  c.strokeStyle = 'rgba(120,80,40,0.8)'; c.lineWidth = 2; for (const f of [0.3, 0.7]) { c.beginPath(); c.moveTo(x - w / 2 + w * f, y - h); c.lineTo(x - w / 2 + w * f, y); c.stroke(); }
+  penLine(c, pts.concat([pts[0]]), { color: '#3a2a1e', w: 1.4, alpha: 0.7 });
+}
+
+// ---------------------------------------------------------------- the sleepers, as little groups placed per layout
+const D = {
+  // the lion asleep, the mouse snuggled in his mane with mane tufts over her like a blanket
+  lion(x, y, s, o = {}) {
+    const st = { lie: 1, sleep: 1, blanket: 1, smile: 0.85, ...o };
+    rig(R.lion, x, y, s, 1, st, { layer: 'back' });
+    const n = R.lion.maneNestAt((tt) => ({ ...st, t: tt }), T, { x, y, scale: s, face: 1 });
+    at(n.x, n.y, s * 0.5, -1, (c) => R.mouse.drawAt(c, (tt) => ({ snuggle: 1, t: tt }), T, { since: T - 4 }));
+    rig(R.lion, x, y, s, 1, st, { layer: 'front', shadow: false });
+  },
+  // the cat curled up with the belling-the-cat mice tucked in round her (the truce)
+  cat(x, y, s, face = 1) {
+    rig(R.cat, x, y, s, face, { sleep: 1, purr: 1 });
+  },
+  mice(x, y, s, face = 1) {
+    rig(R.mC, x, y, s, face, { sleep: 1 });
+    rig(R.mA, x + face * 170 * s, y + 4 * s, s, face, { sleep: 1 });
+    rig(R.mB, x - face * 140 * s, y + 8 * s, s, -face, { sleep: 1 });
+  },
+  cow(x, y, s, face = 1, strawW = 430) {
+    straw(G, x + face * 10 * s, y + 4 * s, strawW * s, 60 * s);
+    rig(R.cow, x, y, s, face, { lie: 1, sleep: 0.35, happy: 1, nod: -0.1, headTurn: 0.25 });
+  },
+  // Molly tucked up under her quilt in the straw (root on the straw at her hips)
+  molly(x, y, s, face = 1, lie = 0.75) {
+    straw(G, x + face * 40 * s, y + 6 * s, 190 * s, 46 * s);
+    rig(R.molly, x, y, s, face, { bed: 1, lie, sleep: 1, smile: 0.7, nightgown: true }, { shadow: false });
+  },
+  hens(x, y, s) {
+    rig(R.hen, x, y, s, 1, { sleep: 0.55, eye: 0, noBlink: true, happy: 1 });
+    rig(R.chick, x - 66 * s, y + 8 * s, s, 1, { sleep: 1 });
+    rig(R.chick2, x + 74 * s, y + 10 * s, s, -1, { sleep: 1 });
+  },
+  hen(x, y, s, face = 1) { rig(R.hen, x, y, s, face, { sleep: 0.55, eye: 0, noBlink: true, happy: 1 }); rig(R.chick, x - face * 62 * s, y + 6 * s, s, face, { sleep: 1 }); },
+  hen2(x, y, s, face = -1) { rig(R.hen2, x, y, s, face, { sleep: 0.55, eye: 0, noBlink: true, happy: 1 }); },
+  fox(x, y, s, face = 1) { at(x, y, s, face, (c) => R.fox.drawCurl(c, { eyes: 0 })); },
+  crow(x, y, s, face = 1) { rig(R.crow, x, y, s, face, { sleep: 1 }, { shadow: false }); },
+  crowGround(x, y, s, face = 1) { rig(R.crow, x, y, s, face, { sleep: 1 }); },
+  owl(x, y, s) { at(x, y, s, 1, (c) => R.owl.draw(c, { blink: 1 })); },
+  dove(x, y, s, face = 1) { at(x, y, s, face, (c) => R.dove.drawSleep(c, {})); },
+  // the tortoise and the hare, snuggled nose to nose
+  tortoise(x, y, s, face = -1) { at(x, y, s, face, (c) => R.tort.draw(c, { out: 0.7, eyes: 0, smile: 0.7 })); },
+  hare(x, y, s, face = 1) { at(x, y, s, face, (c) => R.hare.drawSleep(c, { smile: 0.5 })); },
+  townCountry(x, y, s) {
+    at(x, y, s, 1, (c) => R.cm.drawSleep(c, {}));
+    at(x + 230 * s, y + 4 * s, s, -1, (c) => R.tm.drawSleep(c, {}));
+  },
+  insects(x, y, s, leaf = true) {
+    if (leaf) bigLeaf(G, x, y, 600 * s);
+    at(x - 110 * s, y - 14 * s, s, 1, (c) => R.ant.draw(c, { eyes: 0, smile: 0.6, arms: 'rest' }));
+    at(x + 120 * s, y - 16 * s, s, -1, (c) => R.hop.draw(c, { eyes: 0, happy: 0, play: 0.2, smile: 0.6, crouch: 0.2 }));
+  },
+  lantern(x, y, s) { lantern(G, x, y, 90 * s); },
+};
+
+// draw fn() into a buffer, tint it with the night and the lantern's warm light, then lay it on the page
+function tinted(fn, warm) {
+  const b = BUF.getContext('2d');
+  b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, CW, CH);
+  const m = g.getTransform(); b.setTransform(m);
+  G = b; fn(); G = g;
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.globalCompositeOperation = 'source-atop'; b.fillStyle = 'rgba(58,48,112,0.24)'; b.fillRect(0, 0, CW, CH);
+  if (warm) { b.setTransform(m); for (const [x, y, r, a] of warm) { const rg = b.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(255,186,110,${a})`); rg.addColorStop(1, 'rgba(255,186,110,0)'); b.fillStyle = rg; b.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+  b.globalCompositeOperation = 'source-over'; b.setTransform(1, 0, 0, 1, 0, 0);
+  g.save(); g.setTransform(new DOMMatrix()); g.drawImage(BUF, 0, 0); g.restore();
+}
+
+// ---------------------------------------------------------------- layouts (glade page units)
+const LAYOUTS = {
+  poster: { base: { k: 1.3, ox: -200 * 1.3, oy: -250 * 1.3 }, moon: [1520, 330], warm: [[680, 900, 520, 0.22]],
+    back(D) {
+      D.owl(300, 492, 0.32); D.dove(760, 445, 0.24, 1); D.crow(1010, 404, 0.3, -1);
+      D.cow(1460, 860, 0.56, 1); D.hen2(1262, 900, 0.58, -1); D.hens(1345, 918, 0.62); D.molly(1530, 912, 0.56, -1);
+      D.fox(330, 885, 0.42, 1);
+      D.lion(1000, 885, 0.8);
+      D.cat(555, 905, 0.33, 1); D.mice(560, 948, 0.32, 1);
+      D.lantern(675, 945, 0.8);
+      D.townCountry(730, 975, 0.26);
+      D.hare(1230, 995, 0.38, 1); D.tortoise(1395, 995, 0.32, -1);
+    },
+    front(D) { D.insects(930, 1030, 0.3); },
+    post() { lanternGlow(g, 675, 945, 72); },
+  },
+  // YouTube banner: the safe area (centre 1546x423: x 507-2053, y 508-931) holds the title and the lion and the mouse;
+  // desktop shows the full width of that band, so the whole group lies along it; TVs show everything.
+  // canvas = 1.5 * glade - (165, 261): the band is glade y 513-795, x 448-1479 (safe), 110-1817 (whole width)
+  banner: { base: { k: 1.5, ox: -165, oy: -261 }, moon: [1560, 330], warm: [[760, 770, 360, 0.24]], fireflies: 34,
+    back(D) {
+      D.owl(437, 642, 0.2);
+      D.crow(1015, 400, 0.24, -1); D.dove(760, 445, 0.2, 1);
+      D.cow(1500, 762, 0.4, 1, 400); D.hen2(1300, 782, 0.42, -1); D.hens(1370, 786, 0.44); D.molly(1556, 790, 0.4, -1);
+      D.cat(650, 778, 0.23, 1); D.mice(652, 793, 0.22, 1);
+      D.lantern(762, 790, 0.55);
+      D.lion(990, 782, 0.52);
+      D.townCountry(790, 796, 0.18);
+      D.hare(1700, 790, 0.26, 1); D.tortoise(1778, 790, 0.2, -1);
+    },
+    front(D) {
+      D.fox(215, 790, 0.3, 1); D.crowGround(300, 792, 0.22, -1);
+      D.insects(1185, 786, 0.2);
+    },
+    post() { lanternGlow(g, 762, 790, 50); },
+    title(c) {
+      c.save(); c.setTransform(new DOMMatrix()); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+      c.font = 'italic 124px "Fell"';
+      c.filter = 'blur(10px)'; c.fillStyle = 'rgba(20,16,40,0.55)'; c.fillText('The Goodnight Fables', 1280, 622); c.filter = 'none';
+      c.fillStyle = 'rgba(30,22,40,0.5)'; c.fillText('The Goodnight Fables', 1283, 626);
+      c.fillStyle = 'rgba(250,238,210,0.95)'; c.fillText('The Goodnight Fables', 1280, 622);
+      c.restore();
+    },
+    guide(c) { c.strokeStyle = 'rgba(255,60,60,0.9)'; c.lineWidth = 4; c.setLineDash([18, 10]); c.strokeRect(507, 508, 1546, 423);
+      c.font = '28px Georgia'; c.fillStyle = 'rgba(255,90,90,0.95)'; c.fillText('safe area 1546x423 (all devices)', 520, 545); },
+    // the glade's layers end at glade y 1134 (canvas 1440): nothing to patch
+  },
+  // profile picture: the lion's face big in the middle, the others nestled round him, all inside the inscribed circle
+  // canvas = 1.62 * glade - (839, 904): the centre (400, 400) is glade (765, 805); the circle radius is 247 glade
+  profile: { base: { k: 1.62, ox: -839, oy: -904 }, warm: [[760, 900, 260, 0.22]], fireflies: 10,
+    back(D) {
+      D.fox(640, 868, 0.26, 1);
+      D.lion(1000, 885, 0.8);
+      D.hen(905, 922, 0.52, 1);
+      D.cat(712, 940, 0.27, 1);
+      D.hare(752, 990, 0.25, 1); D.tortoise(845, 990, 0.2, -1);
+    },
+    guide(c) { c.strokeStyle = 'rgba(255,60,60,0.9)'; c.lineWidth = 3; c.setLineDash([12, 8]); c.beginPath(); c.arc(400, 400, 400, 0, 7); c.stroke(); c.beginPath(); c.arc(400, 400, 360, 0, 7); c.stroke(); },
+  },
+  grid: { base: { k: 1, ox: 0, oy: 0 }, raw: () => { g.font = '16px Georgia'; for (let x = 0; x <= 1920; x += 100) { const y = SC.GLADE.groundAt(x); g.fillStyle = 'red'; g.fillRect(x - 3, y - 3, 6, 6); g.fillText(x + ',' + Math.round(y), x + 4, y - 6); }
+    g.strokeStyle = 'rgba(255,255,255,0.3)'; for (let y = 0; y < 1080; y += 100) { g.beginPath(); g.moveTo(0, y); g.lineTo(1920, y); g.stroke(); g.fillStyle = '#fff'; g.fillText(y, 4, y - 2); } } },
+};
+const L = LAYOUTS[Q.get('layout') || KIND] || LAYOUTS.poster;
+
+// base transform: every setTransform in the engine (cam, grades) goes through it
+function installBase(ctx, b) {
+  const st = ctx.setTransform.bind(ctx);
+  ctx.setTransform = (a, bb, c, d, e, f) => {
+    if (typeof a === 'object') return st(a);
+    return st(a * b.k, bb * b.k, c * b.k, d * b.k, e * b.k + b.ox, f * b.k + b.oy);
+  };
+}
+
+function scene(t) {
+  T = t;
+  g.setTransform(new DOMMatrix()); g.fillStyle = '#1a1c46'; g.fillRect(0, 0, CW, CH);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  S.paperBg(g);
+  const v = SC.view(960, 540, 1);
+  SC.drawGlade(g, t, v, 'summer-night', { owl: false, fireflies: L.fireflies ?? 30, moonAt: L.moon, starsK: 1,
+    actors: () => { if (L.raw) return L.raw(); if (L.back) tinted(() => L.back(D), L.warm); },
+    after: () => { if (L.front) tinted(() => L.front(D), L.warm); if (L.post) L.post(g); } });
+  if (L.title) L.title(g);
+  if (GUIDE && L.guide) { g.setTransform(new DOMMatrix()); L.guide(g); }
+}
+
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(cvs); S.captions = false;
+    installBase(g, L.base);
+    BUF = canvas(CW, CH, false);
+    SC.gladeLayers('summer-night');
+    R.lion = makeLionRig(2, 1); R.mouse = makeMouse3(2, 52);
+    R.cat = makeCatRig(2, 61);
+    R.mA = makeMouseRig(2, 62, 'young'); R.mB = makeMouseRig(2, 63, 'baby'); R.mC = makeMouseRig(2, 64, 'granny');
+    R.crow = makeCrow3(2, 4); R.cow = makeCow(2, 91);
+    R.hen = makeHen(2, 41, 'brown'); R.hen2 = makeHen(2, 42, 'speckled'); R.chick = makeChick(2, 47); R.chick2 = makeChick(2, 48);
+    R.molly = makeMilkmaid(2, 71);
+    R.fox = makeFox2(2, 5); R.hare = makeHare(2, 6); R.tort = makeTortoise(2, 7);
+    R.hop = makeGrasshopper(2, 31); R.ant = makeAnt(2, 41); R.dove = makeDove(2, 12); R.owl = makeOwl(2, 8);
+    R.cm = makeMouse2(2, 51, { fur: '#a8988a', dress: '#a898c0' }); R.tm = makeMouse2(2, 52, { fur: '#8a7a6e', coat: '#3e5a8a', tie: '#c0443a', hat: '#2e2a30' });
+  },
+  frame(t) { scene(t); },
+};
+</script></body></html>
