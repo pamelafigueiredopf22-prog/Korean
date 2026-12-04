@@ -253,8 +253,8 @@ function roundTree(g, x, gy, R, seed, o = {}) {
 // a tall straight forest trunk (beech/oak) from gy up past the top of the page
 function forestTrunk(g, x, gy, w, seed, o = {}) {
   const r = rng(seed), top = o.top ?? -MY - 40, haze = o.haze || 0, hc = o.hazeCol || '#d8d4c4', col = (c) => mix(c, hc, haze);
-  const pts = []; for (let k = 0; k <= 8; k++) { const v = k / 8; pts.push([x + r.gauss(0, w * 0.06) + Math.sin(v * 3 + seed) * w * 0.12, lerp(gy + 6, top, v)]); }
-  const { sh, L, R } = limbShape(pts, w * 1.18, w * 0.82, seed);
+  const lean = o.lean ?? r.gauss(0, 0.035), pts = []; for (let k = 0; k <= 8; k++) { const v = k / 8, yy = lerp(gy + 6, top, v); pts.push([x + lean * (gy - yy) + r.gauss(0, w * 0.06) + Math.sin(v * 3 + seed) * w * 0.14, yy]); }
+  const { sh, L, R } = limbShape(pts, w * 1.22, w * r.range(0.55, 0.75), seed);
   // root flare
   const flare = smooth([[x - w * 1.1, gy + 8], [x - w * 0.55, gy - w * 0.35], [x - w * 0.5, gy - w * 1.2], [x + w * 0.5, gy - w * 1.2], [x + w * 0.6, gy - w * 0.3], [x + w * 1.05, gy + 10], [x, gy + 14]]);
   for (const s of [sh, flare]) wash(g, s, { color: col(o.bark || r.pick(['#8a8072', '#7c7468', '#948a7a'])), opacity: 0.98, seed: seed + 1, under: col('#d4ccbc'), bleed: 0.012, layers: 14 });
@@ -262,7 +262,8 @@ function forestTrunk(g, x, gy, w, seed, o = {}) {
   g.strokeStyle = rgba(col('#3a3028'), 0.55); g.lineWidth = w * 0.55; path(g, smooth(R, false), false); g.stroke();
   g.strokeStyle = rgba(col('#efe4d0'), 0.32); g.lineWidth = w * 0.2; path(g, smooth(L, false), false); g.stroke(); g.restore();
   if (!o.plain) {
-    hatch(g, sh, { color: col(INKC), count: Math.round(w * 6), len: w * 0.5, width: 0.8, alpha: 0.32, seed: seed + 2, dir: () => -Math.PI / 2, curve: 0.1, density: (px) => 0.3 + 0.7 * clamp((px - x + w * 0.2) / w) });
+    hatch(g, sh, { color: col(INKC), count: Math.round(w * 9), len: w * 0.5, width: 0.8, alpha: 0.42, seed: seed + 2, dir: () => -Math.PI / 2, curve: 0.1, density: (px) => 0.3 + 0.7 * clamp((px - x + w * 0.2) / w) });
+    for (let k = 0; k < w * 0.12; k++) { const ky = lerp(gy - w * 0.5, top + 100, r()), kx = x + lean * (gy - ky); ink(g, [[kx - w * 0.4, ky], [kx, ky + w * 0.06], [kx + w * 0.38, ky + r.gauss(0, 2)]], { width: 0.8, alpha: 0.3, gaps: 1.2, seed: seed + 40 + k }); }
     for (let k = 0; k < 4; k++) { const ky = lerp(gy - w * 2, top + 200, r()), kx = x + r.gauss(0, w * 0.15); ink(g, ellipse(kx, ky, w * 0.08, w * 0.14, 10), { closed: true, width: 0.9, alpha: 0.45, seed: seed + 9 + k }); }
     // moss at the foot
     g.save(); path(g, flare); g.clip(); for (let k = 0; k < w * 1.2; k++) { g.fillStyle = rgba(col(r.pick(['#8aa060', '#a8b070', '#6a8a48'])), 0.6); g.beginPath(); g.ellipse(x + r.gauss(0, w * 0.6), gy - r() * w * 0.9, r.range(2, 5), r.range(1.5, 3), 0, 0, TAU); g.fill(); } g.restore();
@@ -1212,14 +1213,20 @@ export const NET = {
 };
 // the ropes she bites, in order: [col, row, side] (the rope from knot (col, row) down-left (0) or down-right (1) to the next row)
 NET.cutList = [[2, 4, 0], [2, 4, 1], [1, 4, 1], [2, 3, 0], [3, 4, 0], [1, 3, 1], [2, 5, 0]];
-NET.cutPoints = NET.cutList.map(([i, j]) => netNode(i, j + 0.5, NET.rect, 1, 0, 0, 0));
-// the net lies over a low dome like a cloth over a hump: rows are its latitudes (v 0 the gathered top .. 1 the hem on the
-// ground), u runs round the front from left to right
-function netRest(u, v, R) { const phi = lerp(0.03, 0.5, v) * Math.PI, lam = (u - 0.5) * Math.PI;
-  return [R.x + R.w * 0.52 * Math.sin(phi) * Math.sin(lam), R.y - R.h * Math.cos(phi) * (1 - 0.1 * Math.cos(lam * 2) * Math.sin(phi)) + R.h * 0.04 * Math.sin(u * 19 + v * 5) * (1 - v)]; }
+// The draped net follows the lion's body: NET.profile(x, R) is the height of his back, mane and head above the ground at
+// page x (a soft side view of a lion lying facing left at FOREST.trap; pass rect.profile to fit another pose). Rows run
+// from the ridge (v 0) down his front to the hem (v 1) lying unevenly on the ground; beyond his body it bunches in folds.
+const bump = (x, c, w) => { const d = (x - c) / w; return Math.abs(d) < 1 ? 0.5 + 0.5 * Math.cos(d * Math.PI) : 0; };
+NET.profile = (x, R) => R.h * Math.max(0.86 * bump(x, R.x + 0.06 * R.w, 0.36 * R.w), 0.95 * bump(x, R.x - 0.26 * R.w, 0.17 * R.w), 0.32 * bump(x, R.x + 0.33 * R.w, 0.18 * R.w));
+function netRest(u, v, R) {
+  const x0 = R.x + (u - 0.5) * R.w * 1.02, prof = (R.profile || NET.profile)(x0, R), hem = R.y + 5 * Math.sin(u * 23) + 4 * Math.sin(u * 9 + 1);
+  const vv = Math.pow(v, 1.35), x = x0 + (x0 - R.x) * 0.1 * vv + 6 * Math.sin(u * 31 + v * 3) * v;
+  const fold = (1 - prof / R.h) * (1 - v) * 10 * (0.6 + 0.4 * Math.sin(u * 17));   // where he is not, the net heaps in low folds
+  return [x, lerp(hem - prof, hem, vv) - fold]; }
+NET.cutPoints = NET.cutList.map(([i, j]) => netNode(i, j + 0.5, NET.rect, 1, 0, 0, 0));   // page points of the ropes she bites
 function netNode(i, j, R, k, t, wiggle, slip) {
   const u = clamp((i + (j % 2 ? 0.5 : 0)) / (NET.NX - 0.5)), v = j / (NET.NY - 1), [rx, ry0] = netRest(u, v, R);
-  const ry = ry0 + slip * R.h * 0.55 * (1 - v) + slip * 30;
+  const ry = ry0 + slip * R.h * 0.8 * (1 - v) + slip * 24;
   const bx = NET.hide[0] + (u - 0.5) * 60 + Math.sin(j * 1.7 + i) * 8, by = NET.hide[1] + (v - 0.5) * 46 + Math.cos(i * 1.3) * 6;
   const sp = ease(clamp(k * 1.5)), drop = k * k;
   let x = lerp(bx, rx, sp), y = lerp(by, ry, drop);
@@ -1231,7 +1238,7 @@ function netNode(i, j, R, k, t, wiggle, slip) {
 function rope(g, pts, w = 3.4) {
   if (pts.length < 2) return;
   g.lineCap = 'round'; g.lineJoin = 'round';
-  g.strokeStyle = rgba(INKC, 0.55); g.lineWidth = w + 1.6; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+  g.strokeStyle = rgba(INKC, 0.45); g.lineWidth = w + 1.1; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
   g.strokeStyle = '#9c8460'; g.lineWidth = w; g.stroke();
   g.strokeStyle = 'rgba(236,214,160,0.5)'; g.lineWidth = w * 0.35; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x - w * 0.2, y - w * 0.2) : g.moveTo(x - w * 0.2, y - w * 0.2))); g.stroke();
 }
@@ -1250,9 +1257,9 @@ export function drawNet(g, rect = NET.rect, k = 1, cuts = 0, o = {}) {
     rope(g, [[NET.hide[0] + 4, NET.hide[1] - 58], [NET.hide[0], NET.hide[1] - 26]], 2.4);
     wash(g, ellipse(NET.hide[0], NET.hide[1], 38, 30, 20), { color: '#a88a62', opacity: 0.85, seed: 77, under: '#e8dcc4', layers: 10 });
   }
-  const w = k < 0.02 ? 1.8 : 2.6;
+  const w = k < 0.02 ? 1.8 : 1.8;
   const seg = (A, B, f) => {
-    if (!f) return rope(g, [A, [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + 2.5], B], w);
+    if (!f) { const L = Math.hypot(B[0] - A[0], B[1] - A[1]), s = L * 0.07 * Math.abs(B[0] - A[0]) / (L || 1) + 1; return rope(g, [A, [lerp(A[0], B[0], 0.25), lerp(A[1], B[1], 0.25) + s * 0.75], [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 + s], [lerp(A[0], B[0], 0.75), lerp(A[1], B[1], 0.75) + s * 0.75], B], w); }
     if (f < 1) { rope(g, [A, B], w * (1 - f * 0.7)); g.fillStyle = 'rgba(220,200,160,0.8)'; for (let q = 0; q < 4; q++) { g.beginPath(); g.arc((A[0] + B[0]) / 2 + Math.sin(t * 5 + q) * 5, (A[1] + B[1]) / 2 + Math.cos(t * 4 + q * 2) * 4, 1.4, 0, TAU); g.fill(); } return; }
     // snapped: two loose ends hanging down
     const m1 = [lerp(A[0], B[0], 0.4), lerp(A[1], B[1], 0.4) + 14], m2 = [lerp(A[0], B[0], 0.6), lerp(A[1], B[1], 0.6) + 16];
@@ -1263,14 +1270,14 @@ export function drawNet(g, rect = NET.rect, k = 1, cuts = 0, o = {}) {
     if (a >= 0) seg(N[i][j], N[a][j + 1], cut.get(`${i},${j},0`)); if (b < NX) seg(N[i][j], N[b][j + 1], cut.get(`${i},${j},1`)); }
   for (let i = 0; i < NX - 1; i++) seg(N[i][NY - 1], N[i + 1][NY - 1], 0);
   // knots where the ropes cross
-  for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const [x, y] = N[i][j]; g.fillStyle = '#7a5e3c'; g.beginPath(); g.arc(x, y, w * 0.8, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 1; g.stroke(); }
+  for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const [x, y] = N[i][j]; g.fillStyle = '#7a5e3c'; g.beginPath(); g.arc(x, y, w * 0.75, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 1; g.stroke(); }
   // leaves shaken loose as it falls
   if (k > 0 && k < 1) for (let q = 0; q < 8; q++) { const u = clamp(k * 1.3 - q * 0.04), lx = NET.hide[0] + Math.sin(q * 2.3) * 140 * u + Math.sin(t * 3 + q) * 10, ly = NET.hide[1] + u * u * 520 * (0.6 + 0.08 * q);
     oakLeaf(g, lx, ly, 9, t * 3 + q, rgba(r6[q % 3], 0.9 * (1 - u * 0.5))); }
   g.restore();
 }
 const r6 = ['#6f8a46', '#8a9a50', '#a8a050'];
-const FBARK = ['#7a7c68', '#70725e', '#868670'];
+const FBARK = ['#7c6c5a', '#6e6050', '#86765e'];
 function forestBack(g, seed = 3000) {
   const r = rng(seed), [vx, vy] = FOREST.vp;
   // the deep green gloom and the far light at the end of the path
@@ -1278,11 +1285,12 @@ function forestBack(g, seed = 3000) {
   brushW(g, rect(-M, -MY, W + M, 760), ['#8a9a70', '#7a8c64', '#a0a87c', '#6c7c58'], { seed: seed + 1, count: 160, width: [30, 90], len: [80, 300], angle: () => -Math.PI / 2 + r.gauss(0, 0.1), alpha: [0.15, 0.3], base: 0.3, lifts: 0.2 });
   pool(g, vx, vy - 60, 420, 300, '#f0e4c0', 0.6);
   // far trunks in the haze, then middle ones
-  for (let k = 0; k < 34; k++) { const x = r.range(-M, W + M), d = r.range(0, 1), gy = lerp(640, 700, d); if (Math.abs(x - vx) < 60 && d < 0.5) continue; forestTrunk(g, x, gy, lerp(10, 26, d), seed + 10 + k, { bark: FBARK[k % 3], haze: lerp(0.7, 0.45, d), hazeCol: '#c8ccb0', plain: true, lw: 1 }); }
+  for (let k = 0; k < 34; k++) { const x = r.range(-M, W + M), d = r.range(0, 1), gy = lerp(640, 700, d); if (Math.abs(x - vx) < 60 && d < 0.5) continue; forestTrunk(g, x, gy, lerp(10, 26, d), seed + 10 + k, { bark: FBARK[k % 3], haze: lerp(0.72, 0.5, d), hazeCol: '#b4bcc8', plain: true, lw: 1 }); }
   // the forest floor: mossy ground, leaf litter, receding
   const floor = smooth([[-M - 20, 660], [vx - 200, 640], [vx + 200, 640], [W + M + 20, 664], [W + M + 20, H + MY + 20], [-M - 20, H + MY + 20]]);
   brushW(g, floor, ['#7a8a50', '#6a7a46', '#8a8c58', '#968a5a'], { seed: seed + 2, count: 300, width: [10, 40], len: [40, 200], angle: () => r.gauss(0, 0.05), alpha: [0.15, 0.3], base: 0.75, under: true, lifts: 0.15 });
-  for (let k = 0; k < 24; k++) { const x = r.range(-M, W + M), d = r.range(0, 1), gy = lerp(690, 760, d); if (Math.abs(x - vx) < 90) continue; forestTrunk(g, x, gy, lerp(26, 46, d), seed + 100 + k, { bark: FBARK[k % 3], haze: lerp(0.35, 0.15, d), hazeCol: '#c8ccb0', lw: 1.3 }); }
+  for (let k = 0; k < 24; k++) { const x = r.range(-M, W + M), d = r.range(0, 1), gy = lerp(690, 760, d); if (Math.abs(x - vx) < 90) continue; forestTrunk(g, x, gy, lerp(26, 46, d), seed + 100 + k, { bark: FBARK[k % 3], haze: lerp(0.38, 0.12, d), hazeCol: '#b8bec4', lw: 1.3 });
+    fernClump(g, x + r.gauss(0, 20), gy + 6, lerp(40, 80, d), seed + 150 + k, { n: 5, ink: false }); grassFlicks(g, x, gy + 4, 18, { seed: seed + 170 + k, n: 6, colors: C.grass, inkA: 0.35 }); }
   // the path: pale earth winding to us, dappled
   const pw = (y) => lerp(16, 520, clamp((y - 640) / 500)), px = (y) => vx + Math.sin((y - 640) * 0.008) * 80 * clamp((y - 640) / 400);
   const L = [], Rr = []; for (let y = 640; y <= H + MY + 20; y += 20) { L.push([px(y) - pw(y) / 2, y]); Rr.push([px(y) + pw(y) / 2, y]); }
@@ -1299,9 +1307,12 @@ function forestBack(g, seed = 3000) {
   forestTrunk(g, 220, 900, 150, seed + 500, { lw: 2.4, bark: FBARK[0] });
   forestTrunk(g, 1720, 920, 170, seed + 501, { lw: 2.4, bark: FBARK[1] });
   // the low bough from the right trunk over the path, thick with leaves where the net is hidden
-  limb(g, [[1700, 420], [1500, 360], [1300, 330], [1120, 300], [920, 290], [760, 300]], 70, 18, seed + 510, { dir: () => 0, bark: '#7a7062' });
+  limb(g, [[1716, 560], [1640, 470], [1540, 418], [1400, 392], [1250, 384], [1110, 358], [980, 330], [860, 318], [760, 290]], 96, 14, seed + 510, { dir: () => 0, bark: FBARK[1], hatchK: 5 });
+  for (const tw of [[[1400, 392], [1350, 440], [1300, 470]], [[1250, 384], [1210, 330], [1170, 300]], [[1060, 345], [1030, 400], [990, 420]], [[900, 322], [880, 270], [840, 240]], [[1530, 420], [1500, 360], [1480, 320]]]) limb(g, tw, 18, 4, seed + 515 + tw[2][0], { dir: () => 0, bark: FBARK[1], lw: 1.1 });
   const ix = NET.hide[0], iy = NET.hide[1];
-  for (const [dx, dy, rr] of [[-260, -40, 80], [260, -40, 90], [160, -90, 70], [-120, -100, 80], [400, 10, 80]]) clump(g, ix + dx, iy + dy, rr, seed + 520 + dx, {});
+  { const lr = rng(seed + 519);   // leafy sprays along the bough and its twigs, smaller toward the tip, some drooping
+    for (const [cx, cy, rr] of [[1480, 300, 60], [1420, 360, 46], [1300, 470, 44], [1340, 330, 54], [1170, 290, 58], [1200, 360, 40], [990, 430, 42], [1060, 300, 50], [840, 236, 48], [760, 280, 40], [920, 280, 44], [1600, 400, 50], [700, 300, 30]])
+      clump(g, cx + lr.gauss(0, 8), cy + lr.gauss(0, 6), rr * lr.range(0.85, 1.15), seed + 520 + cx, { cols: ['#5e7a3e', '#6d8744', '#4e6636', '#7a9048'] }); }
   // light shafts falling through the canopy onto the path (painted soft, warmed per mood)
   FREF2.shafts = [[860, -40, 1040, 900], [1180, -40, 1240, 880], [560, -40, 780, 880]];
 }
@@ -1309,7 +1320,7 @@ const FREF2 = {};
 // leaves in front of the hidden net: the bundle shows only a little among them
 function forestBough(g, seed = 3100) {
   const ix = NET.hide[0], iy = NET.hide[1];
-  for (const [dx, dy, rr] of [[-90, 20, 70], [90, 30, 70], [10, 70, 60]]) clump(g, ix + dx, iy + dy, rr, seed + dx, {});
+  for (const [dx, dy, rr] of [[-80, 10, 48], [84, 18, 50], [0, 62, 40], [-30, -30, 36]]) clump(g, ix + dx, iy + dy, rr, seed + dx, { cols: ['#5e7a3e', '#6d8744', '#4e6636', '#7a9048'] });
 }
 function forestFront(g, seed = 3200) {
   const r = rng(seed);
@@ -1335,7 +1346,7 @@ export function forestLayers(mood = 'evening') {
   if (!FBASE) FBASE = { back: tm('forest-back', () => hlayer((g) => forestBack(g))), bough: tm('forest-bough', () => hlayer((g) => forestBough(g))), front: tm('forest-front', () => hlayer((g) => forestFront(g))) };
   const out = { mood: m.name };
   for (const [key, sd] of [['back', 81], ['bough', 82], ['front', 83]]) {
-    const c = cloneC(FBASE[key]); moodGlaze(c, m, RES, sd, { k: 0.95 });
+    const c = cloneC(FBASE[key]); moodGlaze(c, m, RES, sd, { k: m.name === 'night' ? 0.95 : 0.55 });
     if (key === 'back') forestLight(pageG(c), m);
     else { const g = pageG(c); g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = m.name === 'night' ? 'rgba(20,24,60,0.3)' : 'rgba(60,30,50,0.15)'; g.fillRect(-M, -MY, LW, LH); g.restore(); }
     grain(c, 0.2, sd); out[key] = to8(c);
