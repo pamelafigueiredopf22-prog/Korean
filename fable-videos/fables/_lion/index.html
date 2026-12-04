@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// The Lion and the Mouse characters' test reel (see reel.js):
+//   node tools/render.js _lion --video --fps 30 --blur 5 --shutter 0.4 --workers 2 --to 89
+//   PAGE=index.html?scan ... --stills 0   scans the whole reel for frames that throw
+import { REEL } from './reel.js';
+const ctx = document.getElementById('c').getContext('2d');
+await document.fonts.load('50px Fell');
+window.FABLE = { setup: async () => { await REEL.setup(); if (location.search.includes('scan')) { let n = 0; const D = REEL.duration();
+  for (let f = 0; f < D * 10 && n < 8; f++) { try { REEL.frame(ctx, f / 10); } catch (e) { console.error(`[scan] t=${(f / 10).toFixed(2)} ${e.message} ${e.stack.split('\n')[1]}`); n++; } }
+  console.error(`[scan] done, duration ${D}`); } }, frame: (t) => REEL.frame(ctx, t) };
+</script></body></html>

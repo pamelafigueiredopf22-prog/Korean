@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// lion3 pose sheet (PAGE=sheet.html node tools/render.js _lion --stills 0)
+import { paper } from '../../engine/watercolor.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+let P, L;
+const cells = location.search.includes("big") ? [["big", { lie: 1 }]] : [['standing', {}], ['walking', { walk: 0.3, walkAmt: 1 }], ['prowling', { walk: 0.6, walkAmt: 1, prowl: 1 }],
+  ['sitting', { sit: 1 }], ['lying awake', { lie: 1 }], ['asleep', { lie: 1, sleep: 1 }],
+  ['paw lifted', { lie: 1, pawLift: 1, pawReach: -40 }], ['struggling', { lie: 1, struggle: 1, t: 3.3 }], ['roar', { lie: 1, roar: 1 }]];
+window.FABLE = { setup: async () => { P = paper(); L = makeLionRig(1.5); },
+  frame: () => { g.drawImage(P, 0, 0);
+    cells.forEach(([name, st], i) => { const x = 330 + (i % 3) * 630, y = 330 + Math.floor(i / 3) * 355;
+      g.save(); g.translate(x, y); const S = location.search.includes("big") ? 2.2 : 0.55; if (S > 1) g.translate(800, 380); g.scale(S, S); L.shadow(g, st); L.draw(g, { t: 2.2, life: 0, noBlink: true, ...st }); g.restore();
+      g.save(); g.fillStyle = '#4a3a2c'; g.font = 'italic 26px Fell'; g.fillText(name, x - 280, y + 34); g.restore(); });
+  } };
+</script></body></html>

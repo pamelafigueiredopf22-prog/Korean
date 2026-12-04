@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Lion face sheet:            PAGE=faces.html node tools/render.js _lion --stills 0
+// Old vs new comparison:      PAGE='faces.html?compare' node tools/render.js _lion --stills 0
+import { paper } from '../../engine/watercolor.js';
+import { makeLion } from '../../engine/characters/lion.js';
+import { makeLionWalk } from '../../engine/characters/lion-walk.js';
+import { makeMouse } from '../../engine/characters/mouse.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const CMP = location.search.includes('compare');
+let P, L, O = {};
+const EX = [['calm', {}], ['kind smile', { smile: 1, happy: 0 }], ['talking', { mouth: 0.55 }], ['chuckle', { chuckle: 1, t: 2.3 }],
+  ['sleepy', { sleepy: 1 }], ['yawn', { yawn: 0.5 }], ['surprise', { surprise: 1 }], ['worry', { worry: 1 }],
+  ['grateful', { grateful: 1 }], ['gentle roar', { roar: 1 }], ['one eye open', { eyeF: 0, eyeN: 1 }], ['asleep', { eye: 0 }]];
+const label = (s, x, y, size = 26) => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${size}px Fell, serif`; g.textAlign = 'center'; g.fillText(s, x, y); g.restore(); };
+window.FABLE = { setup: async () => { P = paper(); L = makeLionRig(2);
+  if (CMP) { O.lie = makeLion(2, 1); O.walk = makeLionWalk(2, 1); O.mouse = makeMouse(2, 2); O.m3 = makeMouse3(2); } },
+  frame: () => {
+    g.drawImage(P, 0, 0);
+    if (CMP) {
+      g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(960, 40); g.lineTo(960, 1040); g.stroke(); g.restore();
+      label('approved look (lion.js, lion-walk.js, mouse.js)', 480, 50, 30); label('new rigs (lion3.js, mouse3.js)', 1440, 50, 30);
+      g.save(); g.translate(560, 470); g.scale(0.62, 0.62); O.walk.draw(g, { eyes: [1, 1], smile: 0.6 }); g.restore();
+      g.save(); g.translate(430, 960); g.scale(0.6, 0.6); O.lie.draw(g, { eyes: [1, 1], smile: 0.6 }); g.restore();
+      g.save(); g.translate(800, 960); g.scale(0.9, 0.9); O.mouse.draw(g, { t: 1 }); g.restore();
+      g.save(); g.translate(1520, 470); g.scale(0.66, 0.66); L.shadow(g, {}); L.draw(g, { t: 2.2, life: 0, noBlink: true }); g.restore();
+      g.save(); g.translate(1460, 960); g.scale(0.6, 0.6); L.shadow(g, { lie: 1 }); L.draw(g, { t: 2.2, life: 0, noBlink: true, lie: 1 }); g.restore();
+      g.save(); g.translate(1800, 960); g.scale(0.5, 0.5); O.m3.shadow(g, {}); O.m3.draw(g, { t: 2.2, life: 0, noBlink: true }); g.restore();
+      return;
+    }
+    const W = 1920 / 4, Hh = 1080 / 3, S = 1.45;
+    EX.forEach(([name, st], i) => { const cx = W * (i % 4) + W / 2, cy = Hh * Math.floor(i / 4);
+      g.save(); g.beginPath(); g.rect(W * (i % 4) + 3, cy + 3, W - 6, Hh - 6); g.clip();
+      g.translate(cx - 268 * S * -1 + 10, cy + 170 + 392 * S); g.scale(S, S);
+      L.draw(g, { t: 2.2, life: 0, noBlink: true, ...st }); g.restore();
+      label(name, cx, cy + Hh - 14); });
+  } };
+</script></body></html>
