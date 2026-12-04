@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The Lion and the Mouse: sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The Lion and the Mouse scenery: every set in every mood, wide and close, the parallax run, the net.
+//   node tools/render.js _lionset --stills 3,9,15,...      (each segment is 6 s; segment i covers [6i, 6i+6))
+//   index.html?only=glade,run,hills,home,forest   paint only some sets at set-up;  ?clean: no labels;  ?spots: stand-ins
+import { makeStage } from '../../engine/stage.js';
+import * as SC from '../lion-and-mouse/scene.js';
+const { view } = SC;
+let S;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots');
+const ONLY = Q.get('only') ? Q.get('only').split(',') : null;
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, fn) => { if (want(set)) SEGS.push([label, set, fn]); };
+// stand-ins (the stager draws the real lion and mouse): soft silhouettes at the right size, to check scale and spots
+function lionStand(g, x, y, s, col = 'rgba(190,120,50,0.55)') {
+  if (!SHOW) return; g.save(); g.fillStyle = col; g.beginPath(); g.ellipse(x + 40 * s, y - 110 * s, 300 * s, 110 * s, 0, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(x - 250 * s, y - 170 * s, 120 * s, 115 * s, 0, 0, 7); g.fill(); g.restore();
+}
+function mouseStand(g, x, y, s, dir = 1, col = 'rgba(110,90,80,0.7)') {
+  if (!SHOW) return; g.save(); g.fillStyle = col; g.beginPath(); g.ellipse(x, y - 35 * s, 50 * s, 34 * s, 0, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(x + dir * 48 * s, y - 68 * s, 26 * s, 22 * s, 0, 0, 7); g.fill(); g.restore();
+}
+const lionAt = (p) => (g) => lionStand(g, p.x, p.y, p.s);
+const G = SC.GLADE;
+// 0-6: the glade
+seg('glade - dusk - wide (lion asleep under his tree)', 'glade', (g, t) => SC.drawGlade(g, t, view(960, 540, 1), 'dusk', { actors: lionAt(G.lion) }));
+seg('glade - dusk - close on the lion\'s spot and the roots', 'glade', (g, t) => SC.drawGlade(g, t, view(820, 720, 2.1), 'dusk', { actors: lionAt(G.lion) }));
+seg('glade - dusk - the mouse hurrying home (stand-in on the path)', 'glade', (g, t, u) => SC.drawGlade(g, t, view(1300, 700, 1.6), 'dusk', { actors: (g) => { lionAt(G.lion)(g); const P = G.mousePath, i = Math.min(P.length - 2, Math.floor(u / 6 * 5)); mouseStand(g, P[i][0], P[i][1], G.mouseS, -1); } }));
+seg('glade - night - wide (stars appearing one by one)', 'glade', (g, t, u) => SC.drawGlade(g, t, view(960, 540, 1), 'night', { starsAppear: t - u, actors: lionAt(G.lion) }));
+seg('glade - night - close on the crown and the owl', 'glade', (g, t) => SC.drawGlade(g, t, view(400, 420, 2.0), 'night'));
+seg('glade - summer night - wide (friends under the tree, fireflies)', 'glade', (g, t) => SC.drawGlade(g, t, view(960, 540, 1), 'summer-night', { actors: (g) => { lionAt(G.under)(g); mouseStand(g, G.under.x - 160, G.under.y - 250, 0.5); } }));
+seg('glade - summer night - close', 'glade', (g, t) => SC.drawGlade(g, t, view(860, 640, 1.8), 'summer-night', { actors: lionAt(G.under), moonPhase: 0.5 }));
+// 7-8: days went by
+seg('days went by - the moon round, thin, round again', 'glade', (g, t, u) => SC.drawMoonPhases && SC.drawMoonPhases(g, t, u / LEN));
+seg('days went by - the moon, close on the sky', 'glade', (g, t, u) => SC.drawMoonPhases && SC.drawMoonPhases(g, t, u / LEN, { c: view(1300, 300, 1.6) }));
+// 9-14: the run (side-on multiplane), and over the hills
+const runner = (sc) => (g) => { if (!SC.RUN_PAN) return; const y = SC.RUN_PAN.groundAt(960, sc) - SC.RUN_PAN.hopAt(sc); mouseStand(g, 960, y, SC.RUN_PAN.mouseS, 1); };
+const runSeg = (label, mood, s0, speed, z = 1, cy = 540) => seg(label, 'run', (g, t, u) => { if (!SC.runParallax) return; const sc = s0 + u * speed; SC.drawRunParallax(g, SC.runParallax(mood), view(960, cy, z), sc, t, { actors: runner(sc) }); });
+runSeg('run - dusk - through the grass', 'dusk', 200, 160);
+runSeg('run - dusk - hopping the stream', 'dusk', (SC.RUN_PAN?.streamAt ?? 0) - 480, 160);
+runSeg('run - night - over the roots', 'night', (SC.RUN_PAN?.rootsAt ?? 0) - 480, 160);
+runSeg('run - night - under the ferns, close', 'night', (SC.RUN_PAN?.fernsAt ?? 0) - 480, 160, 1.5, 660);
+seg('over the hills - night - wide, the moon', 'hills', (g, t, u) => SC.drawHills && SC.drawHills(g, t, view(960, 540, 1), 'night', { actors: (g) => { const p = SC.HILLS.pathAt(u / LEN); mouseStand(g, p.x, p.y, 0.5 * p.s, 1, 'rgba(30,30,50,0.85)'); } }));
+seg('over the hills - dusk - wide', 'hills', (g, t, u) => SC.drawHills && SC.drawHills(g, t, view(960, 540, 1), 'dusk', { actors: (g) => { const p = SC.HILLS.pathAt(u / LEN); mouseStand(g, p.x, p.y, 0.5 * p.s, 1, 'rgba(60,40,50,0.85)'); } }));
+// 15-18: the mouse's home
+const homeMouse = (g) => { if (SC.HOME) mouseStand(g, SC.HOME.bed.x, SC.HOME.bed.y - 30, SC.HOME.mouseS, 1); };
+seg('home - evening - wide', 'home', (g, t) => SC.drawHome && SC.drawHome(g, t, view(960, 540, 1), 'evening', { actors: homeMouse }));
+seg('home - night - wide (candle lit, moon in the window)', 'home', (g, t) => SC.drawHome && SC.drawHome(g, t, view(960, 540, 1), 'night', { actors: homeMouse }));
+seg('home - night - close on the window (she hears the roar)', 'home', (g, t) => SC.drawHome && SC.drawHome(g, t, view(SC.HOME?.window.x ?? 960, (SC.HOME?.window.y ?? 400) + 120, 2.0), 'night'));
+seg('home - night - the door opening, close on the bed', 'home', (g, t, u) => SC.drawHome && SC.drawHome(g, t, view(800, 620, 1.6), 'night', { door: Math.min(1, u / 4) }));
+// 19-24: the deep forest and the net
+const trap = () => SC.FOREST?.trap;
+seg('forest - evening - wide (the net hidden in the bough)', 'forest', (g, t) => SC.drawForest && SC.drawForest(g, t, view(960, 540, 1), 'evening'));
+seg('forest - evening - close on the hidden net', 'forest', (g, t) => SC.drawForest && SC.drawForest(g, t, view(SC.NET.hide[0], SC.NET.hide[1] + 80, 2.2), 'evening', { net: { k: 0 } }));
+seg('forest - evening - the net falls', 'forest', (g, t, u) => SC.drawForest && SC.drawForest(g, t, view(960, 560, 1.1), 'evening', { actors: (g) => lionStand(g, trap().x, trap().y, trap().s), net: { k: Math.min(1, Math.max(0, (u - 1) / 1.5)), wiggle: u > 2.5 ? 0.6 : 0 } }));
+seg('forest - night - wide, the lion caught', 'forest', (g, t) => SC.drawForest && SC.drawForest(g, t, view(960, 540, 1), 'night', { actors: (g) => lionStand(g, trap().x, trap().y, trap().s), net: { k: 1 } }));
+seg('forest - night - close: ropes snapping one by one', 'forest', (g, t, u) => SC.drawForest && SC.drawForest(g, t, view(trap().x - 120, trap().y - 160, 2.0), 'night', { actors: (g) => lionStand(g, trap().x, trap().y, trap().s), net: { k: 1, cuts: u / LEN * (SC.NET.ropes + 0.5) }, after: (g) => mouseStand(g, SC.FOREST.nibble[0], SC.FOREST.nibble[1], 0.5, 1) }));
+seg('forest - night - the net falls away (free)', 'forest', (g, t, u) => SC.drawForest && SC.drawForest(g, t, view(960, 600, 1.3), 'night', { actors: (g) => lionStand(g, trap().x, trap().y, trap().s), net: { k: 1, cuts: SC.NET.ropes, slip: Math.min(1, u / 4) } }));
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, t, u);
+  if (!CLEAN) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = '22px Georgia'; g.fillStyle = 'rgba(255,250,240,0.85)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    const t0 = performance.now();
+    if (want('glade')) for (const m of ['dusk', 'night', 'summer-night']) SC.gladeLayers(m);
+    if (want('run') && SC.runParallax) { SC.runParallax('dusk'); SC.runParallax('night'); }
+    if (want('hills') && SC.hillsLayers) { SC.hillsLayers('night'); SC.hillsLayers('dusk'); }
+    if (want('home') && SC.homeLayers) { SC.homeLayers('evening'); SC.homeLayers('night'); }
+    if (want('forest') && SC.forestLayers) { SC.forestLayers('evening'); SC.forestLayers('night'); }
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))));
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>
