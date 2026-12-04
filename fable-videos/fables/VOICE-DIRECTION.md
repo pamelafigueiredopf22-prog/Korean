@@ -9,6 +9,11 @@ takes just make the story drag. The director rejected our first slow version ("t
 for them to be this slow"). Tell the story at a natural, lively tempo, and only ease off at the
 very end.
 
+## Director's notes (Dec 2026)
+
+- **The work goes into the SCRIPT.** Expressive delivery comes from well-written lines, not from tags alone: give each line vivid, concrete detail (sounds, textures, feelings, little actions), natural rhythm, and words that invite emotion. When a line comes out flat, rewrite the line itself (add detail, sharpen the feeling, vary sentence length) before retaking it.
+- **Longer is fine, padding is not.** The fables will be collected into long compilations, so a richer, longer story (5 minutes and more) is welcome, as long as the length comes from story and detail, never from slow delivery or useless pauses.
+
 ## How a line is voiced
 
 - Captions use `text`. The voice speaks `speech` if it is set, otherwise the voice's default
