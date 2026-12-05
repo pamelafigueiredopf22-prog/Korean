@@ -80,6 +80,7 @@ async function renderRange(browser, port, timeline, fps, f0, f1, outFile, blur =
 (async () => {
   const build = path.join(ROOT, 'build', fable);
   const timeline = JSON.parse(fs.readFileSync(path.join(build, 'timeline.json')));
+  if (opt('nocaptions')) timeline.captions = false; // e.g. for Shorts, which put their own captions on
   const srv = await serve();
   const port = srv.address().port;
   const browser = await chromium.launch({ args: ['--disable-web-security'] });
@@ -98,6 +99,7 @@ async function renderRange(browser, port, timeline, fps, f0, f1, outFile, blur =
       const workers = Number(opt('workers', 3));
       const F0 = Math.round(from * fps), F1 = Math.round(to * fps);
       const per = Math.ceil((F1 - F0) / workers);
+      const OUT = opt('out') ? path.resolve(String(opt('out'))) : path.join(build, 'video.mp4');
       const segs = [];
       const jobs = [];
       for (let w = 0; w < workers; w++) {
@@ -109,9 +111,9 @@ async function renderRange(browser, port, timeline, fps, f0, f1, outFile, blur =
       await Promise.all(jobs);
       const list = path.join(build, 'segs.txt');
       fs.writeFileSync(list, segs.map((s) => `file '${s}'`).join('\n'));
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', path.join(build, 'video.mp4')]);
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', OUT]);
       segs.forEach((s) => fs.unlinkSync(s));
-      console.log(path.join(build, 'video.mp4'));
+      console.log(OUT);
     }
   } finally {
     await browser.close(); srv.close();

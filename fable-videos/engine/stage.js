@@ -202,7 +202,7 @@ function finish(S, t) {
   g.globalCompositeOperation = 'source-over'; g.drawImage(S.FRAME_EDGE, 0, 0);
   g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.35; g.drawImage(S.GRAIN, 0, 0);
   g.restore();
-  if (S.captions !== false) drawCaption(g, t, S.TL);
+  if (S.captions !== false && S.TL.captions !== false) drawCaption(g, t, S.TL);
   const fadeIn = 1 - span(t, 0, 1.2), fadeOut = span(t, S.TL.duration - 7, S.TL.duration - 0.5);
   if (fadeIn > 0) { g.fillStyle = `rgba(242,231,211,${fadeIn})`; g.fillRect(0, 0, W, H); }
   if (fadeOut > 0) { g.fillStyle = `rgba(20,24,44,${fadeOut})`; g.fillRect(0, 0, W, H); }
