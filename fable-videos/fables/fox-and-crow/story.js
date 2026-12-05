@@ -297,10 +297,13 @@ function crowOakPose(t) {
   });
   return st;
 }
+// in the fox + crow two-shots she is drawn 1.3x so her acting reads (the scale changes only on cuts)
+const TWO_SPANS = [[91.3, 107.5], [127.8, 139.5], [160.4, 164.3], [175.9, 184.4], [189.4, 194.9], [208.7, 213.9]];
+const crowK = (t) => (TWO_SPANS.some(([a, b]) => t >= a && t < b) ? 1.3 : 1);
 function crowOakRoot(t) {
   if (IN1.active(t) && t < IN1.landStart + 0.77) { const [x, y] = IN1.at(t); return { x, y, s: CS, face: -1 }; }
   if (OUT1.active(t) && t > OUT1.launch) { const [x, y] = OUT1.at(t); return { x, y, s: CS, face: -1 }; }
-  return { x: OAK.perch.x, y: OAK.perch.y, s: CS, face: -1 };
+  return { x: OAK.perch.x, y: OAK.perch.y, s: CS * crowK(t), face: -1 };
 }
 // where the cheese is on the oak (null: not on this set)
 function cheeseOak(t) {
@@ -317,7 +320,7 @@ function cheeseOak(t) {
   if (t < SNAP) {                                                // Plop! down, down, down... into his mouth
     const p = clamp((t - WORD.plop) / (SNAP - WORD.plop)), M = ch.mouth;
     const tip = clamp(p / 0.08);
-    const fy = p * p * 0.35 + p * 0.65 + 0.03 * Math.sin(p * TAU * 3) * (1 - p);
+    const fy = 0.65 * (1 - (1 - p) ** 2.4) + 0.35 * p + 0.03 * Math.sin(p * TAU * 3) * (1 - p);
     const sway = 46 * Math.sin(p * Math.PI * 3.2) * (1 - p) ** 0.8;
     return { x: lerp(L.x, M.x, ease(p)) + sway + 10 * tip, y: lerp(L.y, M.y, fy), rot: 0.2 + 0.6 * Math.sin(p * Math.PI * 3.2) + 3.4 * p, sz: CHZ };
   }
@@ -362,7 +365,7 @@ function oakActors(h, t, since, mood) {
     const crowOn = (t < 26) || (t > 50 && t < OUT1.tEnd);
     if (crowOn) {
       drawCrow(g, crowOak, t, since);
-      if (c && c.beak) cheeseInBeak(g, crowOak, t, since, CHZ);
+      if (c && c.beak) cheeseInBeak(g, crowOak, t, since, CHZ * crowK(t));
     }
     if (c && c.x !== undefined) drawCheese(g, c.x, c.y, c.rot, c.sz);
   });
@@ -614,7 +617,9 @@ window.FABLE = {
     const nestCamEnd = (t) => camPath(t, view(NEST.crow.x + 20, NEST.crow.y - 100, 1.75), [[303.0, 349.0, view(NEST.crow.x, NEST.crow.y - 140, 1.3)]]);
     const denCamSun = (t) => camPath(t, view(1180, 600, 1.15), [[273.6, 277.4, view(DEN.fox.x, DEN.fox.y - 90, 1.65)], [277.4, 281.4, view(DEN.fox.x, DEN.fox.y - 80, 1.8)]]);
     const denCamNight = (t) => camPath(t, view(DEN.fox.x, DEN.fox.y - 110, 1.45), [[297.4, 303.0, view(DEN.fox.x, DEN.fox.y - 80, 1.8)]]);
-    const denCamEnd = (t) => camPath(t, view(DEN.fox.x, DEN.fox.y - 100, 1.7), [[350, 420, view(960, 560, 1.08)]]);
+    const denCamEnd = (t) => camPath(t, view(DEN.fox.x, DEN.fox.y - 100, 1.7), [[350, 418, view(DEN.fox.x - 40, DEN.fox.y - 150, 1.3)]]);
+    const nestCamEnd2 = (t) => camPath(t, view(NEST.crow.x - 60, NEST.crow.y - 160, 1.25), [[412, 464, view(NEST.crow.x + 10, NEST.crow.y - 90, 1.6)]]);
+    const denCamEnd2 = (t) => camPath(t, view(DEN.fox.x + 60, DEN.fox.y - 140, 1.3), [[458, 510, view(DEN.fox.x, DEN.fox.y - 90, 1.75)]]);
     SHOTS = [
       [0, drawTitle],
       [6.6, (g, t) => drawOakShot(g, t, camOakA(t), 'morning', 6), 1.8],
@@ -632,7 +637,8 @@ window.FABLE = {
       [297.2, drawDenShot('night', denCamNight, 270), 2.0],
       [302.6, drawNestShot('night', nestCamEnd, 263), 2.4],
       [350, drawDenShot('night', denCamEnd, 270), 5.0],
-      [420, drawOakNight((t) => camPath(t, view(1000, 560, 1.12), [[420, 500, view(960, 540, 1.02)]]), 0), 6.0],
+      [412, drawNestShot('night', nestCamEnd2, 263), 6.0],
+      [458, drawDenShot('night', denCamEnd2, 270), 6.0],
     ];
   },
   frame(t) { S.frame(t, [[0, master]]); },
