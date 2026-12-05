@@ -3,70 +3,90 @@
 </head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 // fox3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _fox --stills 0
-//   ?cmp      fox2 (old) and fox3 side by side       ?faces    expressions and the talking mouth (big heads)
-//   ?actions  trot cycle, sit, look up, sniff, bow, catch, munch, curl asleep, with crow3 at its scale
+//   ?vsA      the approved design A (design.html) beside the rig, and the rig at story scale with lion3 and mouse3
+//   ?faces    expressions and the talking mouth (big heads)
+//   ?actions  trot / walk cycle, sit, look up, sniff, bow, heart, catch, munch, wave, curl asleep, with crow3 at its scale
+//   ?big      sit, bow, curl, wave, trot, curling (big)
 //   ?turn     the head turning through the front view
-import { paper, clamp } from '../../engine/watercolor.js';
-import { makeFox3, drawCheese, STRIDE } from '../../engine/characters/fox3.js';
-import { makeFox2 } from '../../engine/characters/fox2.js';
+//   ?tween    in-between frames of the trot and the turn (nothing uncanny between keys)
+import { paper } from '../../engine/watercolor.js';
+import { makeFox3 } from '../../engine/characters/fox3.js';
 import { makeCrow3 } from '../../engine/characters/crow3.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeFoxDesign, OPTIONS } from './design.js';
 const g = document.getElementById('c').getContext('2d');
 await document.fonts.load('30px Fell');
 const Q = location.search.slice(1).split('&')[0] || 'actions';
-let P, F, F2, C;
-const label = (txt, x, y, sz = 24) => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.fillText(txt, x, y); g.restore(); };
+let P, F, C, L, M, A;
+const label = (txt, x, y, sz = 24, al = 'left') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
 const base = { t: 2.2, life: 0, noBlink: true };
 function fox(st, x, y, s, face = 1, tAt) {
   g.save(); g.translate(x, y); g.scale(s * face, s); F.shadow(g, st);
   if (tAt) F.drawAt(g, (tt) => ({ ...base, ...tAt(tt), t: tt }), st.t ?? 2.2, { since: 0 }); else F.draw(g, { ...base, ...st });
   g.restore();
 }
+// a big head in a cell: the rig drawn so that its head lands on (cx, cy)
+function head(st, cx, cy, s) { const q = { ...base, ...st }, h = F.headAt(() => q, q.t, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - 180, cy - 190, 360, 330); g.clip(); fox(q, cx - h.x, cy - h.y, s); g.restore(); }
 const SHEETS = {
-  cmp() {
-    label('fox2 (old)', 120, 120, 36); label('fox3 (new rig)', 1000, 120, 36);
-    g.save(); g.translate(330, 560); g.scale(0.85, 0.85); F2.drawSit(g, { smile: 0.5 }); g.restore();
-    g.save(); g.translate(520, 960); g.scale(0.62, 0.62); F2.drawTrot(g, { walk: 0.2, smile: 0.4 }); g.restore();
-    fox({ sit: 1 }, 1200, 560, 0.85);
-    fox({ walk: 0.2, walkAmt: 1, trot: 1 }, 1500, 960, 0.75);
-    label('sitting', 120, 600); label('trotting', 120, 1000);
+  vsA() {
+    label('design A (approved)', 250, 70, 34, 'center'); label('fox3 rig, design A', 760, 70, 34, 'center');
+    g.save(); g.translate(270, 520); g.scale(0.95, 0.95); A.shadow(g); A.drawSit(g, {}); g.restore();
+    fox({ sit: 1 }, 760, 520, 0.95);
+    fox({ walk: 0.2, walkAmt: 1, trot: 1, smile: 0.7 }, 300, 960, 0.8); label('trot', 60, 1000);
+    fox({ smug: 1, sit: 1, mouth: 0 }, 760, 960, 0.8); label('sit, smug', 560, 1000);
+    // story scale: lion3 (x 1.4 the fox's scale), mouse3 (x 0.7), crow3 (x 0.8)
+    g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(1040, 40); g.lineTo(1040, 1040); g.stroke(); g.restore();
+    label('one story scale: lion3, mouse3, fox3, crow3', 1480, 70, 30, 'center');
+    const S = 0.42;
+    g.save(); g.translate(1560, 560); g.scale(S * 1.4, S * 1.4); L.shadow(g, { lie: 1 }); L.draw(g, { ...base, lie: 1 }); g.restore();
+    fox({ sit: 1 }, 1200, 560, S);
+    g.save(); g.translate(1085, 560); g.scale(-S * 0.7, S * 0.7); M.shadow(g, {}); M.draw(g, { ...base, sit: 1 }); g.restore();
+    fox({ walk: 0.35, walkAmt: 1, trot: 1 }, 1260, 960, S); fox({}, 1560, 960, S);
+    g.save(); g.translate(1800, 960); g.scale(-S * 0.8, S * 0.8); C.draw(g, { t: 2, life: 0 }); g.restore();
+    label('fox3 @ 0.42, lion3 @ 0.59 (1.4x), mouse3 @ 0.29 (0.7x), crow3 @ 0.34 (0.8x)', 1480, 1040, 20, 'center');
   },
   faces() {
-    const cells = [['neutral', {}], ['talking  mouth .3', { mouth: 0.3 }], ['talking  mouth .8', { mouth: 0.8 }], ['big grin', { smile: 1 }], ['smug', { smug: 1 }],
-      ['bliss (sniff)', { sniff: 1, bliss: 1, t: 2.27 }], ['surprise', { surprise: 1 }], ['kind', { kind: 1, mouth: 0.25 }], ['sleepy', { sleepy: 1 }],
-      ['cheese held', { cheese: 1 }], ['munch', { munch: 1, t: 2.1 }], ['lick', { lick: 0.5 }], ['front view (turn .5)', { turn: 0.5, smile: 0.9 }], ['front, talking', { turn: 0.5, mouth: 0.7 }], ['turn .3, smug', { turn: 0.3, smug: 1 }]];
-    cells.forEach(([name, st], i) => { const x = 210 + (i % 5) * 380, y = 330 + Math.floor(i / 5) * 345;
-      // a big head: the rig drawn at 1.45x, the body cropped by a clip
-      g.save(); g.beginPath(); g.rect(x - 185, y - 300, 370, 330); g.clip();
-      fox({ sit: 1, ...st }, x + 150, y + 395, 1.4);
-      g.restore(); label(name, x - 170, y + 22, 22); });
+    const cells = [['neutral', {}], ['talking  mouth .3', { mouth: 0.3 }], ['talking  mouth .8', { mouth: 0.8 }], ['big smile', { smile: 1 }], ['smug', { smug: 1 }],
+      ['bliss (sniff)', { sniff: 1, bliss: 1, t: 2.27 }], ['surprise', { surprise: 1 }], ['kind', { kind: 1, mouth: 0.2 }], ['sleepy', { sleepy: 1 }],
+      ['cheese held', { cheese: 1 }], ['munch', { munch: 1, t: 2.1 }], ['lick', { lick: 0.5 }], ['front view (turn .5)', { turn: 0.5, smile: 0.9 }], ['front, talking', { turn: 0.5, mouth: 0.6 }], ['turn .3, smug', { turn: 0.3, smug: 1 }]];
+    cells.forEach(([name, st], i) => { const x = 200 + (i % 5) * 380, y = 200 + Math.floor(i / 5) * 345;
+      head({ sit: 1, ...st }, x, y + 20, 1.15); label(name, x - 170, y + 150, 22); });
   },
   actions() {
     const cells = [];
     for (let i = 0; i < 4; i++) cells.push([`trot ${i}/4`, { walk: i / 4, walkAmt: 1, trot: 1 }]);
-    cells.push(['walk', { walk: 0.3, walkAmt: 1 }], ['sit', { sit: 1 }], ['sit, look up', { sit: 1, lookUp: 1, smug: 0.6 }], ['sniff, bliss', { sit: 1, sniff: 1, bliss: 1 }],
-      ['bow', { sit: 1, bow: 0.5 }], ['paw on heart', { sit: 1, heart: 1, kind: 0.5, mouth: 0.3 }], ['catch (mouth wide)', { sit: 1, catch: 0.33 }], ['catch (snap!)', { sit: 1, catch: 0.5, cheese: 1 }],
-      ['munch', { sit: 1, munch: 1 }], ['wave', { sit: 1, wave: 1, t: 2.0 }], ['curled asleep', { curl: 1 }], ['standing', {}]);
-    cells.forEach(([name, st], i) => { const x = 250 + (i % 4) * 470, y = 230 + Math.floor(i / 4) * 265;
-      fox(st, x, y, 0.5); label(name, x - 220, y + 26, 22); });
-    // crow3 at its scale (0.9 x the fox's), perched on a branch stub
-    const x = 1790, y = 560, cs = 0.5 * 0.8;
+    cells.push(['walk', { walk: 0.3, walkAmt: 1 }], ['sit', { sit: 1 }], ['sit, look up, smug', { sit: 1, lookUp: 1, smug: 0.7 }], ['sniff, bliss', { sit: 1, sniff: 1, bliss: 1 }],
+      ['bow', { sit: 1, bow: 0.5 }], ['paw on heart, talking', { sit: 1, heart: 1, kind: 0.5, mouth: 0.4 }], ['catch (mouth open)', { sit: 1, catch: 0.33 }], ['catch (snap!)', { sit: 1, catch: 0.5, cheese: 1 }],
+      ['munch', { sit: 1, munch: 1 }], ['wave', { sit: 1, wave: 1, t: 2.0 }], ['curled asleep', { curl: 1 }], ['standing, nod', { nod: 0.25 }]);
+    cells.forEach(([name, st], i) => { const x = 250 + (i % 4) * 440, y = 240 + Math.floor(i / 4) * 265;
+      fox(st, x, y, 0.5); label(name, x - 200, y + 26, 22); });
+    // crow3 at its scale (0.8 x the fox's), perched on a branch stub
+    const x = 1820, y = 560, cs = 0.5 * 0.8;
     g.save(); g.strokeStyle = '#6b4a30'; g.lineWidth = 8; g.beginPath(); g.moveTo(x - 60, y + 2); g.lineTo(x + 60, y + 2); g.stroke(); g.restore();
     g.save(); g.translate(x, y); g.scale(cs, cs); C.draw(g, { t: 2, life: 0 }); g.restore();
-    label('crow3 @ 0.8x', x - 90, y + 30, 18);
+    label('crow3 @ 0.8x', x - 60, y + 30, 18);
   },
   big() {
     fox({ sit: 1 }, 380, 560, 1.0); label('sit', 100, 600);
     fox({ sit: 1, bow: 0.5 }, 1000, 560, 1.0); label('bow', 700, 600);
-    fox({ curl: 1 }, 1550, 520, 1.0); label('curled asleep', 1300, 600);
+    fox({ curl: 1 }, 1550, 560, 1.0); label('curled asleep', 1300, 600);
     fox({ sit: 1, wave: 1, t: 2 }, 380, 1040, 0.9); label('wave', 100, 1060);
-    fox({ walk: 0.25, walkAmt: 1, trot: 1 }, 1150, 1040, 0.9); label('trot', 800, 1060);
+    fox({ walk: 0.25, walkAmt: 1, trot: 1 }, 1100, 1040, 0.9); label('trot', 800, 1060);
     fox({ curl: 0.5 }, 1650, 1040, 0.7); label('curling (0.5)', 1450, 1060);
   },
   turn() {
-    [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 240 + (i % 4) * 470, y = 330 + Math.floor(i / 4) * 480;
-      g.save(); g.beginPath(); g.rect(x - 220, y - 300, 440, 330); g.clip(); fox({ sit: 1, turn: tn, smile: 0.8 }, x + 130, y + 330, 1.3); g.restore(); label(`turn ${tn}`, x - 200, y + 50); });
+    [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 240 + (i % 4) * 470, y = 290 + Math.floor(i / 4) * 480;
+      head({ sit: 1, turn: tn, smile: 0.8 }, x, y, 1.15); label(`turn ${tn}`, x - 200, y + 170); });
+  },
+  tween() {
+    for (let i = 0; i < 8; i++) { const x = 230 + (i % 4) * 460, y = 470 + Math.floor(i / 4) * 330;
+      fox({ walk: i / 8 + 0.06, walkAmt: 1, trot: 1 }, x, y - 120, 0.55); label(`trot ${(i / 8 + 0.06).toFixed(2)}`, x - 200, y - 90, 20); }
+    [0.05, 0.22, 0.35, 0.45, 0.55, 0.68, 0.85, 0.95].forEach((tn, i) => { const x = 140 + i * 235, y = 960;
+      g.save(); g.translate(x, y); g.scale(0.55, 0.55); g.translate(-x, -y); head({ sit: 1, turn: tn, smile: 0.8, mouth: i % 3 === 1 ? 0.5 : 0 }, x, y, 0.9); g.restore(); label(`turn ${tn}`, x - 50, y + 90, 18); });
   },
 };
-window.FABLE = { setup: async () => { P = paper(); F = makeFox3(1.5); F2 = makeFox2(1.5); C = makeCrow3(1.5); },
+window.FABLE = { setup: async () => { P = paper(); F = makeFox3(1.5); C = makeCrow3(1.5); if (Q === 'vsA') { L = makeLionRig(1.5); M = makeMouse3(1.5); A = makeFoxDesign(OPTIONS.A, 1.5); } },
   frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); } };
 </script></body></html>
