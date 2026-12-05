@@ -74,22 +74,26 @@ export const walkRest = (p) => Math.ceil(p * 2 - 1e-6) / 2;
 const duty = (trot) => lerp(0.72, 0.52, trot);
 function walkPaw(q, D) { q = fr(q); const c = D / 2; if (q < D) return [-STRIDE * (q - c), 0, 0]; const u = (q - D) / (1 - D), s = Math.sin(Math.PI * u); return [-STRIDE * c + STRIDE * D * easeInOut(u), LIFT * s ** 0.8, s]; }
 const LIE_FORE = 150, LIE_HIND = -60, LIE_DROP = 54;
-export const SIT_STEP = 26, SIT_HSTEP = 40;
-const SIT_A = -1.2, SIT_C = 0.8, SIT_HX = 128, SIT_HY = -36;
+export const SIT_STEP = 30, SIT_HSTEP = 40;
+const SIT_PAW_Y = -46;
+const SIT_A = -1.36, SIT_C = 0.95, SIT_HX = 128, SIT_HY = -50;
 const SIT_DROP = (() => { let m = -1e9; for (const [x, y] of BODY) { const c = Math.cos(SIT_A), sn = Math.sin(SIT_A), dx = (x - HJ[0]) * SIT_C, dy = y - HJ[1]; m = Math.max(m, HJ[1] + dx * sn + dy * c); } return -m - 2; })();
 
 // ---------------------------------------------------------------- the head: a sphere with a button muzzle (units of HR)
-const HR = 100, HSX = 1.0, HSY = 0.97, YAW0 = 0.66, HSC = 1;
+const HR = 100, HSX = 1.07, HSY = 0.95, YAW0 = 0.8, HSC = 1;
+// a storybook 3/4: the button muzzle turns with the full yaw, the face (eyes, cheeks, cream) with about half of it and
+// the ears with a third, so the face fills the head (as in design A) and the front view (yaw 0) stays exact
+const FACE_K = 0.5, EAR_K = 0.5;
 function proj(v, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw); return { x: HSX * HR * (v[0] * c + v[2] * s), y: HSY * HR * v[1], z: HR * (-v[0] * s + v[2] * c) }; }
 const sph = (a, e, r = 1) => [r * Math.sin(a) * Math.cos(e), r * Math.sin(e), r * Math.cos(a) * Math.cos(e)];
 const MZ_C = [0, 0.27, 0.98], MZ_R = [0.3, 0.22, 0.44]; // the button muzzle: an ellipsoid low on the front of the face
 const NOSE3 = [0, 0.19, 1.38], MOUTH3 = [0, 0.45, 1.25];
 // the cream face: its upper edge on the sphere (e as a function of azimuth): under the eyes, a little orange
 // bridge dipping down to the muzzle, sweeping down past the cheeks
-const maskE = (a) => 0.08 + 0.14 * Math.exp(-((a / 0.13) ** 2)) + 0.36 * clamp((Math.abs(a) - 0.5) / 1.1) ** 1.2;
+const maskE = (a) => 0.1 + 0.05 * Math.exp(-((a / 0.2) ** 2)) + 0.3 * clamp((Math.abs(a) - 0.75) / 0.9) ** 1.2;
 const PAW = smooth([[-17, -3], [-15, -12], [-2, -15], [13, -14], [23, -8], [26, 1], [23, 9], [13, 13], [-6, 13], [-17, 8]]);
 // the tail, painted straight along +x (root at 0): a huge soft brush, widest past the middle, a round white tip
-const TAILW = (u) => (u < 0.7 ? lerp(22, 58, ease(u / 0.55)) : 58 * Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.32) ** 2)));
+const TAILW = (u) => (u < 0.7 ? lerp(22, 58, ease(u / 0.55)) : 58 * Math.sqrt(Math.max(0, 1 - ((u - 0.7) / 0.305) ** 2)) ** 0.85);
 const TAIL_GROUND = -40;
 
 // ---------------------------------------------------------------- the pose solver
@@ -148,8 +152,8 @@ function solve(st, dl = 0) {
     P.sniff = sniff * b; P.ha += sniff * (0.2 + 0.04 * b); P.hy -= sniff * (3 + 3 * b); P.hx += sniff * 3 * b; P.eye *= 1 - 0.5 * sniff; P.smile = lerp(P.smile, 0.75, sniff); P.br += 1.2 * sniff * b; }
   if (heart > 0) { P.arm = Math.max(P.arm, heart); P.armT = [44, 122]; P.armHead = 1; P.armPa = -2.6; P.armPp = -2.0; P.armHint = 0.4; P.ha += 0.04 * heart; }
   if (wave > 0) { const w = Math.sin(t * TAU * (st.waveRate ?? 1.6)), k = wave, f = k / Math.max(1e-6, P.arm + k);
-    P.armT = L2(P.armT, [136 + 6 * w, 6], f); P.armHead = lerp(P.armHead || 0, 1, f); P.armPa = lerp(P.armPa, Math.PI - 0.1 - 0.25 * w, f);
-    P.armPp = lerp(P.armPp, -1.4 + 0.3 * w, f); P.armHint = lerp(P.armHint, 1, f); P.arm = Math.max(P.arm, k);
+    P.armT = L2(P.armT, [152 + 6 * w, -72 + 4 * w], f); P.armHead = lerp(P.armHead || 0, 1, f); P.armPa = lerp(P.armPa, Math.PI - 0.1 - 0.25 * w, f);
+    P.armPp = lerp(P.armPp, -1.4 + 0.3 * w, f); P.armHint = lerp(P.armHint, 1, f); P.arm = Math.max(P.arm, k); P.waveK = f * k;
     P.smile = lerp(P.smile, 0.95, k); P.turn = clamp(P.turn + 0.2 * k); P.ha += 0.04 * k * w; }
   if (munch > 0) { const ph = t * TAU * (st.munchRate ?? 2.3), c = Math.max(0, Math.sin(ph));
     P.mouth = Math.max(P.mouth, munch * (0.05 + 0.25 * c)); P.cheek += munch * (0.6 + 0.4 * Math.sin(ph + 1)); P.happy = Math.max(P.happy, 0.95 * munch); P.smile = lerp(P.smile, 0.85, munch);
@@ -333,7 +337,8 @@ export function makeFox3(res = 2, seed = 5) {
       let pp = hind ? 0.3 * sw : 0.8 * sw;
       if (kS > 0) { pa = lerp(pa, 1.47, kS); pp = lerp(pp, 0, kS); B = [B[0] + SIT_HSTEP * kS, B[1] - 12 * Math.sin(Math.PI * kS)]; }
       const kF = hind ? 0 : raw.sitK * (1 - raw.lieF);
-      if (kF > 0) { B = [B[0] - SIT_STEP * kF, B[1] - 14 * Math.sin(Math.PI * kF)]; }
+      // sitting: the front legs come straight down the chest, side by side, the paws standing on the wrapped tail
+      if (kF > 0) { const Ts = [R[0] + (near ? SIT_STEP : SIT_STEP + 22), SIT_PAW_Y - (near ? 0 : 3)]; B = L2(B, Ts, kF); B = [B[0], B[1] - 14 * Math.sin(Math.PI * kF)]; }
       if (kH > 0) {
         const fb = hind ? [lerp(LIE_HIND, -30, raw.curl) + (near ? 0 : 10), -BALL + 2 - (near ? 0 : 2)] : [lerp(LIE_FORE, 70, raw.curl) + (near ? 0 : -14), -BALL - (near ? 0 : 2)];
         B = L2(B, fb, kH); pa = lerp(pa, 1.5, kH); pp = lerp(pp, 0, kH);
@@ -352,7 +357,7 @@ export function makeFox3(res = 2, seed = 5) {
     const { R, B, pa, hind, hint } = L;
     if (!hind) {
       const Kt = [B[0] - FORE.can * Math.sin(pa), B[1] - FORE.can * Math.cos(pa)];
-      const { E, T } = ik2(R, Kt, FORE.up, FORE.lo, hint, L.arm ? 1.5 : 1.25);
+      const { E, T } = ik2(R, Kt, FORE.up, FORE.lo, hint, L.arm ? 1.75 : 1.25);
       return { R, E, K: T, B, pts: [L2(R, E, 0.5), E, L2(E, T, 0.5), T, B], ws: FORE_W };
     }
     const Hk = [B[0] - HIND.foot * Math.sin(pa), B[1] - HIND.foot * Math.cos(pa)];
@@ -417,8 +422,7 @@ export function makeFox3(res = 2, seed = 5) {
     g.save(); coatAt(g, pb); g.restore();
     if (far) { g.fillStyle = rgba(SHADOW, 0.32); g.fillRect(b.x0 - 2, b.y0 - 2, b.w + 4, b.h + 4); }
     // soft dark socks: from a little above the wrist / hock down to the paw, fading up into the orange
-    if (socks) { const top = B.K, bot = B.B, ax = bot[0] - top[0], ay = bot[1] - top[1], L = Math.hypot(ax, ay) || 1;
-      const s0 = [top[0] - ax / L * 22, top[1] - ay / L * 22], s1 = [top[0] + ax / L * 6, top[1] + ay / L * 6];
+    if (socks) { const s0 = L2(B.E, B.K, 0.3), s1 = L2(B.E, B.K, 0.8);
       const gr = g.createLinearGradient(s0[0], s0[1], s1[0], s1[1]); gr.addColorStop(0, rgba(SOCK, 0)); gr.addColorStop(1, rgba(SOCK, far ? 0.95 : 0.9));
       g.fillStyle = gr; g.fillRect(b.x0 - 4, b.y0 - 4, b.w + 8, b.h + 8); }
     g.lineJoin = 'round'; g.save(); g.translate(-4, 3); g.strokeStyle = rgba(SHADOW, far ? 0.15 : 0.22); g.lineWidth = 10; path(g, sh); g.stroke(); g.restore();
@@ -430,7 +434,7 @@ export function makeFox3(res = 2, seed = 5) {
     const pts = Rg.tail; if (from >= pts.length - 2) return;
     if (!from) { bendStrips(g, tailS, pts, TAIL_L, { overlap: 10 }); return; }
     const f0 = Math.max(0, from - 1), bx = bbox(pts.slice(f0)); bx.x0 -= 80; bx.y0 -= 80; bx.x1 += 80; bx.y1 += 80; bx.w += 160; bx.h += 160;
-    faded(g, bx, pts[f0], pts[Math.min(pts.length - 1, from + 1)], (o) => bendStrips(o, tailS, pts, TAIL_L, { overlap: 10, from: f0 }));
+    faded(g, bx, pts[f0], pts[Math.min(pts.length - 1, from + 4)], (o) => bendStrips(o, tailS, pts, TAIL_L, { overlap: 10, from: f0 }));
   }
   function paintBody(g, Rg, O) {
     const pb = Rg.pb, sm = O.sm, b = bbox(sm), BP = (p, u) => bodyPt(pb, p, u);
@@ -442,9 +446,9 @@ export function makeFox3(res = 2, seed = 5) {
     P2([-120, -110], 30, 60, SHADOW, 0.2);       // round the rump
     // the cream bib: chest and throat, one soft shape
     { const q = BP([82, -126]); g.save(); g.translate(q[0], q[1]); g.rotate(bodyAngle(pb));
-      pool(g, 0, 0, 62, 86, CREAM, 0.95); g.fillStyle = rgba(CREAM, 0.7); g.beginPath(); g.ellipse(8, -4, 40, 70, 0.1, 0, 7); g.fill(); g.restore(); }
+      pool(g, 0, 0, 72, 96, CREAM, 0.85); pool(g, 10, -4, 50, 76, CREAM, 0.8); pool(g, 14, 0, 30, 54, CREAM, 0.6); g.restore(); }
     { const q = BP([40, -84], 1), k = lerp(0.35, 1, pb.sitK); g.save(); g.translate(q[0], q[1]); g.rotate(bodyAngle(pb));
-      pool(g, 0, 0, 96, 44, CREAM, 0.85 * k); g.fillStyle = rgba(CREAM, 0.9 * k); g.beginPath(); g.ellipse(6, 4, 72, 30, 0, 0, 7); g.fill(); g.restore(); }
+      pool(g, 0, 0, 100, 48, CREAM, 0.75 * k); pool(g, 6, 4, 70, 30, CREAM, 0.6 * k); g.restore(); }
     shadeEdge(g, sm, { color: SHADOW, alpha: 0.26, width: 22, dy: -8 });
     g.restore();
     furEdge(g, sm, { color: FUR, count: 90, len: 7, width: 1.4, alpha: 0.6, seed: s(80) });
@@ -461,7 +465,9 @@ export function makeFox3(res = 2, seed = 5) {
   // ---- the head (head-local: centre at 0, rotated by -ha; facing right)
   function headFrame(Rg) {
     const P = Rg.head.P, yaw = clamp(YAW0 * (1 - 2 * P.turn) + 0.2 * clamp(P.hturn, -1, 1), -1.2, 1.2);
-    return { yaw, V: (v) => proj(v, yaw), S: (a, e, r) => proj(sph(a, e, r), yaw) };
+    const fy = yaw * FACE_K, ey = yaw * EAR_K;
+    return { yaw, fyaw: fy, V: (v) => proj(v, yaw), S: (a, e, r) => proj(sph(a, e, r), yaw), FS: (a, e, r) => proj(sph(a, e, r), fy),
+      ear: { V: (v) => proj(v, ey), S: (a, e, r) => proj(sph(a, e, r), ey) } };
   }
   const xy = (p) => [p.x, p.y];
   const SKULL = ellipse(0, 0, HR * HSX, HR * HSY, 44);
@@ -472,10 +478,10 @@ export function makeFox3(res = 2, seed = 5) {
     for (let i = 0; i < 8; i++) for (let j = 0; j < 14; j++) { const th = i / 7 * Math.PI - Math.PI / 2, ph2 = j / 14 * TAU;
       mz.push(xy(F.V([MZ_C[0] + MZ_R[0] * Math.cos(th) * Math.cos(ph2), MZ_C[1] + MZ_R[1] * Math.sin(th), MZ_C[2] + MZ_R[2] * Math.cos(th) * Math.sin(ph2)]))); }
     const muzzle = smooth(hullPts(mz), true, 3);
-    const ruff = []; for (const sd of [-1, 1]) for (const [a, e, r] of [[1.4, 0.3, 1.05], [1.3, 0.46, 1.08], [1.12, 0.6, 1.06]]) ruff.push(xy(F.S(sd * a, e, r)));
+    const ruff = []; for (const sd of [-1, 1]) for (const [a, e, r] of [[1.45, 0.3, 1.06], [1.35, 0.48, 1.12], [1.15, 0.64, 1.08]]) ruff.push(xy(F.FS(sd * a, e, r)));
     const head = smooth(hullPts(SKULL.concat(ruff, mz)), true, 4);
     // the cream face: everything of the head below one soft curve (clipped to the head, so it follows its outline)
-    const top = []; for (let i = 0; i <= 34; i++) { const a = -1.75 + 3.5 * i / 34; top.push(rim(F.S(a, maskE(a), 1.02))); }
+    const top = []; for (let i = 0; i <= 34; i++) { const a = -1.75 + 3.5 * i / 34; top.push(rim(F.FS(a, maskE(a), 1.02))); }
     const tl = smooth(top, false, 2), L0 = tl[0], L1 = tl[tl.length - 1], lft = L0[0] < L1[0] ? L0 : L1, rgt = L0[0] < L1[0] ? L1 : L0;
     const mask = (L0[0] < L1[0] ? tl : tl.slice().reverse()).concat([[rgt[0] + 300, rgt[1] + 40], [rgt[0] + 300, 400], [lft[0] - 300, 400], [lft[0] - 300, lft[1] + 40]]);
     return { head, muzzle, mask };
@@ -500,10 +506,10 @@ export function makeFox3(res = 2, seed = 5) {
   }
   function earDraw(g, F, side, P, pe, tw) {
     const eb = clamp(pe.earBack || 0), eu = clamp(P.earUp || 0);
-    const a0 = side * 0.6, e0 = -0.7, an = side * 0.2, Bc = sph(a0, e0, 0.9), B = F.V(Bc);
-    const tg = [Math.cos(an), 0, -Math.sin(an)], ew = 0.54;
+    const a0 = side * 0.7, e0 = -0.62, an = side * 0.3, Bc = sph(a0, e0, 0.9), B = F.V(Bc);
+    const tg = [Math.cos(an), 0, -Math.sin(an)], ew = 0.6;
     const L0 = F.V([Bc[0] - tg[0] * ew, Bc[1] + 0.06, Bc[2] - tg[2] * ew]), R0 = F.V([Bc[0] + tg[0] * ew, Bc[1] + 0.06, Bc[2] + tg[2] * ew]);
-    const T = F.S(a0 + side * (0.16 + 0.7 * eb) + tw, -1.2 + 0.5 * eb - 0.06 * eu, 1.62 - 0.3 * eb + 0.06 * eu);
+    const T = F.S(a0 + side * (0.16 + 0.7 * eb) + tw, -1.16 + 0.5 * eb - 0.06 * eu, 1.74 - 0.3 * eb + 0.06 * eu);
     const C = [(L0.x + R0.x + T.x) / 3, (L0.y + R0.y + T.y) / 3];
     const M = (p, q, k, o) => { const x = lerp(p.x, q.x, k), y = lerp(p.y, q.y, k), d = Math.hypot(x - C[0], y - C[1]) || 1; return [x + (x - C[0]) / d * o, y + (y - C[1]) / d * o]; };
     const shape = smooth([[L0.x, L0.y], M(L0, T, 0.45, 9), M(L0, T, 0.82, 6), M(L0, T, 0.97, 2), M(R0, T, 0.97, 2), M(R0, T, 0.82, 6), M(R0, T, 0.45, 9), [R0.x, R0.y], [B.x, B.y + 14]], true, 5);
@@ -527,14 +533,14 @@ export function makeFox3(res = 2, seed = 5) {
   function drawHead(g, Rg) {
     const h = Rg.head, P = h.P, pe = Rg.pe, F = headFrame(Rg), yaw = F.yaw;
     g.save(); g.translate(h.H[0], h.H[1]); g.rotate(-h.ha); g.scale(HSC, HSC);
-    earDraw(g, F, +1, P, pe, pe.twF); earDraw(g, F, -1, P, pe, pe.twN);
+    earDraw(g, F.ear, +1, P, pe, pe.twF); earDraw(g, F.ear, -1, P, pe, pe.twN);
     const G = headGeo(F);
     g.save(); path(g, G.head); g.clip();
     g.save(); g.translate(0, 20); drawSprite(g, furF); g.restore();
-    { const f = F.S(0.1, -0.6, 1); pool(g, f.x, f.y, 62, 34, '#f6b67c', 0.55); }
+    { const f = F.FS(0.1, -0.6, 1); pool(g, f.x, f.y, 62, 34, '#f6b67c', 0.55); }
     g.save(); path(g, G.mask); g.clip(); g.translate(0, 40); drawSprite(g, whiteF); g.restore();
     // rosy cheeks (puffing when munching)
-    for (const sd of [-1, 1]) { const p = F.S(sd * 0.62, 0.3, 1), k = clamp(p.z / HR, 0, 1); if (k > 0.05) pool(g, p.x, p.y, 26 * (0.45 + 0.55 * k) * (1 + 0.35 * P.cheek), 16 * (1 + 0.3 * P.cheek), PINK, 0.5 * k + 0.1 * P.cheek); }
+    for (const sd of [-1, 1]) { const p = F.FS(sd * 0.66, 0.3, 1), k = clamp(p.z / HR, 0, 1); if (k > 0.05) pool(g, p.x, p.y, 26 * (0.45 + 0.55 * k) * (1 + 0.35 * P.cheek), 16 * (1 + 0.3 * P.cheek), PINK, 0.5 * k + 0.1 * P.cheek); }
     shadeEdge(g, G.head, { color: SHADOW, alpha: 0.24, width: 20, dy: -8 });
     g.restore();
     furEdge(g, G.head, { color: CREAM, count: 36, len: 10, width: 2, alpha: 0.9, seed: s(98), skip: (x, y) => y < HR * 0.3 });
@@ -551,7 +557,7 @@ export function makeFox3(res = 2, seed = 5) {
     { const out = G.muzzle.filter(([x, y]) => Math.hypot(x / HSX, y / HSY) > HR * 0.97); if (out.length > 3) penLine(g, out, { w: 2, alpha: 0.7, seed: s(94) });
       g.save(); g.globalAlpha *= 0.35; penLine(g, G.muzzle, { closed: true, w: 1.3, alpha: 0.6, seed: s(95) }); g.restore(); }
     // eyes: small buttons on the sphere (no brows)
-    const R0 = 12.5, eyeP = (sd) => F.S(sd * 0.34, -0.1, 0.99);
+    const R0 = 12.5, eyeP = (sd) => F.FS(sd * 0.4, -0.08, 0.99);
     P.gdir = -Math.sign(yaw || 1); // a sideways glance goes toward his nose (forward)
     for (const sd of yaw >= 0 ? [1, -1] : [-1, 1]) { const p = eyeP(sd), w = clamp(0.45 + 0.55 * p.z / HR, 0.4, 1); if (p.z < -HR * 0.15) continue;
       g.save(); g.translate(p.x, p.y); g.scale(w, 1); eyeDraw(g, R0 * (sd === (yaw >= 0 ? 1 : -1) ? 0.92 : 1), P); g.restore(); }
@@ -590,11 +596,23 @@ export function makeFox3(res = 2, seed = 5) {
   }
   const headPt = (Rg, q) => { const r = rot([q.x * HSC, q.y * HSC], -Rg.head.ha); return [Rg.head.H[0] + r[0], Rg.head.H[1] + r[1]]; };
 
+  // the near foreleg and paw, again, over the body: standing, down the chest when sitting, a paw on the heart, a wave, a flourish
+  function foreNear(g, Rg) {
+    const B = Rg.bones, L = Rg.legs, curl = Rg.raw.curl, bf = B.foreNear, sk = Rg.raw.sitK * (1 - Rg.raw.lie) * (1 - clamp(Rg.raw.arm * 2));
+    const pts = sk > 0.5 ? [L2(bf.R, bf.E, 0.35), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B] : [L2(bf.E, bf.K, 0.05), L2(bf.E, bf.K, 0.55), bf.K, bf.B];
+    const ws = sk > 0.5 ? [44, 42, 40, 38, 36] : [42, 40, 38, 36];
+    const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
+    g.save(); g.globalAlpha *= 1 - curl;
+    const up = Rg.raw.arm > 0.05 ? [L2(bf.R, bf.E, 0.6), L2(bf.E, bf.K, 0.2)] : [pts[0], L2(pts[0], pts[1], 0.6)];
+    faded(g, bx, up[0], up[1], (o) => { penLine(o, ls.open, { w: 2.4, alpha: 0.75, seed: s(65) }); legFill(o, { ...bf, pts, ws }, false, Rg.pb); });
+    drawPaw(g, L.foreNear, false, 1.05);
+    g.restore();
+  }
   function paint(g, Rg, layer) {
     const back = layer !== 'front', front = layer !== 'back';
     g.save(); g.scale(-1, 1);
     const B = Rg.bones, L = Rg.legs, curl = Rg.raw.curl;
-    const wrapK = clamp((Rg.wrap - 0.3) / 0.4);
+    const wrapK = clamp((Rg.wrap - 0.3) / 0.4), behind = Rg.raw.waveK > 0.5; // waving: the arm rises from behind the cheek
     if (back) {
       for (const k of ['hindFar', 'foreFar']) { const ls = limb(B[k].pts, B[k].ws); g.save(); g.globalAlpha *= 1 - 0.8 * curl; penLine(g, ls.shape, { closed: true, w: 2.2, alpha: 0.6, seed: s(60) }); legFill(g, B[k], true, Rg.pb); drawPaw(g, L[k], true); g.restore(); }
       drawTail(g, Rg);
@@ -611,29 +629,21 @@ export function makeFox3(res = 2, seed = 5) {
         g.restore();
       }
       drawHaunch(g, Rg);
-      g.save(); g.globalAlpha *= 1 - 0.6 * curl; drawPaw(g, L.hindNear, false); g.restore();
+      g.save(); g.globalAlpha *= (1 - 0.6 * curl) * (1 - 0.75 * Rg.raw.sitK * (1 - Rg.raw.lie)); drawPaw(g, L.hindNear, false); g.restore();
+      if (behind && curl < 0.5) foreNear(g, Rg);
       if (curl < 0.5) drawHead(g, Rg);
       if (wrapK > 0) {
         if (curl >= 0.5) drawHead(g, Rg);
         drawTail(g, Rg, Math.floor(lerp(TAIL_N, TAIL_N * lerp(0.34, 0.16, curl), wrapK)));
         // sitting: the far front paw rests on the wrapped tail too
-        if (Rg.raw.sitK > 0.5 && curl < 0.3 && Rg.raw.lie < 0.3) { const bf = B.foreFar, pts = [L2(bf.E, bf.K, 0.5), bf.K, bf.B], ws = [40, 38, 36];
+        if (Rg.raw.sitK > 0.5 && curl < 0.3 && Rg.raw.lie < 0.3) { const bf = B.foreFar, pts = [L2(bf.R, bf.E, 0.4), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [42, 40, 38, 36, 34];
           const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
           g.save(); g.globalAlpha *= clamp((Rg.raw.sitK - 0.5) * 2);
           faded(g, bx, pts[0], L2(pts[0], pts[1], 0.7), (o) => { penLine(o, ls.open, { w: 2.2, alpha: 0.6, seed: s(67) }); legFill(o, { ...bf, pts, ws }, true, Rg.pb); });
           drawPaw(g, L.foreFar, true); g.restore(); }
       } else if (curl >= 0.5) drawHead(g, Rg);
     }
-    if (front && curl < 0.95) {
-      // the near forearm and paw, again, in front (standing on the ground, a paw on the heart, a wave, a flourish)
-      const bf = B.foreNear, pts = [L2(bf.E, bf.K, 0.05), L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [42, 40, 38, 36];
-      const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
-      g.save(); g.globalAlpha *= 1 - curl;
-      const up = Rg.raw.arm > 0.05 ? [L2(bf.R, bf.E, 0.6), L2(bf.E, bf.K, 0.2)] : [pts[0], L2(pts[0], pts[1], 0.6)];
-      faded(g, bx, up[0], up[1], (o) => { penLine(o, ls.open, { w: 2.4, alpha: 0.75, seed: s(65) }); legFill(o, { ...bf, pts, ws }, false, Rg.pb); });
-      drawPaw(g, L.foreNear, false, 1.05);
-      g.restore();
-    }
+    if (front && curl < 0.95 && !behind) foreNear(g, Rg);
     g.restore();
   }
   const toCaller = (p, o = {}) => { const lx = -p[0], ly = p[1]; if (o.x === undefined && o.y === undefined && o.scale === undefined && o.face === undefined) return { x: lx, y: ly }; const f = o.face ?? 1, k = o.scale ?? 1; return { x: (o.x ?? 0) + f * k * lx, y: (o.y ?? 0) + k * ly }; };
@@ -648,7 +658,7 @@ export function makeFox3(res = 2, seed = 5) {
     noseAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(headPt(R, headFrame(R).V(NOSE3)), o); },
     mouthAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(mouthPt(R), o); },
     mouth(st = {}, o) { const R = rigFromState(st); return toCaller(mouthPt(R), o); },
-    eyeAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(headPt(R, headFrame(R).S(-0.34, -0.1, 1)), o); },
+    eyeAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(headPt(R, headFrame(R).FS(-0.4, -0.08, 1)), o); },
     tailTipAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(R.tail[R.tail.length - 1], o); },
     shadow(g, st = {}) { const lie = ease(clamp(Math.max(st.lie || 0, st.curl || 0))); g.save(); g.globalAlpha *= 0.55; pool(g, -10, 4, 190 - 10 * lie, 20 + 6 * lie, '#2a1e12', 0.45); g.restore(); },
   };
