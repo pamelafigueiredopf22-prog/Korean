@@ -66,9 +66,9 @@ PAGE=<page.html> node tools/render.js <dir> --stills ...   (test pages)
 
 ## Status
 
-**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail).
+**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail); The Fox and the Crow (8:30, Short, thumbnail).
 
-**In progress:** The Fox and the Crow (voice done; fox3 rig in progress).
+**In progress:** none.
 
 **Next, one at a time:**
 1. Tortoise & Hare
