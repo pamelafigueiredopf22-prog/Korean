@@ -628,7 +628,7 @@ function drawSummer(g, t) {
 // ---------------------------------------------------------------- the end titles
 function drawEnd(g, t) {
   const last = S.line('n24'), END = S.TL.duration;
-  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, END - 12, END - 7));
+  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, Math.min(END - 12, last.end + 28), Math.min(END - 7, last.end + 34))); // with a long music tail, the words drift away and the night plays on
   if (a <= 0) return;
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
   g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 300);

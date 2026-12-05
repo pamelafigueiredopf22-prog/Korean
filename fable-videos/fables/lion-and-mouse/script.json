@@ -42,6 +42,6 @@
     {"id": "n21", "scene": "s7_goodnight", "speaker": "narrator", "pause": 1.5, "text": "Because no act of kindness, no matter how small, is ever wasted. And even the littlest friend, can do the biggest things.", "speech": "[tender storytelling] Because no act of kindness, no matter how small, is ever wasted, [warm, smiling] and even the littlest friend can do the biggest things."},
     {"id": "n22", "scene": "s7_goodnight", "speaker": "narrator", "pause": 1.5, "text": "Now the lion is yawning, and the mouse is curled up warm, right inside his soft, golden mane.", "speech": "[warm, amused storytelling] Now the lion is yawning, and the mouse is curled up warm [sighs happily] right inside his soft golden mane."},
     {"id": "n23", "scene": "s7_goodnight", "speaker": "narrator", "pause": 1.5, "speed_scale": 0.95, "text": "The stars are twinkling. The forest is quiet. And it's time for you to close your eyes, too.", "speech": "[tender storytelling] The stars are twinkling. The forest is quiet. [warm, smiling] And it's time for you to close your eyes, too."},
-    {"id": "n24", "scene": "s7_goodnight", "speaker": "narrator", "voice": "whisper", "pause": 30.0, "speed_scale": 0.92, "text": "Goodnight, little one. Sweet dreams.", "speech": "[whispers] Goodnight, little one... [whispers] Sweet dreams."}
+    {"id": "n24", "scene": "s7_goodnight", "speaker": "narrator", "voice": "whisper", "pause": 216.0, "speed_scale": 0.92, "text": "Goodnight, little one. Sweet dreams.", "speech": "[whispers] Goodnight, little one... [whispers] Sweet dreams."}
   ]
 }
