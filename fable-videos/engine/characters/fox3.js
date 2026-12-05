@@ -8,9 +8,10 @@
 //    are inked with it (union ink); the far legs are drawn behind in shadow.
 //  - Legs solved every frame: FORE shoulder -> elbow (points BACK) -> WRIST -> pastern -> paw; HIND hip -> stifle
 //    (points FORWARD) -> HOCK (points BACK) -> long foot -> paw. Dark stockings below the wrists and hocks.
-//  - The head is ONE 3D head seen at one yaw: a skull sphere, a tapered snout and a lower jaw (tubes of elliptical
-//    sections), the nose, eyes, brows, ears, cheek ruffs, grin and whiskers are all points in the same head space, so
-//    the face never mixes views. `turn` swings the head through the true front view.
+//  - The head is ONE 3D head seen at one yaw and drawn as ONE silhouette: the skull flowing into a wedge muzzle, cheeks
+//    widening behind the eyes, a short soft chin (a hull of points in one head space), with one soft white mask for
+//    muzzle, cheeks and chin. The mouth is a smile line ending in a cheek dimple; talking opens a dark shape inside
+//    the muzzle. Nose, eyes, brows, ears and whiskers live in the same head space, so the face never mixes views. `turn` swings the head through the true front view.
 //  - The tail is a big painted brush bent along a chain whose segments see the pose at increasing delays (spring
 //    follow-through), drawn from inside the rump so it never detaches.
 //
@@ -46,7 +47,7 @@
 //                  (with bliss: "What a delicious smell...")
 //   lookUp 0..1    look up high (at a crow in a tree)
 //   heart 0..1     near front paw on his heart (praising); sitting or standing
-//   wave 0..1      near front paw raised and waving, the head turning a little toward us (goodbye); waveRate (Hz, default 1.6)
+//   wave 0..1      near front paw raised high beside the head, palm forward, rocking (hello / goodbye), head turned a little toward us; waveRate (Hz, default 1.6)
 //   bow 0..1       PHASE (~2.4 s): a flattering bow: paw to the heart, a deep dip with a sweeping flourish of the paw,
 //                  the tail swept up high in an arc (follow-through does the rest), back up
 //   catch 0..1     PHASE (~1.6 s): look up, mouth opening wide, SNAP shut at 0.42 (set cheese: 1 from there), a little
@@ -66,7 +67,7 @@
 //                  bushy tail, slow breathing. (Paws are not planted while lying.)
 //   sleep 0..1     eyes shut, slow breathing (curl uses it)
 import { wash, pool, ellipse, smooth, bbox, sprite, drawSprite, shadeEdge, glaze, furEdge, rgba, shade, mix, clamp, lerp, ease,
-  penLine, hatch, looseWash, blooms, soften, path, rng } from '../watercolor.js';
+  penLine, hatch, looseWash, blooms, soften, path, rng, tuft } from '../watercolor.js';
 import { PAPER, INK } from './kit.js';
 import { TAU, fr, easeInOut, bell, key, glance, event, kernel, makeFilter, ik2, rot, on, bendStrips } from './rig3.js';
 
@@ -94,17 +95,17 @@ const duty = (trot) => lerp(0.72, 0.54, trot);
 // speed: STRIDE per cycle), then a lifted swing forward
 function walkPaw(q, D) { q = fr(q); const c = D / 2; if (q < D) return [-STRIDE * (q - c), 0, 0]; const u = (q - D) / (1 - D), s = Math.sin(Math.PI * u); return [-STRIDE * c + STRIDE * D * easeInOut(u), LIFT * s ** 0.8, s]; }
 const LIE_FORE = 236, LIE_HIND = -80;
-export const SIT_STEP = 44, SIT_HSTEP = 56;
+export const SIT_STEP = 84, SIT_HSTEP = 56;
 // sitting: the body turns up about the hip by SIT_A and comes down by SIT_DROP (so the haunch rests on the ground)
-const SIT_A = -0.88, SIT_DROP = (() => { let m = -1e9; for (const [x, y] of THIGH.concat(TOP)) { const c = Math.cos(SIT_A), sn = Math.sin(SIT_A), dx = x - HJ[0], dy = y - HJ[1]; m = Math.max(m, HJ[1] + dx * sn + dy * c); } return -m - 4; })();
+const SIT_A = -1.0, SIT_C = 0.8, SIT_DROP = (() => { let m = -1e9; for (const [x, y] of THIGH.concat(TOP)) { const c = Math.cos(SIT_A), sn = Math.sin(SIT_A), dx = (x - HJ[0]) * SIT_C, dy = y - HJ[1]; m = Math.max(m, HJ[1] + dx * sn + dy * c); } return -m - 4; })();
 
 // ---------------------------------------------------------------- the head: one 3D head (units of HR)
 const HR = 56, HSX = 1.0, HSY = 0.93, YAW0 = 0.95, HSC = 1.15; // HSC: the whole head drawn 1.15x (storybook proportions)
 function proj(v, yaw) { const c = Math.cos(yaw), s = Math.sin(yaw); return { x: HSX * HR * (v[0] * c + v[2] * s), y: HSY * HR * v[1], z: HR * (-v[0] * s + v[2] * c) }; }
 const sph = (a, e, r = 1) => [r * Math.sin(a) * Math.cos(e), r * Math.sin(e), r * Math.cos(a) * Math.cos(e)];
 // snout and lower jaw: tubes of elliptical sections along +z (forward); [z, centre y, half-width, half-height]
-const SNOUT = (t) => [lerp(0.28, 1.9, t), lerp(0.31, 0.43, t), lerp(0.56, 0.2, t ** 0.85), lerp(0.43, 0.19, t)];
-const JAW = (t) => [lerp(0.34, 1.42, t), lerp(0.55, 0.6, t), lerp(0.4, 0.13, t ** 0.9), lerp(0.24, 0.09, t)];
+const SNOUT = (t) => [lerp(0.18, 1.9, t), lerp(0.22, 0.43, t), lerp(0.64, 0.19, t ** 0.8), lerp(0.5, 0.19, t)]; // a wedge from the brow
+const JAW = (t) => [lerp(0.5, 1.25, t), lerp(0.56, 0.6, t), lerp(0.42, 0.2, t), lerp(0.2, 0.12, t)]; // a short soft chin
 const HINGE = [0.38, 0.32]; // (y, z) of the jaw hinge
 const jawRot = (v, a) => { const y = v[1] - HINGE[0], z = v[2] - HINGE[1], c = Math.cos(a), s = Math.sin(a); return [v[0], HINGE[0] + y * c + z * s, HINGE[1] - y * s + z * c]; };
 const ringPt = (sec, th) => [sec[2] * Math.cos(th), sec[1] + sec[3] * Math.sin(th), sec[0]];
@@ -151,7 +152,7 @@ function solve(st, dl = 0) {
     P.tSw += wa * (0.5 * Math.sin(TAU * ph + 1) + tr * 0.25 * Math.sin(2 * TAU * ph)); P.tLift += wa * tr * 0.25;
   }
   // sitting: the hind end down, the head up over the chest, the tail wrapped round
-  if (P.sitK > 0) { const k = P.sitK; P.hx += 92 * k; P.hy += 62 * k; P.tWrap = Math.max(P.tWrap, 0.85 * k); }
+  if (P.sitK > 0) { const k = P.sitK; P.hx += 70 * k; P.hy += 24 * k; P.tWrap = Math.max(P.tWrap, 0.85 * k); }
   // lying: the hind end first, then the front
   P.lieR = ease(clamp(P.lie / 0.6)); P.lieF = ease(clamp((P.lie - 0.4) / 0.6));
   P.dropR = 108 * P.lieR; P.dropF = 108 * P.lieF; P.tLie = P.lieR;
@@ -167,8 +168,8 @@ function solve(st, dl = 0) {
     P.sniff = sniff * b; P.ha += sniff * (0.22 + 0.04 * b); P.hy -= sniff * (3 + 3 * b); P.hx += sniff * 4 * b; P.eye *= 1 - 0.5 * sniff; P.smile = lerp(P.smile, 0.75, sniff); P.br += 1.2 * sniff * b; }
   if (heart > 0) { P.arm = Math.max(P.arm, heart); P.armT = [28, 46]; P.armPa = -2.6; P.armPp = -2.0; P.armHint = 0.4; P.ha += 0.04 * heart; }
   if (wave > 0) { const w = Math.sin(t * TAU * (st.waveRate ?? 1.6)), k = wave;
-    P.armT = L2(P.armT, [142 + 8 * w, -26], k / Math.max(1e-6, P.arm + k)); P.armPa = lerp(P.armPa, Math.PI - 0.3 * w, k / Math.max(1e-6, P.arm + k));
-    P.armPp = lerp(P.armPp, -1.45 + 0.35 * w, k / Math.max(1e-6, P.arm + k)); P.armHint = lerp(P.armHint, 1, k / Math.max(1e-6, P.arm + k)); P.arm = Math.max(P.arm, k);
+    P.armT = L2(P.armT, [80 + 6 * w, -132], k / Math.max(1e-6, P.arm + k)); P.armPa = lerp(P.armPa, Math.PI - 0.12 - 0.22 * w, k / Math.max(1e-6, P.arm + k));
+    P.armPp = lerp(P.armPp, -1.35 + 0.3 * w, k / Math.max(1e-6, P.arm + k)); P.armHint = lerp(P.armHint, 1, k / Math.max(1e-6, P.arm + k)); P.arm = Math.max(P.arm, k);
     P.smile = lerp(P.smile, 0.9, k); P.turn = clamp(P.turn + 0.22 * k); }
   if (munch > 0) { const ph = t * TAU * (st.munchRate ?? 2.3), c = Math.max(0, Math.sin(ph));
     P.mouth = Math.max(P.mouth, munch * (0.04 + 0.24 * c)); P.cheek = munch * (0.6 + 0.4 * Math.sin(ph + 1)); P.happy = Math.max(P.happy, 0.95 * munch); P.smile = lerp(P.smile, 0.85, munch);
@@ -199,7 +200,7 @@ function solve(st, dl = 0) {
     P.eye *= 1 - ease(P.sleep / 0.5); P.happy *= 1 - k; P.mouth *= 1 - k; P.smile = lerp(P.smile, 0.6, k); P.big *= 1 - k; P.lid *= 1 - k;
     P.earBack = lerp(P.earBack, 0.45, k); P.tSw *= 1 - 0.8 * k; P.tTw *= 0.5; }
   if (P.curl > 0) { const k = P.curl;
-    P.ha = lerp(P.ha, -0.3, k); P.turn = lerp(P.turn, 0.32, k); P.hturn *= 1 - k; P.tWrap = Math.max(P.tWrap, k); P.earBack = lerp(P.earBack, 0.7, k); }
+    P.ha = lerp(P.ha, -0.3, k); P.turn = lerp(P.turn, 0.36, k); P.hturn *= 1 - k; P.tWrap = Math.max(P.tWrap, k); P.earBack = lerp(P.earBack, 1.15, k); }
   P.br += Math.sin(t * TAU * lerp(0.26, 0.16, P.sleep)) * (1 + 0.9 * P.sleep);
   P.earBack = clamp(P.earBack, 0, 1.2);
   return P;
@@ -299,15 +300,6 @@ export function makeFox3(res = 2, seed = 5) {
     hatch(g, FIELD, { color: hcol, count: 500, len: 6, width: 0.6, alpha: 0.32, seed: s(sd + 2), dir: () => Math.PI * 1.05 });
   }, { seed: s(sd + 3), grain: 0.12 });
   const furF = field(FUR, 30, '#5a2c16'), whiteF = field(WHITE, 34, '#a8957d'), earF = field(EARIN, 38, '#a8957d');
-  // the cheek ruff: a fluffy white tuft painted along +x (root at 0)
-  const RUFF = smooth([[-14, -18], [8, -22], [26, -20], [38, -12], [46, -2], [40, 6], [44, 14], [30, 18], [34, 26], [16, 24], [-4, 22], [-16, 8]]);
-  const ruff = sprite(bbox(RUFF), res, (g) => {
-    wash(g, RUFF, { color: WHITE, opacity: 0.97, under: PAPER, seed: s(40) });
-    shadeEdge(g, RUFF, { color: '#9c8a74', alpha: 0.3, width: 10, dy: -5 });
-    hatch(g, RUFF, { color: '#9c8a74', count: 40, len: 7, alpha: 0.4, seed: s(41), dir: () => 0.1 });
-    furEdge(g, RUFF, { color: WHITE, count: 50, len: 11, width: 2.2, alpha: 0.95, seed: s(42) });
-    penLine(g, RUFF.slice(8, 52), { w: 1.4, alpha: 0.5, seed: s(43) });
-  }, { granulate: false });
   const pawSpr = (far) => sprite(bbox(PAW), res, (g) => {
     const col = far ? mix(SOCK, '#000000', 0.15) : SOCK;
     wash(g, PAW, { color: col, opacity: 0.96, under: PAPER, seed: s(far ? 46 : 45) });
@@ -346,7 +338,10 @@ export function makeFox3(res = 2, seed = 5) {
     const wF = clamp((p[0] + 108) / 222);
     let x = p[0], y = p[1] + lerp(P.dropR, P.dropF, wF) + lerp(P.hb, P.sb, wF);
     if (P.curl > 0) { const k = P.curl; x = lerp(x, x * 0.7, k); if (!under) y -= k * 34 * Math.max(0, 1 - ((x + 10) / 130) ** 2) + k * Math.max(0, P.br) * 1.8; }
-    if (P.sitK > 0 && !under) y -= P.sitK * 12 * Math.max(0, 1 - ((x + 30) / 130) ** 2); // a rounder back sitting
+    if (P.sitK > 0) { const k = P.sitK; // sitting: a compact, upright body: shorter back, rounder back, a deep round chest pushed forward
+      if (!under) y -= k * 20 * Math.max(0, 1 - ((x + 20) / 140) ** 2);
+      y += k * 46 * Math.max(0, 1 - ((x - 112) / 84) ** 2) * clamp((y + 214) / 40);
+      x = lerp(x, HJ[0] + (x - HJ[0]) * SIT_C, k); }
     if (under) { const u = Math.max(0, under); x += P.bsx * u; y += P.br * 1.8 * u;
       const lk = lerp(P.lieR, P.lieF, wF); y = lerp(y, Math.min(y, -4 - (1 - u) * 8), lk); x += lk * u * 4; }
     if (P.sitK > 0) { [x, y] = rot2([x, y], HJ, SIT_A * P.sitK); y += SIT_DROP * P.sitK; }
@@ -387,7 +382,7 @@ export function makeFox3(res = 2, seed = 5) {
     if (!hind) {
       const Kt = [B[0] - FORE.can * Math.sin(pa), B[1] - FORE.can * Math.cos(pa)];
       const { E, T } = ik2(R, Kt, FORE.up, FORE.lo, hint, 1.1);
-      return { R, E, K: T, B, pts: [L2(R, E, 0.5), E, L2(E, T, 0.5), T, B], ws: [50, 40, 28, 22, 20] };
+      return { R, E, K: T, B, pts: [L2(R, E, 0.5), E, L2(E, T, 0.5), T, B], ws: [56, 46, 34, 27, 24] };
     }
     const Hk = [B[0] - HIND.foot * Math.sin(pa), B[1] - HIND.foot * Math.cos(pa)];
     const { E: St, T } = ik2(R, Hk, HIND.up, HIND.lo, hint, 1.1);
@@ -416,7 +411,7 @@ export function makeFox3(res = 2, seed = 5) {
     const legs = legsSolve(raw, pb), bones = {};
     for (const k in legs) bones[k] = legBones(legs[k]);
     let Hc = headCentre(pb, ph);
-    Hc = L2(Hc, [104 + 0.2 * ph.hx, -90 + 0.2 * ph.hy - 1.2 * ph.br], ph.curl); // curled: the head low at the front, chin down
+    Hc = L2(Hc, [58 + 0.2 * ph.hx, -84 + 0.2 * ph.hy - 1.2 * ph.br], ph.curl); // curled: the head low at the front, chin down
     const floor = -lerp(HR * 0.95, HR * 0.8, ph.curl) * HSC - 10; if (Hc[1] > floor) Hc = [Hc[0], floor];
     const ha = ph.ha - bodyAngle(pb) * 0.35;
     const shapes = tails.map((x) => tailShape(x.P)), ds = TAIL_L / TAIL_N; let p = bodyPt(pb, TAIL_ROOT); const tail = [p];
@@ -433,7 +428,9 @@ export function makeFox3(res = 2, seed = 5) {
     const topN = pts.length;
     const d = ang(bn.R, bn.E) - REST - bodyAngle(pb);
     const bulge = [0.3, 0.75, 1, 0.8, 0.3];
-    THIGH.forEach(([x, y, w], i) => { const q = bodyPt(pb, rot2([x, y], HJ, d * w)); pts.push([q[0] - 12 * lr * bulge[i], Math.min(-5, q[1] + lr * 6 * bulge[i])]); });
+    const hc = bodyPt(pb, [-112, -160]), sk = pb.sitK * (1 - lr);
+    THIGH.forEach(([x, y, w], i) => { let q = bodyPt(pb, rot2([x, y], HJ, d * w)); const dd = Math.hypot(q[0] - hc[0], q[1] - hc[1]) || 1; q = [q[0] + (q[0] - hc[0]) / dd * 16 * sk * bulge[i], q[1] + (q[1] - hc[1]) / dd * 16 * sk * bulge[i]];
+      pts.push([q[0] - 12 * lr * bulge[i], Math.min(-5, q[1] + lr * 6 * bulge[i])]); });
     pts.push([bn.E[0] + 6, Math.min(-5, bn.E[1] - 2)]);
     const iU = pts.length;
     for (const [x, y, u] of UNDER) pts.push(bodyPt(pb, [x, y], u || -1));
@@ -442,7 +439,7 @@ export function makeFox3(res = 2, seed = 5) {
     pts.push(L2(CF, th, 0.4), L2(CF, th, 0.75), th, [H[0] - 30, H[1] + 14], po);
     for (const k of [0.35, 0.7]) pts.push([lerp(po[0], W[0], k), lerp(po[1], W[1], k) - 6 * Math.sin(Math.PI * k)]);
     if (pb.curl > 0) { // curled: everything pulled round into a soft mound
-      const k = pb.curl * 0.85, c = [lerp(-110, 102, 0.5) - 14, -66], rx = 152, ry = 104 + 2 * pb.br;
+      const k = pb.curl * 0.95, c = [-26, -84], rx = 136, ry = 92 + 2 * pb.br;
       for (let i = 0; i < pts.length; i++) { const a = Math.atan2(pts[i][1] - c[1], pts[i][0] - c[0]); pts[i] = L2(pts[i], [c[0] + Math.cos(a) * rx, Math.min(-4, c[1] + Math.sin(a) * ry)], k); }
     }
     const sm = smooth(pts, true, 6);
@@ -476,8 +473,8 @@ export function makeFox3(res = 2, seed = 5) {
     g.beginPath(); g.rect(b.x0 - 10, exitY - 4, b.w + 20, 700); g.clip();
     if (B.B[1] > B.K[1] - 30) { g.lineJoin = 'round'; g.save(); g.translate(-5, 2); g.strokeStyle = rgba(SHADOW, far ? 0.2 : 0.24); g.lineWidth = 12; path(g, sh); g.stroke(); g.restore(); }
     // the dark stockings: from above the wrist / at the hock down to the paw
-    const y0 = B.B[1] < B.K[1] - 30 ? null : (B.hind ? B.K[1] - 12 : lerp(B.E[1], B.K[1], 0.45));
-    if (y0 !== null) { const gr = g.createLinearGradient(0, y0, 0, B.K[1] + 8); gr.addColorStop(0, rgba(SOCK, 0)); gr.addColorStop(1, rgba(SOCK, far ? 0.95 : 0.9));
+    const y0 = B.B[1] < B.K[1] - 30 ? null : (B.hind ? B.K[1] - 12 : lerp(B.E[1], B.K[1], 0.12));
+    if (y0 !== null) { const gr = g.createLinearGradient(0, y0, 0, B.K[1] + 8); gr.addColorStop(0, rgba(SOCK, 0)); gr.addColorStop(0.55, rgba(SOCK, far ? 0.9 : 0.82)); gr.addColorStop(1, rgba(SOCK, far ? 0.95 : 0.9));
       g.fillStyle = gr; g.fillRect(b.x0 - 4, y0, b.w + 8, b.y1 - y0 + 10); }
     else { g.strokeStyle = rgba(SOCK, 0.85); g.lineCap = 'round'; g.lineWidth = 20; g.beginPath(); g.moveTo(...L2(B.K, B.B, 0.3)); g.lineTo(...B.B); g.stroke(); }
     if (far) { const uy = B.R[1] + 50; const sg = g.createLinearGradient(0, uy - 10, 0, uy + 40); sg.addColorStop(0, rgba(SHADOW, 0.45)); sg.addColorStop(1, rgba(SHADOW, 0)); g.fillStyle = sg; g.fillRect(b.x0 - 2, uy - 60, b.w + 4, 100); }
@@ -526,25 +523,31 @@ export function makeFox3(res = 2, seed = 5) {
     return { yaw, V: (v) => proj(v, yaw), S: (a, e, r) => proj(sph(a, e, r), yaw) };
   }
   const xy = (p) => [p.x, p.y];
-  function snoutGeo(F, P) {
-    const ja = 0.46 * clamp(P.mouth) + 0.02;
-    const NS = 7, NT = 16, sn = [], jw = [], under = [], jtop = [], low = [];
+  // ---- the head: ONE silhouette (skull, wedge muzzle, cheeks widening behind the eyes, a short soft chin), seen at one
+  // yaw. The white of the lower muzzle, cheeks and chin is one soft mask inside it; the mouth opens as a dark shape
+  // inside the muzzle (the chin drops with it).
+  function headGeo(F, P) {
+    const ja = 0.42 * clamp(P.mouth);
+    const sn = [], low = [], jw = [], NS = 7, NT = 16;
     for (let k = 0; k <= NS; k++) { const t = k / NS, sec = SNOUT(t), jsec = JAW(t);
-      for (let i = 0; i < NT; i++) { const th = i / NT * TAU, q = F.V(ringPt(sec, th)); sn.push(xy(q)); if (Math.sin(th) > -0.1) under.push(xy(q)); if (Math.sin(th) > 0.35) low.push(xy(q));
-        const jq = F.V(jawRot(ringPt(jsec, th), ja)); jw.push(xy(jq)); if (Math.sin(th) < 0.1) jtop.push(xy(jq)); } }
-    // a rounded cap at the nose end
+      for (let i = 0; i < NT; i++) { const th = i / NT * TAU, q = xy(F.V(ringPt(sec, th))); sn.push(q); if (Math.sin(th) > 0.2) low.push(q);
+        jw.push(xy(F.V(jawRot(ringPt(jsec, th), ja)))); } }
     const tip = SNOUT(1); for (let i = 0; i < NT; i++) { const th = i / NT * TAU; sn.push(xy(F.V([tip[2] * 0.6 * Math.cos(th), tip[1] + tip[3] * 0.6 * Math.sin(th), tip[0] + 0.1]))); }
-    return { ja, snout: hullPts(sn), jaw: hullPts(jw), inside: hullPts(under.concat(jtop)), low: hullPts(low) };
+    const cheeks = [], cheekLow = [];
+    for (const sd of [-1, 1]) for (const [a, e, r] of [[1.25, 0.12, 1.08], [1.15, 0.36, 1.12], [0.95, 0.56, 1.08], [0.7, 0.7, 1.02]]) { const q = xy(F.S(sd * a, e, r)); cheeks.push(q); if (e > 0.3) cheekLow.push(q); }
+    const all = hullPts(SKULL.concat(sn, cheeks, jw));
+    const white = hullPts(low.concat(jw, cheekLow, [xy(F.S(0, 0.78, 1))]));
+    return { ja, head: smooth(all, true, 4), snout: hullPts(sn), white: smooth(white, true, 4) };
   }
-  // the lip line on one side (side -1 = near, +1 = far): from the mouth corner to the tip, along the snout's lower edge
-  function lipLine(F, side, ja = 0, jaw = false, sm = 0) {
+  // the lip line on one side (side -1 = near, +1 = far): from the mouth corner (by the cheek) to the tip of the muzzle;
+  // ja: the same line on the lower lip (turned down with the jaw); sm lifts the corner into a smile
+  function lipLine(F, side, ja = 0, sm = 0) {
     const out = [];
-    for (let k = 0; k <= 10; k++) { const t = 0.08 + 0.92 * k / 10, th = Math.PI / 2 - side * 0.95 * (1 - t);
-      let v = jaw ? (() => { const js = JAW(t); return jawRot([js[2] * Math.cos(th), js[1] - js[3] * 0.9, js[0]], ja); })() : ringPt(SNOUT(t), th);
-      v = [v[0], v[1] - 0.2 * sm * (1 - (t - 0.08) / 0.92) ** 2, v[2]];
-      const sec = SNOUT(t), nx = Math.cos(th) / sec[2], ny = Math.sin(th) / sec[3], nz = 0.35 * Math.hypot(nx, ny);
-      const vis = -nx * Math.sin(F.yaw) + nz * Math.cos(F.yaw);
-      out.push({ ...F.V(v), vis }); }
+    for (let k = 0; k <= 10; k++) { const u = k / 10, t = 0.4 + 0.6 * u, th = Math.PI / 2 - side * 0.95 * (1 - u), sec = SNOUT(t);
+      let v = ringPt(sec, th); v = [v[0], v[1] - 0.04 - 0.14 * sm * (1 - u) ** 2, v[2]];
+      if (ja) v = jawRot(v, ja * (0.3 + 0.7 * u));
+      const nx = Math.cos(th) / sec[2], ny = Math.sin(th) / sec[3], nz = 0.35 * Math.hypot(nx, ny);
+      out.push({ ...F.V(v), vis: -nx * Math.sin(F.yaw) + nz * Math.cos(F.yaw) }); }
     return out;
   }
   function eyeDraw(g, R, P, side) {
@@ -554,19 +557,21 @@ export function makeFox3(res = 2, seed = 5) {
     if (open < 0.1) { g.strokeStyle = rgba(INK, 0.85); g.lineWidth = 2.4; g.beginPath(); g.arc(0, -R * 0.55, R * 1.1, Math.PI * 0.22, Math.PI * 0.78); g.stroke();
       g.lineWidth = 1.2; for (const k of [-0.5, 0.05, 0.6]) { const x = k * R, y = -R * 0.55 + Math.sqrt(Math.max(0, (R * 1.1) ** 2 - x * x)); g.beginPath(); g.moveTo(x, y); g.lineTo(x * 1.2 - side * 1.5, y + R * 0.35); g.stroke(); }
       g.restore(); return; }
-    const Rb = R * (1 + 0.18 * P.big), ry = Rb * (0.55 + 0.45 * open);
+    const Rb = R * (1 + 0.18 * P.big), ry = Rb * (0.62 + 0.38 * Math.max(open, 0.6));
     g.beginPath(); g.ellipse(0, 0, Rb, ry, 0, 0, 7); g.save(); g.clip();
     const ig = g.createRadialGradient(-2, -3, 1, 0, 0, Rb); ig.addColorStop(0, '#5a3a26'); ig.addColorStop(0.55, '#24160f'); ig.addColorStop(1, '#120a06');
     g.fillStyle = ig; g.fillRect(-Rb - 2, -Rb - 2, 2 * Rb + 4, 2 * Rb + 4);
-    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.arc(-Rb * 0.3, -ry * 0.36, Math.max(1.6, Rb * 0.28), 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(Rb * 0.36, ry * 0.36, Math.max(0.8, Rb * 0.12), 0, 7); g.fill();
-    // the upper lid: lowered by blinking / sleepiness, and flat and heavy when smug (half-lidded)
-    const lid = clamp(Math.max(1 - open, P.lid) * 0.95), ly = -ry + 2 * ry * lid;
-    if (lid > 0.02) { g.fillStyle = mix(FUR, '#b85c30', 0.3); g.beginPath(); g.moveTo(-Rb - 2, -ry - 2); g.lineTo(Rb + 2, -ry - 2); g.lineTo(Rb + 2, ly + side * 1.2 * P.lid); g.lineTo(-Rb - 2, ly - side * 1.2 * P.lid); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(-Rb * 0.3, -ry * 0.34, Math.max(1.8, Rb * 0.3), 0, 7); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(Rb * 0.36, ry * 0.36, Math.max(0.9, Rb * 0.13), 0, 7); g.fill();
+    // lids: a heavy flat half-lid only when smug; otherwise a soft round lid for sleepiness / blinks (never a frown)
+    const flat = clamp(P.lid * 2), soft = clamp((0.72 - open) / 0.62), lid = Math.max(P.lid, soft * 0.9);
+    const ly = -ry + 2 * ry * lid, tilt = side * 1.4 * flat;
+    if (lid > 0.04) { g.fillStyle = mix(FUR, '#b85c30', 0.3); g.beginPath(); g.moveTo(-Rb - 2, -ry - 3); g.lineTo(Rb + 2, -ry - 3); g.lineTo(Rb + 2, ly + tilt);
+      g.quadraticCurveTo(0, ly - (1 - flat) * ry * 0.5, -Rb - 2, ly - tilt); g.fill(); }
     g.restore();
-    g.strokeStyle = rgba(INK, 0.9); g.lineWidth = 1.6 + 1.2 * P.lid;
-    if (lid > 0.02) { g.beginPath(); g.moveTo(-Rb - 1, ly - side * 1.2 * P.lid); g.lineTo(Rb + 1, ly + side * 1.2 * P.lid); g.stroke(); }
-    else { g.beginPath(); g.ellipse(0, 0, Rb + 0.6, ry + 0.6, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
+    g.strokeStyle = rgba(INK, 0.85); g.lineWidth = 1.6 + 1.0 * flat;
+    if (lid > 0.04) { g.beginPath(); g.moveTo(-Rb - 1, ly - tilt); g.quadraticCurveTo(0, ly - (1 - flat) * ry * 0.5, Rb + 1, ly + tilt); g.stroke(); }
+    else { g.beginPath(); g.ellipse(0, 0, Rb + 0.6, ry + 0.6, 0, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
     g.restore();
   }
   function drawHead(g, Rg) {
@@ -578,11 +583,11 @@ export function makeFox3(res = 2, seed = 5) {
       const a0 = side * 0.56, e0 = -0.86, an = side * 0.12, B = F.S(a0, e0 + 0.08, 0.9), Bc = sph(a0, e0 + 0.1, 0.97);
       const tg = [Math.cos(an), 0, -Math.sin(an)], ew = 0.42; // the ear's base runs across a plane facing forward
       const L0 = F.V([Bc[0] - tg[0] * ew, Bc[1] + 0.06, Bc[2] - tg[2] * ew]), R0 = F.V([Bc[0] + tg[0] * ew, Bc[1] + 0.02, Bc[2] + tg[2] * ew]);
-      const T = F.S(a0 + side * (0.1 + 0.55 * eb) + tw, -1.2 + 0.42 * eb - 0.08 * eu, 1.95 - 0.25 * eb + 0.08 * eu);
+      const T = F.S(a0 + side * (0.1 + 0.6 * eb) + tw, -1.2 + 0.5 * eb - 0.08 * eu, 1.95 - 0.35 * eb + 0.08 * eu);
       const C = [(L0.x + R0.x + T.x) / 3, (L0.y + R0.y + T.y) / 3];
       const M = (p, q, k, o) => { const x = lerp(p.x, q.x, k), y = lerp(p.y, q.y, k), d = Math.hypot(x - C[0], y - C[1]) || 1; return [x + (x - C[0]) / d * o, y + (y - C[1]) / d * o]; };
-      const shape = smooth([[L0.x, L0.y], M(L0, T, 0.45, 5), M(L0, T, 0.85, 2.5), M(L0, T, 0.98, 0), M(R0, T, 0.98, 0), M(R0, T, 0.85, 2.5), M(R0, T, 0.45, 5), [R0.x, R0.y], [B.x, B.y + 10]], true, 5);
-      const face = F.V([Math.sin(an), 0, Math.cos(an)]).z / HR - 0.25; // > 0: the front of the ear turns toward us
+      const shape = smooth([[L0.x, L0.y], M(L0, T, 0.45, 5), M(L0, T, 0.85, 2.5 + 2 * eb), M(L0, T, 0.98, eb * 2), M(R0, T, 0.98, eb * 2), M(R0, T, 0.85, 2.5 + 2 * eb), M(R0, T, 0.45, 5), [R0.x, R0.y], [B.x, B.y + 10]], true, 5);
+      const face = F.V([Math.sin(an), 0, Math.cos(an)]).z / HR - 0.25 - 0.3 * eb; // > 0: the front of the ear turns toward us
       g.save(); path(g, shape); g.clip();
       g.save(); g.translate(B.x, B.y); drawSprite(g, furF); g.restore();
       if (face > 0.05) { const k = clamp(face * 1.6), C = [lerp(B.x, T.x, 0.42), lerp(B.y, T.y, 0.42)];
@@ -590,115 +595,80 @@ export function makeFox3(res = 2, seed = 5) {
         g.save(); g.globalAlpha *= k; path(g, inner); g.clip(); g.translate(B.x, B.y); drawSprite(g, earF); g.restore();
         g.save(); g.globalAlpha *= k * 0.5; path(g, inner); g.strokeStyle = rgba('#a8957d', 0.8); g.lineWidth = 1; g.stroke(); g.restore(); }
       else { pool(g, (L0.x + R0.x) / 2, (L0.y + R0.y) / 2 - 10, 26, 30, SHADOW, 0.3); }
-      // the dark tip
-      g.fillStyle = rgba(SOCK, 0.9); g.beginPath(); g.ellipse(T.x, T.y, 19, 19, 0, 0, 7); g.globalAlpha *= 0.95; g.fill();
+      g.fillStyle = rgba(SOCK, 0.9); g.beginPath(); g.ellipse(T.x, T.y, 19, 19, 0, 0, 7); g.globalAlpha *= 0.95; g.fill(); // the dark tip
       g.restore();
       penLine(g, shape.slice(0, Math.floor(shape.length * 0.8)), { w: 1.8, alpha: 0.75, seed: s(90 + side) });
     };
     earAt(+1, pe.twF); earAt(-1, pe.twN);
-    // cheek ruffs: white tufts sweeping back and down from the cheeks (behind the skull when on the far side)
-    const ruffAt = (side, front) => {
-      const p = F.S(side * 1.3, 0.5, 0.96); if ((p.z > -4) !== front) return;
-      const a = Math.atan2(p.y, p.x), k = clamp(0.45 + 0.55 * Math.abs(p.x) / (HR * HSX)), al = clamp(p.z / HR * 8 + 0.6);
-      if (al <= 0) return;
-      g.save(); g.globalAlpha *= al; g.translate(p.x * 0.86, p.y * 0.86); g.rotate(a); g.scale(0.78 * k, 0.78 * (p.x < 0 ? -1 : 1)); drawSprite(g, ruff); g.restore();
-    };
-    ruffAt(1, false); ruffAt(-1, false);
-    drawSprite(g, skull);
-    penLine(g, SKULL, { closed: true, w: 2, alpha: 0.72, seed: s(92), weight: (t2) => 0.4 + 0.7 * Math.max(0, Math.sin(t2 * TAU * 2 + 1)) });
-    // features on the skull: white lower cheeks, rosy cheeks, the brow shade
-    g.save(); path(g, SKULL); g.clip();
-    for (const sd of [-1, 1]) { const p = F.S(sd * 0.72, 0.5, 1), k = clamp(p.z / HR + 0.2, 0, 1); if (k > 0) pool(g, p.x, p.y, 34, 26, WHITE, 0.95 * k); }
-    { const c = F.S(0, 0.7, 1); pool(g, c.x, c.y + 4, 40, 22, WHITE, 0.9); }
-    for (const sd of [-1, 1]) { const p = F.S(sd * 0.66, 0.2, 1), k = clamp(p.z / HR, 0, 1); if (k > 0) pool(g, p.x, p.y, 14 * (0.5 + 0.5 * k) * (1 + 0.5 * P.cheek), 10 * (1 + 0.5 * P.cheek), PINK, 0.5 * k); }
+    const G = headGeo(F, P), sm = clamp(P.smile, -0.4, 1), lowY = HR * HSY * 0.18;
+    // the one head: russet fur, a light forehead, the white cheeks, chin and lower muzzle blending in softly
+    g.save(); path(g, G.head); g.clip();
+    g.save(); g.translate(0, 30); drawSprite(g, furF); g.restore();
+    { const f = F.S(0.2, -0.55, 1); pool(g, f.x, f.y, 46, 24, LIGHTC, 0.55); }
+    { const b = F.V([0, 0.02, 1.1]); pool(g, b.x, b.y - 6, 40, 10, LIGHTC, 0.45); }
+    shadeEdge(g, G.head, { color: SHADOW, alpha: 0.26, width: 14, dy: -6 });
+    g.save(); path(g, G.white); g.clip(); g.translate(0, 30); drawSprite(g, whiteF); g.restore();
+    furEdge(g, G.white, { color: WHITE, count: 70, len: 10, width: 2, alpha: 0.95, seed: s(97) });
+    for (const sd of [-1, 1]) { const p = F.S(sd * 0.68, 0.24, 1), k = clamp(p.z / HR, 0, 1); if (k > 0) pool(g, p.x, p.y - 2, 13 * (0.5 + 0.5 * k) * (1 + 0.5 * P.cheek), 9 * (1 + 0.5 * P.cheek), PINK, 0.5 * k); }
     g.restore();
-    ruffAt(1, true); ruffAt(-1, true);
-    // eyes: on the sphere, each in its own foreshortened frame; brows above
-    const R0 = 8.5, eyeP = (sd) => F.S(sd * 0.44, -0.17, 0.99);
-    const drawEye = (sd) => { const p = eyeP(sd), w = clamp(0.5 + 0.5 * p.z / HR, 0.45, 1);
-      if (p.z < -HR * 0.2) return;
-      g.save(); g.translate(p.x, p.y); g.scale(w, 1); eyeDraw(g, R0, P, sd); g.restore(); };
-    const drawBrow = (sd) => { const p = eyeP(sd), w = clamp(0.5 + 0.5 * p.z / HR, 0.45, 1);
-      if (p.z < -HR * 0.2) return;
-      g.save(); path(g, SKULL); g.clip(); g.translate(p.x, p.y); g.scale(w, 1);
-      const bu = (P.brow || 0) * 6 - P.browDn * 4, sdn = clamp(P.sad || 0) * 6, inner = sd < 0 ? 1 : -1, dn = P.browDn * 3;
-      g.strokeStyle = rgba(INK, 0.5); g.lineWidth = 2; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(-13 * inner, -14 - bu * 0.7 + dn * 0.6); g.quadraticCurveTo(0, -19 - bu + dn, 12 * inner, -15 - bu - sdn + dn * 1.4); g.stroke();
-      g.restore(); };
-    const farFirst = yaw > 0.35, farSide = yaw >= 0 ? 1 : -1;
-    if (farFirst) drawEye(farSide);
-    // the muzzle: mouth inside (when open), lower jaw, the cheese, the snout with its white lips, the nose
-    const SG = snoutGeo(F, P), sm = clamp(P.smile, -0.4, 1);
-    const fillPart = (shape, spr, shadeC) => {
-      g.save(); path(g, shape); g.clip(); g.save(); g.translate(0, 30); drawSprite(g, spr); g.restore();
-      if (shadeC) shadeEdge(g, shape, { color: shadeC, alpha: 0.25, width: 10, dy: -4 });
-      g.restore();
-    };
-    const outside = (pts, extra = []) => { const runs = []; let cur = []; for (const q of pts) { const sk = (q[0] / (HR * HSX)) ** 2 + (q[1] / (HR * HSY)) ** 2 < 0.94 || extra.some((sh) => inPoly(q, sh)); if (sk) { if (cur.length > 1) runs.push(cur); cur = []; } else cur.push(q); } if (cur.length > 1) runs.push(cur); return runs; };
-    fillPart(SG.snout, furF);
-    g.save(); path(g, SG.snout); g.clip();
-    { const lo = smooth(SG.low, true, 4); g.save(); path(g, lo); g.clip(); g.translate(0, 30); drawSprite(g, whiteF); g.restore(); }
-    const br = F.V([0, 0.0, 1.0]); pool(g, br.x, br.y - 8, 40, 10, LIGHTC, 0.5); // the light along the bridge
-    const sh2 = F.V([0.4, 0.45, 0.6]); pool(g, sh2.x, sh2.y, 26, 18, SHADOW, 0.2);
-    g.restore();
-    for (const r of outside(smooth(SG.snout, true, 4))) penLine(g, r, { w: 2, alpha: 0.75, seed: s(96) });
-    // below the upper lip (both lips when both show): the mouth's inside and the lower jaw
-    const lips = [-1, 1].map((sd) => lipLine(F, sd, 0, false, sm));
-    const nearL = lips[yaw >= 0 ? 0 : 1], farL = lips[yaw >= 0 ? 1 : 0];
-    let lp = nearL.map((q) => [q.x, q.y]);
-    if (farL.filter((q) => q.vis > 0).length > 8) lp = lp.concat(farL.slice().reverse().map((q) => [q.x, q.y]));
-    else lp.push([lp[lp.length - 1][0] + 30 * Math.sign(Math.sin(yaw) || 1), lp[lp.length - 1][1] - 4]);
-    const dir = Math.sign(lp[lp.length - 1][0] - lp[0][0]) || 1, low = Math.max(...lp.map((q) => q[1])) + 200;
-    const below = lp.concat([[lp[lp.length - 1][0] + 40 * dir, low], [lp[0][0] - 40 * dir, low], [lp[0][0] - 40 * dir, lp[0][1] - 30]]);
-    g.save(); path(g, below); g.clip();
-    if (P.mouth > 0.03) {
-      g.save(); path(g, SG.inside); g.fillStyle = '#5c2622'; g.fill(); g.clip();
-      const tq = F.V(jawRot([0, 0.5, 1.0], SG.ja)); g.fillStyle = '#d8857c'; g.beginPath(); g.ellipse(tq.x, tq.y, 16, 7 + 6 * P.mouth, 0, 0, 7); g.fill();
-      g.restore();
-    }
-    fillPart(SG.jaw, whiteF, '#9c8a74');
-    for (const r of outside(smooth(SG.jaw, true, 4))) penLine(g, r, { w: 1.7, alpha: 0.7, seed: s(94) });
-    g.restore();
-    if (P.cheese > 0.01) { const m = F.V([0, 0.5, 1.15]); g.save(); g.beginPath(); g.rect(-400, -400, 800, 800); path(g, SG.snout); g.clip('evenodd');
-      g.globalAlpha *= clamp(P.cheese * 3); drawCheese(g, m.x - 2, m.y + 2, 0.15, 0.95); g.restore(); }
+    // soft white tufts where the cheeks and chin meet the outline, then ONE ink line round the head
+    furEdge(g, G.head, { color: WHITE, count: 46, len: 12, width: 2.2, alpha: 0.95, seed: s(98), skip: (x, y) => y < lowY });
+    penLine(g, G.head, { closed: true, w: 2.1, alpha: 0.72, seed: s(92), weight: (t2) => 0.4 + 0.7 * Math.max(0, Math.sin(t2 * TAU * 2 + 1)) });
     // the nose (twitching when sniffing)
     { const n = F.V([0, 0.3, 1.8]), k = 0.55 + 0.45 * Math.cos(yaw), sn = 1 + 0.18 * P.sniff;
       g.save(); g.translate(n.x, n.y - 1 * P.sniff); g.scale(k * sn, sn);
       g.fillStyle = NOSEC; g.beginPath(); g.moveTo(-11, -5); g.bezierCurveTo(-9, -11, 9, -11, 11, -5); g.quadraticCurveTo(6, 6, 0, 7); g.quadraticCurveTo(-6, 6, -11, -5); g.fill();
       g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(-3, -6, 3.6, 1.6, -0.1, 0, 7); g.fill();
       g.restore(); }
-    if (!farFirst) drawEye(farSide);
-    drawEye(-farSide); drawBrow(1); drawBrow(-1);
-    // the mouth line: lip (and the jaw's edge when open), the grin curling up into the cheek
+    // eyes on the sphere (the far one tucked behind the bridge of the muzzle), soft brows
+    const R0 = 10.5, eyeP = (sd) => F.S(sd * 0.44, -0.17, 0.99), farSide = yaw >= 0 ? 1 : -1;
+    const drawEye = (sd) => { const p = eyeP(sd), w = clamp(0.5 + 0.5 * p.z / HR, 0.45, 1); if (p.z < -HR * 0.2) return;
+      g.save(); if (sd === farSide && Math.abs(yaw) > 0.35) { g.beginPath(); g.rect(-300, -300, 600, 600); path(g, G.snout); g.clip('evenodd'); }
+      g.translate(p.x, p.y); g.scale(w, 1); eyeDraw(g, R0, P, sd); g.restore(); };
+    const drawBrow = (sd) => { const p = eyeP(sd), w = clamp(0.5 + 0.5 * p.z / HR, 0.45, 1); if (p.z < -HR * 0.2) return;
+      g.save(); path(g, G.head); g.clip(); g.translate(p.x, p.y); g.scale(w, 1);
+      const bu = (P.brow || 0) * 5 - P.browDn * 3, sdn = clamp(P.sad || 0) * 5, inner = sd < 0 ? 1 : -1, dn = P.browDn * 3;
+      g.strokeStyle = rgba(INK, 0.28 + 0.2 * P.browDn); g.lineWidth = 1.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(-10 * inner, -16 - bu * 0.7 + dn * 0.6); g.quadraticCurveTo(0, -20 - bu + dn, 9 * inner, -17 - bu - sdn + dn * 1.4); g.stroke();
+      g.restore(); };
+    drawEye(farSide); drawEye(-farSide); drawBrow(1); drawBrow(-1);
+    // the mouth: a smile line from the muzzle tip to a dimple in each visible cheek; talking opens a dark shape inside
+    const lips = [-1, 1].map((sd) => ({ sd, up: lipLine(F, sd, 0, sm), lo: lipLine(F, sd, G.ja, sm) }));
+    const nearL = lips[yaw >= 0 ? 0 : 1], farL = lips[yaw >= 0 ? 1 : 0], farVis = farL.up.filter((q) => q.vis > 0).length > 7;
+    const upper = nearL.up.concat(farVis ? farL.up.slice().reverse() : []), lower = nearL.lo.concat(farVis ? farL.lo.slice().reverse() : []);
+    if (P.mouth > 0.03) {
+      const poly = upper.map((q) => [q.x, q.y]).concat(lower.slice().reverse().map((q) => [q.x, q.y]));
+      g.save(); path(g, smooth(poly, true, 3)); g.fillStyle = '#5c2622'; g.fill(); g.clip();
+      const tq = F.V(jawRot([0, 0.62, 1.05], G.ja)); g.fillStyle = '#d8857c'; g.beginPath(); g.ellipse(tq.x, tq.y, 15, 5 + 7 * P.mouth, 0, 0, 7); g.fill();
+      g.restore();
+      g.save(); g.strokeStyle = rgba(INK, 0.55); g.lineWidth = 1.4; g.lineCap = 'round'; g.beginPath(); lower.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.stroke(); g.restore();
+    }
+    if (P.cheese > 0.01) { const m = F.V([0, 0.52, 1.15]); g.save(); g.beginPath(); g.rect(-400, -400, 800, 800); path(g, G.snout); g.clip('evenodd');
+      g.globalAlpha *= clamp(P.cheese * 3); drawCheese(g, m.x - 2, m.y + 2, 0.15, 0.95); g.restore(); }
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = rgba(INK, 0.82);
-    for (const side of [-1, 1]) {
-      const lip = lipLine(F, side, 0, false, sm), vis = lip.filter((q) => q.vis > -0.02);
-      if (vis.length < 2) continue;
+    for (const L of farVis ? [nearL, farL] : [nearL]) {
+      const vis = L.up.filter((q) => q.vis > -0.02); if (vis.length < 2) continue;
       g.lineWidth = 2; g.beginPath(); vis.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.stroke();
-      if (P.mouth > 0.03) { const jl = lipLine(F, side, SG.ja, true).filter((q) => q.vis > -0.02); g.lineWidth = 1.4; g.globalAlpha = 0.7; g.beginPath(); jl.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.stroke(); g.globalAlpha = 1; }
-      // the grin from the corner, up and back
-      if (lip[0].vis > -0.02) {
-        const c0 = SNOUT(0.08), th = Math.PI / 2 - side * 0.95 * 0.92, cv0 = ringPt(c0, th), cv = [cv0[0], cv0[1] - 0.2 * sm, cv0[2]];
-        const a1 = F.V([cv[0] * 1.1, cv[1] + 0.02 - 0.12 * sm, cv[2] - 0.12]), a2 = F.V([cv[0] * 1.2, cv[1] - 0.04 - 0.34 * sm, cv[2] - 0.26]);
-        g.lineWidth = 2.4; g.beginPath(); g.moveTo(lip[0].x, lip[0].y); g.quadraticCurveTo(a1.x, a1.y, a2.x, a2.y); g.stroke();
-        if (sm > 0.3) { const d = F.V([cv[0] * 1.22, cv[1] - 0.04 - 0.34 * sm + 0.07, cv[2] - 0.3]); g.lineWidth = 1.6; g.globalAlpha = (sm - 0.3) * 1.2;
-          g.beginPath(); g.moveTo(a2.x, a2.y); g.lineTo(d.x, d.y); g.stroke(); g.globalAlpha = 1; } // a little dimple
-      }
+      // the corner curls up into a little dimple in the cheek
+      const c = L.up[0], d = F.V(jawRot([0, 0, 0], 0)), cv0 = ringPt(SNOUT(0.4), Math.PI / 2 - L.sd * 0.95);
+      const a1 = F.V([cv0[0] * 1.08, cv0[1] - 0.08 - 0.1 * sm, cv0[2] - 0.08]), a2 = F.V([cv0[0] * 1.14, cv0[1] - 0.1 - 0.14 * sm, cv0[2] - 0.13]);
+      void d; g.lineWidth = 2; g.beginPath(); g.moveTo(c.x, c.y); g.quadraticCurveTo(a1.x, a1.y, a2.x, a2.y); g.stroke();
+      g.lineWidth = 1.4; g.globalAlpha = 0.7; g.beginPath(); g.arc(a2.x, a2.y + 2.5, 2.6, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); g.globalAlpha = 1;
     }
     g.restore();
     // a lick of the lips: the tongue sweeping along the upper lip from the front to the near corner
     if (P.tongue >= 0 && P.tongueK > 0.02) {
-      const lip = lipLine(F, yaw >= 0 ? -1 : 1, 0, false, clamp(P.smile, -0.4, 1)), i = clamp(Math.round((1 - P.tongue) * 9), 0, 10), q = lip[i];
+      const q = nearL.up[clamp(Math.round((1 - P.tongue) * 9), 0, 10)];
       g.save(); g.translate(q.x, q.y + 2); g.scale(P.tongueK, P.tongueK);
       g.fillStyle = '#e0857e'; g.beginPath(); g.ellipse(0, 3, 9, 7, 0, 0, 7); g.fill();
       g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1.3; g.beginPath(); g.ellipse(0, 3, 9, 7, 0, 0.15, Math.PI - 0.15); g.stroke();
       g.strokeStyle = rgba('#a24a44', 0.6); g.lineWidth = 1; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 6); g.stroke();
       g.restore();
     }
-    // whiskers, faint, from the side of the snout facing us
-    g.save(); g.strokeStyle = rgba(INK, 0.3); g.lineWidth = 0.9; g.lineCap = 'round';
+    // whiskers, faint, from the side of the muzzle facing us
+    g.save(); g.strokeStyle = rgba(INK, 0.28); g.lineWidth = 0.9; g.lineCap = 'round';
     for (const sd of [-1, 1]) { const vis = -sd * Math.sin(yaw) + 0.3 * Math.cos(yaw); if (vis < 0.05) continue; g.globalAlpha = clamp(vis * 2);
-      for (let i = 0; i < 3; i++) { const sec = SNOUT(0.6), r0 = F.V([sd * sec[2] * 0.8, sec[1] + 0.08 + i * 0.05, sec[0]]), q = F.V([sd * (sec[2] + 0.55), sec[1] - 0.12 + i * 0.16 + 0.02 * Math.sin(t * 1.4), sec[0] - 0.35]);
+      for (let i = 0; i < 3; i++) { const sec = SNOUT(0.6), r0 = F.V([sd * sec[2] * 0.8, sec[1] + 0.02 + i * 0.05, sec[0]]), q = F.V([sd * (sec[2] + 0.55), sec[1] - 0.16 + i * 0.16 + 0.02 * Math.sin(t * 1.4), sec[0] - 0.35]);
         g.beginPath(); g.moveTo(r0.x, r0.y); g.quadraticCurveTo((r0.x + q.x) / 2, (r0.y + q.y) / 2 - 3, q.x, q.y); g.stroke(); } }
     g.restore();
     g.restore();
@@ -735,7 +705,7 @@ export function makeFox3(res = 2, seed = 5) {
     }
     if (front && Rg.raw.curl < 0.95) {
       // the near forearm and paw, again, in front (a paw on the heart, a wave, a flourish)
-      const bf = B.foreNear, pts = [L2(bf.E, bf.K, 0.1), L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [32, 27, 22, 20];
+      const bf = B.foreNear, pts = [L2(bf.E, bf.K, 0.1), L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [38, 32, 27, 24];
       const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
       g.save(); g.globalAlpha *= 1 - Rg.raw.curl;
       const up = Rg.raw.arm > 0.05 ? [bf.E, L2(bf.E, bf.K, 0.3)] : [pts[0], L2(pts[0], pts[1], 0.6)];
