@@ -50,7 +50,17 @@ Check for it explicitly.
   - weight shifts, anticipation and settle;
   - breathing when idle.
 - **Recognisable:** keep the established look of a returning character, and deliver an old-vs-new comparison sheet.
+- **Cute first, anatomy second.** This is a toddler bedtime show. Proportions are storybook or plush-toy: a big
+  round head (about 40% of sitting height), a short muzzle, simple button eyes with almost no brows, rosy cheeks, a
+  small smile, a chubby body, short legs. Correct joints matter, but realism must never win over sweetness, because
+  realistic proportions plus button eyes read as uncanny. A new character must look like it belongs in the same book
+  as lion3 and mouse3.
+- **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
+  the full rig.
 - **Caught before:**
+  - the first fox3: a long tube body, thin legs, a long pointed snout, a small head, glassy eyes with brows and long
+    mouth lines. The owner said "awful… creepy as hell". The engineering was fine; the design was wrong, and it
+    should have been caught at a design gate;
   - "Picasso" faces, with features drifting apart in 3/4 view;
   - back legs bending the wrong way;
   - a cow like a loaf;

@@ -104,7 +104,7 @@ Read `references/quality-bar.md` before reviewing anything. In short:
 ## Running a production
 
 1. **Script & voice.** Send the owner the narration to listen to.
-2. **Characters**, one specialist per new rig, then review.
+2. **Characters**: first a design gate (2–3 options as stills that the owner picks from), then one specialist per new rig builds it, then review.
 3. **Scenery**, then review.
 4. **Staging**, then review the sheet and the motion test.
 5. **Render & mix**, then watch it (contact sheet every ~9 s, loudness check) and deliver.
