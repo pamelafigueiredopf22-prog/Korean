@@ -448,9 +448,16 @@ function oakTree(g, seed = 700) {
   // the perch limb carries sprays near the trunk and on its side shoot and tip, clear above the perch itself
   for (const [px, py, n] of [[1300, 266, 5], [1356, 394, 4], [1250, 330, 2]]) for (let k = 0; k < n; k++) { const a = -Math.PI / 2 + r.gauss(0.4, 0.7), l = r.range(40, 80); twig(g, [[px, py], [px + Math.cos(a) * l * 0.5, py + Math.sin(a) * l * 0.5 + 4], [px + Math.cos(a) * l, py + Math.sin(a) * l]], 3.6); }
   front.push([1306, 236, 72], [1384, 318, 66], [1436, 384, 50], [1240, 290, 46], [1340, 270, 50], [700, 424, 58], [612, 470, 50]);
+  // sprays all along the perch limb: twigs rising off its top with small clumps (behind and above the bark line),
+  // a few hanging under it, the perch itself (x 900..1120) and the cheese's fall left open
+  const sprays = [[[660, 518], [640, 456], [610, 404], 52], [[730, 492], [744, 430], [770, 380], 46], [[800, 470], [826, 412], [858, 366], 50],
+    [[868, 458], [872, 400], [880, 330], 34], [[1150, 436], [1166, 380], [1190, 330], 44], [[1200, 430], [1232, 384], [1266, 356], 40]];
+  for (const [a, b, e, rr] of sprays) { twig(g, [a, b, e], 4.2); for (let k = 0; k < 3; k++) { const t0 = r.range(0.3, 0.9), bx = lerp(a[0], e[0], t0), by = lerp(a[1], e[1], t0), sd = r() < 0.5 ? -1 : 1; twig(g, [[bx, by], [bx + sd * r.range(20, 40), by - r.range(10, 30)]], 2.2); }
+    front.push([e[0] + r.gauss(0, 6), e[1] - 6, rr], [lerp(b[0], e[0], 0.4) + r.gauss(0, 12) + 18, lerp(b[1], e[1], 0.4), rr * 0.7]); }
+  for (const [hx, hy, rr] of [[700, 548, 36], [780, 512, 32], [1240, 456, 30]]) { twig(g, [[hx - 10, hy - 34], [hx, hy - 12], [hx + 4, hy + 6]], 3); front.push([hx, hy, rr]); }
   front.sort((p, q) => p[1] - q[1]);
   for (const [i, [cx, cy, rr]] of front.entries()) leafClump(g, cx, cy, rr, seed + 200 + i, { cols: oakCols });
-  OREF.front = front; OREF.trunk = trunk.sh;
+  OREF.front = front; OREF.back = back; OREF.trunk = trunk.sh;
 }
 function oakFront(g, seed = 900) {
   const r = rng(seed);
@@ -485,6 +492,8 @@ function oakLight(g, m) {
     g.save(); g.globalCompositeOperation = 'screen';
     pool(g, m.sun[0], 700, 900, 220, '#ffcf90', 0.32);
     for (const [cx, cy, rr] of OREF.front) pool(g, cx + rr * 0.45, cy - rr * 0.1, rr * 0.6, rr * 0.5, '#ffc888', 0.34 * clamp((cx - x + 400) / 900));
+    g.globalCompositeOperation = 'soft-light'; for (const [cx, cy, rr] of OREF.front.concat(OREF.back)) pool(g, cx + rr * 0.2, cy - rr * 0.1, rr * 0.8, rr * 0.65, '#d4c048', 0.3);
+    g.globalCompositeOperation = 'screen'; for (const [cx, cy, rr] of OREF.front.concat(OREF.back)) pool(g, cx + rr * 0.3, cy - rr * 0.3, rr * 0.5, rr * 0.4, '#f0c868', 0.1);
     g.save(); path(g, OREF.trunk); g.clip(); pool(g, x + 90, gy - 200, 70, 280, '#ffc070', 0.45); g.restore();
     pool(g, 1300, 760, 900, 120, '#ffd098', 0.3);
     g.restore();
@@ -977,7 +986,12 @@ function nestTree(g, seed = 5200) {
   for (const L of [SA, SB]) for (const p of L.slice(1)) for (let k = 0; k < 2; k++) front.push([p[0] + r.gauss(0, 40), p[1] - r.range(20, 60), r.range(60, 90)]);
   for (const [x, y] of [[60, 700], [160, 860], [1820, 720], [1760, 880], [-20, 300], [1940, 300], [300, 980], [1640, 1000]]) front.push([x, y, r.range(100, 140)]);
   // a leafy spray reaching in close beside the nest on each side
-  for (const sd of [-1, 1]) { const bx = 960 + sd * 380, by = 700; twig(g, [[960 + sd * 150, 800], [960 + sd * 270, 740], [bx, by]], 6); front.push([bx, by - 10, 64], [bx + sd * 60, by + 20, 54]); }
+  for (const sd of [-1, 1]) { const bx = 960 + sd * 390, by = 690;
+    bough(g, [[960 + sd * 120, 800], [960 + sd * 260, 750], [bx, by]], 34, 12, seed + 70 + sd, { knots: 0 });
+    bough(g, [[960 + sd * 250, 754], [960 + sd * 310, 790], [960 + sd * 360, 800]], 16, 7, seed + 74 + sd, { knots: 0 });
+    front.push([bx, by - 10, 64], [bx + sd * 60, by + 20, 54], [960 + sd * 376, 790, 40]); }
+  // two short forks rising from the limbs to cradle the nest's rim
+  for (const sd of [-1, 1]) bough(g, [[960 + sd * 60, 790], [960 + sd * 150, 730], [960 + sd * 210, 692]], 30, 12, seed + 80 + sd, { knots: 0 });
   const ok = front.filter(([x, y]) => !(Math.abs(x - 960) < 300 && y > 160 && y < 650));
   ok.sort((p, q) => p[1] - q[1]);
   for (const [i, [cx, cy, rr]] of ok.entries()) leafClump(g, cx, cy, rr, seed + 40 + i, { cols: oakCols });
@@ -1033,6 +1047,28 @@ export function nestLayers(mood = 'sunset') {
   grain(back, 0.2, 65); grain(tree, 0.2, 66); grain(front, 0.2, 67);
   return (NL[m.name] = { back: to8(back), tree: to8(tree), front: to8(front), skyMask, mood: m.name });
 }
+// Draws a sleeper with a soft moonlight rim on its edges that face the moon, and a glint on its highest point (the
+// tucked head). Works on any rig: it reads the drawn silhouette, not the rig's parts.
+function moonlitSleeper(g, draw, moon, at) {
+  const cv = g.canvas, T = canvas(cv.width, cv.height), tg = T.getContext('2d'), tf = g.getTransform(), k = Math.hypot(tf.a, tf.b);
+  tg.setTransform(tf); draw(tg);
+  const dx = moon[0] - at.x, dy = moon[1] - at.y, dl = Math.hypot(dx, dy), ox = dx / dl * 5 * k, oy = dy / dl * 5 * k;
+  const R = canvas(cv.width, cv.height), rg = R.getContext('2d');
+  rg.drawImage(T, 0, 0); rg.globalCompositeOperation = 'destination-out'; rg.drawImage(T, -ox, -oy);
+  rg.globalCompositeOperation = 'source-in'; rg.fillStyle = '#9aaee8'; rg.fillRect(0, 0, R.width, R.height);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(T, 0, 0);
+  g.globalCompositeOperation = 'screen'; g.filter = `blur(${(2.5 * k).toFixed(1)}px)`; g.globalAlpha = 0.6; g.drawImage(R, 0, 0); g.filter = 'none'; g.globalAlpha = 0.22; g.drawImage(R, 0, 0); g.globalAlpha = 1;
+  // the glint: the highest opaque point near the spot
+  const p0 = tf.transformPoint(new DOMPoint(at.x - 260, at.y - 320)), p1 = tf.transformPoint(new DOMPoint(at.x + 260, at.y + 20));
+  const x0 = Math.max(0, Math.floor(p0.x)), y0 = Math.max(0, Math.floor(p0.y)), w = Math.min(cv.width, Math.ceil(p1.x)) - x0, h = Math.min(cv.height, Math.ceil(p1.y)) - y0;
+  if (w > 0 && h > 0) { const d = tg.getImageData(x0, y0, w, h).data; let top = -1, sx = 0, n = 0;
+    for (let y = 0; y < h && top < 0; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 200) { top = y; }
+    if (top >= 0) { const yy = Math.min(h - 1, top + Math.round(3 * k)); for (let x = 0; x < w; x++) if (d[(yy * w + x) * 4 + 3] > 200) { sx += x; n++; }
+      const gx = x0 + sx / n + 9 * k, gy = y0 + top + 12 * k;
+      g.filter = `blur(${(3 * k).toFixed(1)}px)`; g.fillStyle = 'rgba(200,214,255,0.4)'; g.beginPath(); g.ellipse(gx, gy, 12 * k, 6 * k, -0.5, 0, TAU); g.fill();
+      g.filter = `blur(${(0.8 * k).toFixed(1)}px)`; g.fillStyle = 'rgba(240,246,255,0.9)'; g.beginPath(); g.ellipse(gx + 2 * k, gy - 1 * k, 4.5 * k, 2.4 * k, -0.5, 0, TAU); g.fill(); } }
+  g.restore();
+}
 // a few birds flying home far off at sunset (little ink ticks that flap)
 export function homeBirds(g, t, n = 4, at = [600, 300], seed = 3, k = 1) {
   if (k <= 0) return;
@@ -1041,7 +1077,8 @@ export function homeBirds(g, t, n = 4, at = [600, 300], seed = 3, k = 1) {
     g.beginPath(); g.moveTo(x - 9, y - f); g.quadraticCurveTo(x - 4, y - 3, x, y); g.quadraticCurveTo(x + 4, y - 3, x + 9, y - f); g.stroke(); }
   g.restore();
 }
-// The nest for one frame. o: sleeper(g) (inside the nest, between its back and its woven front), actors(g), after(g);
+// The nest for one frame. o: sleeper(g) (inside the nest, between its back and its woven front; at night it gets a
+// moonlight rim and a glint on its highest point, off with moonRim: false), actors(g), after(g);
 // starsK, starsAppear, moonK, moonPhase, ambient.
 export function drawNest(g, t, c, mood = 'sunset', o = {}) {
   const L = nestLayers(mood), m = MD(L.mood === 'night' ? 'night' : 'sunset'), amb = o.ambient !== false, night = isNight(m);
@@ -1054,7 +1091,8 @@ export function drawNest(g, t, c, mood = 'sunset', o = {}) {
   if (night) { g.save(); g.globalCompositeOperation = 'screen'; pool(g, 960, 640, 520, 260, '#7888c0', 0.4); g.restore(); }
   g.drawImage(L.tree, -M, -MY, LW, LH);
   if (o.behind) o.behind(g);
-  if (o.sleeper) o.sleeper(g);
+  if (night) { g.save(); g.globalCompositeOperation = 'screen'; pool(g, NEST.crow.x - 10, NEST.crow.y - 60, 230, 90, '#8494cc', 0.4); pool(g, NEST.crow.x, NEST.rim.y, 180, 30, '#a08a70', 0.35); g.restore(); }
+  if (o.sleeper) { if (night && o.moonRim !== false) moonlitSleeper(g, o.sleeper, NEST.moon, NEST.crow); else o.sleeper(g); }
   g.drawImage(L.front, -M, -MY, LW, LH);
   if (o.actors) o.actors(g);
   if (amb) { if (night) mist(g, t, 0.2, 1000); else { sunMotes(g, t, 18, { x0: 400, x1: 1600, y0: 300, y1: 800 }, 4); driftLeaves(g, t, 2, { x0: 300, x1: 1600, y0: 100, y1: 900 }, 6, 1, 'dusk'); } }
