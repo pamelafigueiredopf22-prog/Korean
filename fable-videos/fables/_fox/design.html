@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Fox design options (a design gate, stills only):
+//   PAGE=design.html node tools/render.js _fox --stills 0   -> build/_fox/stills/t000000.jpg (copy to output/preview/foxdesign-options.jpg)
+// Three cute storybook foxes sitting, each with a 3/4 face set (neutral, talking, smug, sleepy), next to lion3 and
+// mouse3 sitting at story scale (the same ground line and scale) for a style match.
+import { paper, pool } from '../../engine/watercolor.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeFoxDesign, OPTIONS } from './design.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const label = (s, x, y, size = 24, al = 'center') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
+let P, L, M, F;
+const S = 0.78;                  // ONE story scale for everyone: lion3, mouse3 (x 0.5, as its rig says) and the foxes (x 1)
+const GROUND = 545, COLW = 440, X0 = 20;
+const FACES = [['neutral', {}], ['talking', { mouth: 0.7 }], ['smug', { smug: 1, tilt: 0.08 }], ['sleepy', { sleepy: 1, tilt: -0.06 }]];
+window.FABLE = { setup: async () => { P = paper(); L = makeLionRig(2); M = makeMouse3(2); F = Object.values(OPTIONS).map((o) => [o, makeFoxDesign(o, 2)]); },
+  frame: () => {
+    g.drawImage(P, 0, 0);
+    const rule = (x, a = 0.22) => { g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.beginPath(); g.moveTo(x, 30); g.lineTo(x, 1050); g.stroke(); g.restore(); };
+    F.forEach(([o, f], i) => {
+      const cx = X0 + COLW * i + COLW / 2;
+      label(o.name, cx, 52, 32);
+      g.save(); g.translate(cx - 40, GROUND); g.scale(S, S); f.shadow(g); f.drawSit(g, {}); g.restore();
+      // the 3/4 face set, 2 x 2
+      FACES.forEach(([name, st], j) => { const fx = cx - 105 + (j % 2) * 210, fy = 680 + Math.floor(j / 2) * 205;
+        g.save(); g.translate(fx + 10, fy); const k = 64 / o.R; g.scale(k, k); f.drawHead(g, st); g.restore();
+        label(name, fx, fy + 86, 20); });
+      if (i) rule(X0 + COLW * i);
+    });
+    rule(X0 + COLW * 3, 0.35);
+    // the house style, all at ONE story scale: lion3 (lying, as in the approved film), mouse3 (x 0.5 as its rig says)
+    // and each fox option (x FOX)
+    const px = X0 + COLW * 3, LS = 0.56, FOX = 0.7;
+    label('house style, one story scale', (px + 1920) / 2, 52, 30);
+    g.save(); g.translate(px + 320, 470); g.scale(LS, LS); L.shadow(g, { lie: 1 }); L.draw(g, { t: 2.2, life: 0, noBlink: true, lie: 1 }); g.restore();
+    g.save(); g.translate(px + 60, 470); g.scale(-LS * 0.5, LS * 0.5); M.shadow(g, {}); M.draw(g, { t: 2.2, life: 0, noBlink: true, sit: 1 }); g.restore();
+    label('lion3 + mouse3', (px + 1920) / 2, 530, 20);
+    F.forEach(([o, f], i) => { const x = px + 180 + i * 130;
+      g.save(); g.translate(x, 880); g.scale(LS * FOX, LS * FOX); f.shadow(g); f.drawSit(g, {}); g.restore();
+      label(o.name[0], x - 10, 925, 22); });
+    g.save(); g.translate(px + 60, 880); g.scale(-LS * 0.5, LS * 0.5); M.shadow(g, {}); M.draw(g, { t: 2.2, life: 0, noBlink: true, sit: 1 }); g.restore();
+    label('the foxes at story scale (with mouse3)', (px + 1920) / 2, 975, 20);
+  } };
+</script></body></html>
