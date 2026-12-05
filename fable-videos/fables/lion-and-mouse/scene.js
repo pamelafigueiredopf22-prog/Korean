@@ -40,6 +40,8 @@
 // Ambient life (functions of t, cheap): breeze, swayGrass (seed heads), glowFlies (fireflies), softStars (stars one
 // by one), driftLeaves, thistledown, mist, owl, moths, sunMotes, candleGlow / flame.
 // Keep the lower ~180 px for the captions: nothing important is painted below y = 900; key spots are above 880.
+// The painting helpers (limb, clump, roundTree, tallGrass, flowerAt, frond, stone, softShadow, hillBand, C, ...) are
+// exported for the other fables' sets (fox-and-crow/scene.js builds on them).
 import { W, H, rng, canvas, wash as wash0, pool, smooth, ellipse, fluffy, rgba, shade, tint, mix, noise1, glaze, penLine, sprite, drawSprite,
   bbox, path, ink, sketch, hatch, clamp, lerp, ease, span, granulate, shadeEdge, blooms, strokes, ribbon, speckle } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
@@ -51,8 +53,9 @@ export { softStars };
 const INKC = '#3a2c24';
 const TAU = Math.PI * 2;
 // every wash goes through dz() first, so long straight edges do not bulge
+export const dwash = (g, shape, o) => wash0(g, dz(shape), o);
 const wash = (g, shape, o) => wash0(g, dz(shape), o);
-const brushW = (g, shape, cols, o) => brushWash(g, dz(shape, 40), cols, o);
+export const brushW = (g, shape, cols, o) => brushWash(g, dz(shape, 40), cols, o);
 
 // ---------------------------------------------------------------- moods
 export const MOODS = {
@@ -68,7 +71,7 @@ export const MOODS = {
 const MD = (m) => (typeof m === 'object' ? m : MOODS[m] || MOODS.dusk);
 const isNight = (m) => m.name === 'night' || m.name === 'summer-night';
 // the land's colours (an English June evening, before any mood)
-const C = {
+export const C = {
   grass: ['#9cb06c', '#87a05e', '#b2bc76', '#7a9256', '#a6b882', '#c0c482'], hay: ['#d8c27c', '#c8ae68', '#e4d496', '#b89c5c', '#cdbb7e'],
   leaf: ['#6f8a46', '#7f9a52', '#5e7640', '#94a85c'], oak: ['#5f7a3e', '#6d8744', '#58703a', '#7a9048'], dark: ['#3f4d2e', '#46563a', '#36442a'],
   bark: '#857766', barkDark: '#4e4236', earth: ['#a8865e', '#94744e', '#b8986e', '#8a6a48'], path: ['#d6c29e', '#c8b28c', '#dccaa8', '#bfa880'],
@@ -148,23 +151,23 @@ export function moodGlaze(c, mood, res = 1, seed = 5, o = {}) {
 }
 
 // ---------------------------------------------------------------- small painting helpers
-function dz(poly, step = 22) {
+export function dz(poly, step = 22) {
   const out = [];
   for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
     for (let k = 0; k < n; k++) out.push([lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n)]); }
   return out;
 }
-const rect = (x0, y0, x1, y1) => dz([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-function yOn(line, x) { if (x <= line[0][0]) return line[0][1]; for (let i = 1; i < line.length; i++) if (line[i][0] >= x) { const a = line[i - 1], b = line[i]; return lerp(a[1], b[1], (x - a[0]) / ((b[0] - a[0]) || 1)); } return line[line.length - 1][1]; }
-const hillLine = (x0, x1, y, amp, seed, step = 30, f = 0.0022) => { const pts = []; for (let x = x0; x <= x1; x += step) pts.push([x, y - amp * (0.5 + 0.5 * Math.sin(x * f + seed) * Math.sin(x * f * 0.43 + seed * 2)) - amp * 0.3 * noise1(x * 0.008, seed)]); return smooth(pts, false, 3); };
-function hillBand(g, top, bottom, cols, seed, o = {}) {
+export const rect = (x0, y0, x1, y1) => dz([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+export function yOn(line, x) { if (x <= line[0][0]) return line[0][1]; for (let i = 1; i < line.length; i++) if (line[i][0] >= x) { const a = line[i - 1], b = line[i]; return lerp(a[1], b[1], (x - a[0]) / ((b[0] - a[0]) || 1)); } return line[line.length - 1][1]; }
+export const hillLine = (x0, x1, y, amp, seed, step = 30, f = 0.0022) => { const pts = []; for (let x = x0; x <= x1; x += step) pts.push([x, y - amp * (0.5 + 0.5 * Math.sin(x * f + seed) * Math.sin(x * f * 0.43 + seed * 2)) - amp * 0.3 * noise1(x * 0.008, seed)]); return smooth(pts, false, 3); };
+export function hillBand(g, top, bottom, cols, seed, o = {}) {
   const sh = top.concat([[top[top.length - 1][0], bottom], [top[0][0], bottom]]);
   brushW(g, sh, cols, { seed, count: o.count || 90, width: o.width || [16, 44], len: o.len || [80, 300], angle: o.angle || (() => -0.03), alpha: [0.12, 0.28], base: o.base ?? 0.55, under: o.under ?? true, lifts: o.lifts ?? 0.18 });
   if (o.inkA !== 0) sketch(g, top, { alpha: o.inkA ?? 0.4, width: o.lw ?? 1, seed: seed + 1 });
   return sh;
 }
 // a rounded stone: body, a lit top, a shaded foot, and a broken pen outline
-function stone(g, x, y, w, h, col, seed, o = {}) {
+export function stone(g, x, y, w, h, col, seed, o = {}) {
   const r = rng(seed), j = () => r.range(-0.08, 0.08);
   const st = smooth([[x - w * (0.5 + j()), y], [x - w * (0.42 + j()), y - h * (0.42 + j())], [x, y - h * (0.5 + j())], [x + w * (0.44 + j()), y - h * (0.4 + j())], [x + w * (0.5 + j()), y + h * j()],
     [x + w * (0.42 + j()), y + h * (0.42 + j())], [x, y + h * (0.5 + j())], [x - w * (0.44 + j()), y + h * (0.4 + j())]], true, 3);
@@ -177,13 +180,13 @@ function stone(g, x, y, w, h, col, seed, o = {}) {
   return st;
 }
 // a soft cast shadow: a textured wash, blurred at the edges, multiplied onto what is there
-function softShadow(g, shp, m, k = 1, blur = 6, seed = 1) {
+export function softShadow(g, shp, m, k = 1, blur = 6, seed = 1) {
   g.save(); g.globalCompositeOperation = 'multiply'; g.filter = `blur(${(blur * RES).toFixed(1)}px)`;
   wash(g, shp, { color: m.shadow, opacity: m.shadowA * 1.3 * k, seed, bleed: 0.03, layers: 8, edge: 0 });
   g.restore();
 }
 // a limb or root: a tapered ribbon of bark with shading, bark hatching and pen edges
-function limbShape(pts, w0, w1, sd) {
+export function limbShape(pts, w0, w1, sd) {
   const L = [], R = [];
   for (let i = 0; i < pts.length; i++) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
@@ -193,7 +196,7 @@ function limbShape(pts, w0, w1, sd) {
   }
   return { sh: smooth(L.concat(R.slice().reverse())), L, R };
 }
-function limb(g, pts, w0, w1, sd, o = {}) {
+export function limb(g, pts, w0, w1, sd, o = {}) {
   const bark = o.bark || C.bark, { sh, L, R } = limbShape(smooth(pts, false, 4), w0, w1, sd);
   wash(g, sh, { color: bark, opacity: 0.98, seed: sd, under: o.under ?? '#d8ccb8', bleed: 0.015 });
   g.save(); path(g, sh); g.clip(); g.filter = `blur(${Math.max(2, w0 * 0.08).toFixed(1)}px)`;
@@ -204,7 +207,7 @@ function limb(g, pts, w0, w1, sd, o = {}) {
   return { sh, L, R };
 }
 // a leafy clump: a dark core, sunlit dabs on top, leaves breaking the edge, ink on the lit edge
-function clump(g, cx, cy, rr, sd, o = {}) {
+export function clump(g, cx, cy, rr, sd, o = {}) {
   const r = rng(sd), cols = o.cols || C.oak, dark = o.dark || 0;
   const sh = fluffy(cx, cy, rr, rr * 0.78, 11, 0.24, sd);
   wash(g, sh, { color: shade(cols[sd % cols.length], dark), opacity: 1, seed: sd, under: shade(cols[0], 0.35 + dark), bleed: 0.03, edge: 0.3, layers: 16 });
@@ -224,7 +227,7 @@ function clump(g, cx, cy, rr, sd, o = {}) {
   return sh;
 }
 // a lobed oak leaf (tiny), pointing along a
-function oakLeaf(g, x, y, s, a, col) {
+export function oakLeaf(g, x, y, s, a, col) {
   g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = col; g.beginPath(); g.moveTo(0, s);
   for (let k = 0; k <= 4; k++) { const v = s - k * s * 0.5; g.quadraticCurveTo(-s * 0.75, v - s * 0.12, -s * 0.3, v - s * 0.25); }
   g.lineTo(0, -s * 1.1);
@@ -232,7 +235,7 @@ function oakLeaf(g, x, y, s, a, col) {
   g.closePath(); g.fill(); g.restore();
 }
 // a small round tree (distant or middle)
-function roundTree(g, x, gy, R, seed, o = {}) {
+export function roundTree(g, x, gy, R, seed, o = {}) {
   const r = rng(seed), cols = o.cols || C.dark.concat(C.oak), haze = o.haze || 0, hc = o.hazeCol || '#e8e4d4', col = (c) => mix(c, hc, haze);
   const cy = gy - R * (o.tall || 1.2);
   g.strokeStyle = rgba(col('#5a4636'), 0.85); g.lineWidth = Math.max(1, R * 0.12); g.lineCap = 'round';
@@ -251,7 +254,7 @@ function roundTree(g, x, gy, R, seed, o = {}) {
   return sh;
 }
 // a tall straight forest trunk (beech/oak) from gy up past the top of the page
-function forestTrunk(g, x, gy, w, seed, o = {}) {
+export function forestTrunk(g, x, gy, w, seed, o = {}) {
   const r = rng(seed), top = o.top ?? -MY - 40, haze = o.haze || 0, hc = o.hazeCol || '#d8d4c4', col = (c) => mix(c, hc, haze);
   const lean = o.lean ?? r.gauss(0, 0.035), pts = []; for (let k = 0; k <= 8; k++) { const v = k / 8, yy = lerp(gy + 6, top, v); pts.push([x + lean * (gy - yy) + r.gauss(0, w * 0.06) + Math.sin(v * 3 + seed) * w * 0.14, yy]); }
   const { sh, L, R } = limbShape(pts, w * 1.22, w * r.range(0.55, 0.75), seed);
@@ -275,7 +278,7 @@ function forestTrunk(g, x, gy, w, seed, o = {}) {
 
 // ---------------------------------------------------------------- grass, flowers, ferns (painted)
 // one stalk of seeding grass from (x, y), h tall, leaning, with a seed head of the given kind
-function grassStalk(g, x, y, h, lean, kind, col, headCol, sc = 1, alpha = 0.9) {
+export function grassStalk(g, x, y, h, lean, kind, col, headCol, sc = 1, alpha = 0.9) {
   const ex = x + lean * h, ey = y - h, mx = x + lean * h * 0.3, my = y - h * 0.55;
   g.strokeStyle = rgba(col, alpha); g.lineWidth = 1.5 * sc; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
   g.fillStyle = rgba(headCol, alpha);
@@ -290,7 +293,7 @@ function grassStalk(g, x, y, h, lean, kind, col, headCol, sc = 1, alpha = 0.9) {
   }
 }
 // a band of tall seeding grass along a ground line: many stalks of greens and straw golds, with ink in a few
-function tallGrass(g, x0, x1, groundY, h, n, seed, o = {}) {
+export function tallGrass(g, x0, x1, groundY, h, n, seed, o = {}) {
   const r = rng(seed), cols = o.cols || C.grass.concat(C.hay), heads = o.heads || C.hay, sc = o.sc || 1;
   g.save(); g.lineCap = 'round';
   for (let i = 0; i < n; i++) {
@@ -301,7 +304,7 @@ function tallGrass(g, x0, x1, groundY, h, n, seed, o = {}) {
   g.restore();
 }
 // wildflowers: buttercups (0), ox-eye daisies (1), red campion (2), cow parsley (3), harebells (4)
-function flowerAt(g, x, y, s, kind, seed = 1) {
+export function flowerAt(g, x, y, s, kind, seed = 1) {
   const r = rng(seed);
   const stem = (h) => penLine(g, [[x, y], [x + r.gauss(0, 2) * s, y - h * 0.5], [x + r.gauss(0, 3) * s, y - h]], { color: '#5e7a44', w: 1.4 * s, alpha: 0.85, weight: () => 1 });
   if (kind === 3) { const h = 70 * s; stem(h); const hx = x, hy = y - h; g.strokeStyle = 'rgba(110,130,80,0.8)'; g.lineWidth = 0.8 * s;
@@ -316,7 +319,7 @@ function flowerAt(g, x, y, s, kind, seed = 1) {
   if (s > 0.9) ink(g, ellipse(hx, hy, R * 1.1, R * 0.7, 12), { closed: true, width: 0.6, alpha: 0.35, gaps: 1.5, seed: seed + 3 });
 }
 // a foxglove spire (forest edge)
-function foxglove(g, x, y, h, seed) {
+export function foxglove(g, x, y, h, seed) {
   const r = rng(seed), s = h / 200, lean = r.gauss(0, 0.06);
   for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + (k - 2) * 0.6, L = h * 0.22; g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = rgba(r.pick(C.leaf), 0.85); g.beginPath(); g.ellipse(L * 0.55, 0, L * 0.6, L * 0.2, 0, 0, TAU); g.fill(); g.restore(); }
   penLine(g, [[x, y], [x + lean * h * 0.5, y - h * 0.5], [x + lean * h, y - h]], { color: '#5e7640', w: 3 * s, alpha: 0.95, weight: () => 1 });
@@ -325,7 +328,7 @@ function foxglove(g, x, y, h, seed) {
     g.beginPath(); g.ellipse(0, 0, bs, bs * 0.55, 0, 0, TAU); g.fill(); g.fillStyle = 'rgba(250,236,240,0.7)'; g.beginPath(); g.arc(bs * 0.6, 0, bs * 0.25, 0, TAU); g.fill(); g.restore(); }
 }
 // a bracken/fern frond arching from (x, y), length L, toward angle a (radians), curling at the tip
-function frond(g, x, y, L, a, seed, o = {}) {
+export function frond(g, x, y, L, a, seed, o = {}) {
   const r = rng(seed), cols = o.cols || C.fern, bend = o.bend ?? 0.9, pts = [];
   for (let k = 0; k <= 12; k++) { const u = k / 12, aa = a + bend * u * u * Math.sign(Math.cos(a) || 1); pts.push(k === 0 ? [x, y] : [pts[k - 1][0] + Math.cos(aa) * L / 12, pts[k - 1][1] + Math.sin(aa) * L / 12]); }
   for (let k = 1; k < 12; k++) {
@@ -340,7 +343,7 @@ function frond(g, x, y, L, a, seed, o = {}) {
   g.strokeStyle = rgba('#4e6a38', 0.9); g.lineWidth = o.w || 1.6; g.lineCap = 'round'; path(g, smooth(pts, false, 3), false); g.stroke();
   if (o.ink !== false) ink(g, pts, { width: 0.8, alpha: 0.5, gaps: 1, seed: seed + 2 });
 }
-function fernClump(g, x, y, L, seed, o = {}) {
+export function fernClump(g, x, y, L, seed, o = {}) {
   const r = rng(seed), n = o.n || 7;
   for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, a = -Math.PI / 2 + (u - 0.5) * 2.6 + r.gauss(0, 0.12); frond(g, x + r.gauss(0, L * 0.05), y, L * r.range(0.75, 1.1), a, seed + k * 7, o); }
 }

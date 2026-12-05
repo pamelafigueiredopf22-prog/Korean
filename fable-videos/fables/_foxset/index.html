@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The Fox and the Crow: sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The Fox and the Crow scenery: every set in its moods, wide and close, with the REAL rigs posed simply at
+// the documented spots and scales (fox3, crow3, the cheese), the trot parallax, the nest and the den.
+//   node tools/render.js _foxset --stills 3,9,15,...      (each segment is 6 s; segment i covers [6i, 6i+6))
+//   index.html?only=window,oak,trot,nest,den   paint only some sets at set-up;  ?clean: no labels;  ?nospots: no actors
+import { makeStage } from '../../engine/stage.js';
+import { makeFox3, drawCheese } from '../../engine/characters/fox3.js';
+import { makeCrow3 } from '../../engine/characters/crow3.js';
+import * as SC from '../fox-and-crow/scene.js';
+const { view } = SC;
+let S, fox, crow;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots');
+const ONLY = Q.get('only') ? Q.get('only').split(',') : null;
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, fn) => { if (want(set)) SEGS.push([label, set, fn]); };
+// the real rigs, posed simply. face 1 = as drawn (facing LEFT), -1 = mirrored (facing right)
+function foxAt(g, t, x, y, s, st = {}, face = 1) {
+  if (!SHOW) return; g.save(); g.translate(x, y); g.scale(face * s, s); const q = { t, life: 1, ...st }; fox.shadow(g, q); fox.draw(g, q); g.restore();
+}
+function crowAt(g, t, x, y, s, st = {}, face = 1, cheese = false) {
+  if (!SHOW) return; const q = { t, life: 1, ...st };
+  g.save(); g.translate(x, y); g.scale(face * s, s); if (!st.fly && !st.sleep) crow.shadow(g, q, 0); crow.draw(g, q); g.restore();
+  if (cheese) { const b = crow.beakTip(q, { x, y, scale: s, face }); drawCheese(g, b.gripX, b.gripY + 4 * s, face * 0.15, s * 1.25); }
+}
+const O = SC.OAK, Wn = SC.WINDOW, N = SC.NEST, D = SC.DEN;
+const perched = (t, cheese = true, st = {}) => (g) => crowAt(g, t, O.perch.x, O.perch.y, O.perch.s, { lookUp: -0.6, headTilt: -0.25, ...st }, -1, cheese);
+const foxSit = (t, st = {}) => (g) => foxAt(g, t, O.fox.x, O.fox.y, O.fox.s, { sit: 1, lookUp: 1, smug: 0.5, ...st });
+// --- the windowsill (s1, s5)
+seg('window - morning - wide (the cheese on the sill, the crow landing)', 'window', (g, t) => SC.drawWindow && SC.drawWindow(g, t, view(960, 540, 1), 'morning', { actors: (g) => crowAt(g, t, Wn.land.x, Wn.land.y, Wn.land.s, {}) }));
+seg('window - morning - close on the sill', 'window', (g, t) => SC.drawWindow && SC.drawWindow(g, t, view(Wn.land.x - 60, Wn.land.y - 90, 2.0), 'morning', { actors: (g) => crowAt(g, t, Wn.land.x, Wn.land.y, Wn.land.s, { peck: 0.2 }) }));
+seg('window - late morning - fresh crumbs, no cheese', 'window', (g, t) => SC.drawWindow && SC.drawWindow(g, t, view(960, 540, 1), 'late', { cheese: false, actors: (g) => crowAt(g, t, Wn.land.x - 120, Wn.land.y, Wn.land.s, { happy: 0.6 }) }));
+// --- the oak: the main stage (s1-s5, s6 night)
+seg('oak - morning - wide (crow on the perch, fox sitting below)', 'oak', (g, t) => SC.drawOak(g, t, view(960, 540, 1), 'morning', { actors: (g) => { foxSit(t)(g); perched(t)(g); } }));
+seg('oak - morning - two-shot 1.5x (flattery)', 'oak', (g, t) => SC.drawOak(g, t, view(1090, 600, 1.5), 'morning', { actors: (g) => { foxSit(t, { mouth: 0.3 })(g); perched(t, true, { fluff: 0.6 })(g); } }));
+seg('oak - morning - close on the perch 2.2x (the song)', 'oak', (g, t) => SC.drawOak(g, t, view(O.perch.x + 40, O.perch.y - 40, 2.2), 'morning', { actors: perched(t, false, { beak: 1, headTilt: 0.5, lookUp: 0.3 }) }));
+seg('oak - morning - the fox trotting in on the path', 'oak', (g, t, u) => SC.drawOak(g, t, view(960, 540, 1), 'morning', { actors: (g) => { const p = O.pathAt(0.03 + u / LEN * 0.22); foxAt(g, t, p.x, p.y, O.fox.s * p.k, { walk: u * 2.2, walkAmt: 1, trot: 1 }); perched(t)(g); } }));
+seg('oak - late morning - wide (the lesson)', 'oak', (g, t) => SC.drawOak(g, t, view(960, 540, 1), 'late', { actors: perched(t, false, { think: 0.6, lookUp: 0 }) }));
+seg('oak - sunset - wide', 'oak', (g, t) => SC.drawOak(g, t, view(960, 540, 1), 'sunset'));
+seg('oak - night - wide (stars, fireflies, the meadow quiet)', 'oak', (g, t, u) => SC.drawOak(g, t, view(960, 540, 1), 'night', { starsAppear: t - u }));
+// --- the trot (s2)
+const trotter = (sc, t) => (g) => { if (!SC.TROT_PAN) return; const P = SC.TROT_PAN; foxAt(g, t, 960, P.groundAt(960, sc), P.foxS, { walk: sc / 112 / P.foxS, walkAmt: 1, trot: 1 }); };
+const trotSeg = (label, mood, s0, speed, z = 1, cy = 540) => seg(label, 'trot', (g, t, u) => { if (!SC.trotParallax) return; const sc = s0 + u * speed; SC.drawTrot(g, SC.trotParallax(mood), view(960, cy, z), sc, t, { actors: trotter(sc, t) }); });
+trotSeg('trot - morning - along the meadow path', 'morning', 100, 150);
+trotSeg('trot - morning - past the stile', 'morning', (SC.TROT_PAN?.stileAt ?? 0) - 450, 150);
+trotSeg('trot - morning - arriving at the oak, close', 'morning', (SC.TROT_PAN?.oakAt ?? 0) - 700, 120, 1.4, 640);
+// --- goodnight (s6)
+const sleeper = (t) => (g) => crowAt(g, t, N.crow.x, N.crow.y, N.crow.s, { sleep: 1 }, -1);
+seg('nest - sunset - wide (the crow flies home)', 'nest', (g, t) => SC.drawNest && SC.drawNest(g, t, view(960, 540, 1), 'sunset', { sleeper: (g) => crowAt(g, t, N.crow.x, N.crow.y, N.crow.s, { fluff: 0.4 }, -1) }));
+seg('nest - night - wide (asleep, moon and stars)', 'nest', (g, t) => SC.drawNest && SC.drawNest(g, t, view(960, 540, 1), 'night', { sleeper: sleeper(t) }));
+seg('nest - night - close', 'nest', (g, t) => SC.drawNest && SC.drawNest(g, t, view(N.crow.x, N.crow.y - 60, 1.9), 'night', { sleeper: sleeper(t) }));
+seg('den - sunset - wide', 'den', (g, t) => SC.drawDen && SC.drawDen(g, t, view(960, 540, 1), 'sunset', { sleeper: (g) => foxAt(g, t, D.fox.x, D.fox.y, D.fox.s, { curl: 1, sleep: 0.6 }) }));
+seg('den - night - wide (curled up asleep)', 'den', (g, t) => SC.drawDen && SC.drawDen(g, t, view(960, 540, 1), 'night', { sleeper: (g) => foxAt(g, t, D.fox.x, D.fox.y, D.fox.s, { curl: 1, sleep: 1 }) }));
+seg('den - night - close', 'den', (g, t) => SC.drawDen && SC.drawDen(g, t, view(D.fox.x, D.fox.y - 80, 1.9), 'night', { sleeper: (g) => foxAt(g, t, D.fox.x, D.fox.y, D.fox.s, { curl: 1, sleep: 1 }) }));
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, t, u);
+  if (!CLEAN) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = '22px Georgia'; g.fillStyle = 'rgba(255,250,240,0.85)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    fox = makeFox3(1.5); crow = makeCrow3(1.5);
+    const t0 = performance.now();
+    if (want('window') && SC.windowLayers) for (const m of ['morning', 'late']) SC.windowLayers(m);
+    if (want('oak')) for (const m of ['morning', 'late', 'sunset', 'night']) SC.oakLayers(m);
+    if (want('trot') && SC.trotParallax) SC.trotParallax('morning');
+    if (want('nest') && SC.nestLayers) for (const m of ['sunset', 'night']) SC.nestLayers(m);
+    if (want('den') && SC.denLayers) for (const m of ['sunset', 'night']) SC.denLayers(m);
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))));
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>
