@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="c" width="10" height="10"></canvas>
+<script type="module">
+// foot-slide check: PAGE=check.html node tools/render.js _fox --stills 0
+// For each paw, while it stays planted, how far does it drift on the page (trot in, slowing, stopping, then walking off)?
+import { clamp } from '../../engine/watercolor.js';
+import { makeFox3, STRIDE, walkRest } from '../../engine/characters/fox3.js';
+const F = makeFox3(0.5);
+const D = walkRest(5.2) * STRIDE;
+function dist(t) { const T0 = 0.2, T1 = 4.6, a = 0.25, u = clamp((t - T0) / (T1 - T0)), vmax = 1 / (1 - a);
+  const d = u < a ? vmax * u * u / (2 * a) : u > 1 - a ? 1 - vmax * (1 - u) ** 2 / (2 * a) : vmax * (a / 2 + (u - a)); return D * d; }
+const report = [];
+for (const trot of [1, 0]) {
+  const pose = (t) => ({ t, walk: dist(t) / STRIDE, walkAmt: t < 4.9 ? 1 : clamp(1 - (t - 4.9) / 0.4), trot });
+  const last = [null, null, null, null]; let worst = 0, worstAt = '';
+  for (let f = 0; f <= 180; f++) { const t = f / 30, x = 2000 - dist(t);
+    const ps = F.pawsAt(pose, t, { x, y: 0, scale: 1, face: 1, since: 0 });
+    ps.forEach((p, i) => { if (p.planted && last[i]) { const d = Math.abs(p.x - last[i].x); if (d > worst) { worst = d; worstAt = `paw ${i} t=${t.toFixed(2)}`; } } last[i] = p.planted ? p : null; }); }
+  report.push(`trot=${trot}: worst frame-to-frame drift of a planted paw ${worst.toFixed(3)} units (${worstAt})`);
+}
+console.error('[check] ' + report.join(' | '));
+window.FABLE = { setup: async () => {}, frame: () => {} };
+</script></body></html>
