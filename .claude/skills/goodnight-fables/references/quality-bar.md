@@ -1,0 +1,99 @@
+# The quality bar, by craft
+
+Use these lists twice: put the relevant section into each specialist's brief, then review that specialist's
+hand-off against the same list. Each "caught before" item is a real failure the owner or the coordinator spotted.
+Check for it explicitly.
+
+## 1. Story / script
+
+- **Detail over length.** Concrete, sensory, storybook images: where the cheese came from, the smell of the morning,
+  the mane "as warm as the setting sun". Rich lines give the voice actor something to play.
+- **Character beats:**
+  - each character wants something and has a funny or touching moment of their own;
+  - dialogue sounds like the character (the vain crow, the silky fox);
+  - a running joke or a slip lands (the fox's "What a delicious smell… I mean, what a delightful morning!").
+- **Shape:** a hook in the first 30 s, the problem, the turn, a kind resolution, the moral said gently (nobody is
+  humiliated), then a cosy wind-down where everyone goes to sleep and the child is invited to close their eyes too.
+- **Gentle, never scary.** Danger is worried, not frightening; villains are funny or sleepy.
+- **Length:** about 5 minutes of story at a lively pace, with no padding. Do not stretch it with pauses.
+- **Stage-able:** 5–7 scenes with clear sets, and actions a stager can show. Write visual verbs: "scampered", "tucked
+  her head under her wing".
+- **Caught before:** flat, generic lines that made even good voices sound dull; stories padded with long pauses.
+
+## 2. Voice
+
+- Follow `fables/VOICE-DIRECTION.md`: tempo targets (narration about 2.4–3.2 words per second), the tag tables, the pause
+  rules and the pass checks (pitch range per line, peaks, clipped starts and ends, a whisper that really whispers).
+- **Casting:**
+  - the narrator stays the same across the series (Peter);
+  - returning characters keep their voice;
+  - new voices are clearly distinct from the narrator and suit the character.
+- **Expressiveness:** audio tags per phrase, not one per line; emotion shifts inside a line; laughs, gasps and sighs
+  where the script earns them.
+- **Economy:** generate once, then re-take only the lines that fail a check. Report the credits used.
+- **Caught before:** voices far too slow ("expressiveness is not just in how much pause you have"); a flat delivery
+  on a big moment ("Oh no! My cheese!"); a whisper that was partly voiced.
+
+## 3. Character rig / animation
+
+- **One coherent form.** All face features are points on one sphere, so the 3/4 view, the turn and the front view
+  stay consistent.
+- **Anatomy:**
+  - drawn as outline splines, not stacked ellipses;
+  - correct joints: wrists on the front legs, the hock pointing back on the hind legs;
+  - believable volumes, with a chest, belly and haunch, not a loaf.
+- **House face:** button eyes that blink, and a one-piece mouth driven by lip-sync (0..1), with no sharp teeth.
+  Expressions such as smile, surprise, worry, sleepy and smug must read at phone size.
+- **Motion:**
+  - walks are driven by distance (`walk = distance / STRIDE`) so feet never slide;
+  - springs and follow-through on tails, ears, manes and clothes, using `drawAt(..., {since})`;
+  - weight shifts, anticipation and settle;
+  - breathing when idle.
+- **Recognisable:** keep the established look of a returning character, and deliver an old-vs-new comparison sheet.
+- **Caught before:**
+  - "Picasso" faces, with features drifting apart in 3/4 view;
+  - back legs bending the wrong way;
+  - a cow like a loaf;
+  - a cat with a chin bib far too big;
+  - a lion head like a ball in sunflower petals (the owner accepted it, but watch for it).
+
+## 4. Scenery
+
+- **Depth:** several planes, atmospheric fade (far things paler and bluer), and parallax for travelling shots.
+- **Painterly but structured:**
+  - trunks with bark ink, taper, lean and width variation;
+  - foliage clumps attached to real branches;
+  - ground with undergrowth.
+- **Light and mood:** each time of day has its own glaze. Watch for over-strong casts (mauve trunks, purple shadows).
+- **Ambient life:** breeze in the grass, fireflies, motes, mist, twinkling stars, drifting leaves.
+- **Built for actors:** documented spots (position and scale) that are checked against the real rigs, props drawn in
+  the right layer (behind or in front of actors), and room for captions at the bottom.
+- **Caught before:**
+  - flat mauve "plank" trees;
+  - sticker-like leaf clumps on a straight bar;
+  - a rope net that looked like a rigid geodesic dome (it must drape and follow the body);
+  - empty compositions.
+
+## 5. Staging / cinematography
+
+- **Every beat acted:** each narrated action happens on screen on its words, measured from the voice envelopes, not
+  guessed.
+- **No dead air:** small acting beats and ambient life keep going during holds.
+- **Framing:** faces and key actions above the caption band, feet on the ground, small characters (mice, insects)
+  visible and readable, and no caption over a face.
+- **Editing:** shots as camera paths, motivated cuts, dissolves between scenes, and a gentle camera.
+- **Technical:** 30 fps with `--blur 5`; check fast legs for flicker.
+- **Ending:** whisper → "Sweet dreams / the end" → the text drifts away after about 30 s → the sleeping scene lives on
+  under the music → fade to dark at about 8:30.
+- **Caught before:**
+  - a mouse lost in dark grass;
+  - fireflies sitting on the lion like spots;
+  - an over-tall cartoon leap;
+  - weak net snaps that were hard to see.
+
+## 6. Final film review (coordinator)
+
+- Make a contact sheet every ~9 s across the whole film, and check every scene reads.
+- Integrated loudness should be about −18 LUFS, with music ducking under the voices.
+- Check the runtime, subtitles and thumbnail.
+- Tell the owner exactly what you checked, and what's still imperfect.

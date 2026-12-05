@@ -1,130 +1,121 @@
 ---
 name: goodnight-fables
-description: Make, upgrade and publish episodes of "The Goodnight Fables", a gentle YouTube bedtime series of Aesop fables in a cosy watercolour pen-and-wash storybook style. It covers enriching the script, voicing with ElevenLabs (Peter narrating), building rigged characters and painted scenery, staging and rendering the film, the 8½-minute music tail, the vertical Short, the thumbnail, channel art and the upload checklist. Use this skill whenever the user talks about the fable videos, the bedtime stories, the channel, a new fable or an upgrade of an old one, Peter's narration, a character such as the lion, mouse, fox, crow, cat, cow or milkmaid, a Short or reel, a thumbnail, or rendering or mixing a fable, even if they don't say "skill" or name the series.
+description: The studio method for making high-quality animated story videos with a team of specialist agents. The coordinator splits the work into story/script, voice direction, character animation, scenery, staging, and render/mix. Each specialist works in its own worktree and branch to a written quality bar, and every hand-off passes a review gate before it is merged or shown to the owner. Use this skill whenever the user wants to make, upgrade or fix an animated story, fable, bedtime video, cartoon, character rig, scenery set or staged scene, or mentions The Goodnight Fables, Peter's narration, the specialist team, a "specialist", or wants a video "to the new standard", even if they don't name the skill.
 ---
 
-# The Goodnight Fables
+# The specialist-team studio method
 
-A YouTube channel (@TheGoodnightFables) of calm Aesop fables for little ones falling asleep. Every frame, voice
-mix and lullaby is generated from code in the repo `fable-videos/` (GitHub `pamelafigueiredopf22-prog/korean`,
-work branch `claude/gracious-brown-d6cfpk`). You coordinate a team of specialists and check their work; the owner
-does the final review.
+We make animated story films the way a small studio does. **You are the director and coordinator.** Each craft is
+handed to a **specialist agent** with a precise brief and a quality bar, you **review every hand-off with your own eyes**,
+send concrete notes back to the same specialist, and only then merge and show the owner. The owner does the final check.
 
-## The owner's standing wishes (why things are the way they are)
+This replaced an earlier "one agent does everything" approach. The owner's verdict: the team approach "definitely
+works better, although it is much slower… worth it." The point of the method is quality in **both the story and the
+animation**: a richly written, expressively voiced story, *and* characters that move like they have weight, faces
+that hold together from every angle, and scenery with depth and life.
 
-- **Quality over speed.** The specialist-team approach is slower but clearly better, and the owner said it is worth it.
-- **Credits matter.** Run specialists **one at a time** with "be economical" in every brief (stills before
-  videos, generate each voice line once, re-take only clear failures). Rendering on the container is free; ElevenLabs
-  and agent tokens are not. If the owner says stop, stop.
-- **Expressive, not slow.** "Expressiveness is not just in how much pause you have between sentences." Lively
-  storytelling tempo, emotion carried by audio tags and a well-written script.
-- **Rich scripts.** "If you want the lines to come out nice, you really gotta work on the script. Add some detail."
-- **Length:** about 5 minutes of story (no padding), then a calm music-only tail so each film is about **8:30**
-  (past YouTube's 8-minute mid-roll mark). Longer films also feed later compilations.
-- **Show progress:** send stills or contact sheets at each milestone (new character, scenery, staging) and the
-  narration as an .m4a before staging, so the owner can redirect early.
+The first production using it is *The Goodnight Fables*, a YouTube bedtime series of Aesop fables. Its rules,
+voices and status are in `references/series.md`.
 
-## House rules (every film)
+## The team
 
-- Watercolour pen-and-wash storybook look, soft and warm, gentle and **never scary**. Villains are funny or sleepy.
-- Animals have **button eyes** and a **one-piece talking mouth** lip-synced from the voice envelope.
-- Characters are framed **above the caption band**, and their feet are grounded.
-- Captions are burned in, and an `.srt` file is delivered.
-- 30 fps with motion blur (`--fps 30 --blur 5`), distance-driven walks (no sliding feet), and spring follow-through.
-- Ending: a cosy sleep scene, the moral said softly, "time for you to close your eyes too", then Peter whispers
-  **"Goodnight, little one. Sweet dreams."** Then "Sweet dreams / the end" appears and drifts away after about 30 s,
-  the night scene plays on under the music, and the film fades to dark.
-- Deliverables per fable:
-  - `output/<the-title>.mp4` (1080p);
-  - `-small.mp4` (720p);
-  - `.srt`;
-  - `-thumbnail.jpg`;
-  - `shorts/<the-title>-short.mp4`.
+| # | Specialist | Owns | Hands back |
+|---|---|---|---|
+| 1 | **Script & voice director** | The enriched script, casting, audio-tag direction, TTS generation, timing | `script.json`, `voices.json`, `voice.wav`, `timeline.json` (line times and lip-sync envelopes), a listening file |
+| 2 | **Character / rigging** (one per new character) | A reusable rig: anatomy, face, expressions, mouth, gaits, follow-through | A rig module, a test page, comparison, face and action sheets, a short motion test |
+| 3 | **Scenery** | Every set and mood: depth, light, ambient life, actor spots, props in the right layer | `scene.js`, a test page with stand-ins, 6–8 previews |
+| 4 | **Staging / animation** | Turning narration into acting and cinematography, frame-timed to the voice | `story.js`, a 16-frame contact sheet, one motion test of the hardest section |
+| 5 | **Render & mix** (you; it's free) | The final render, music and violin, small version, subtitles, review | The film, small version, `.srt` |
+| — | **Extras** (as needed) | Short, thumbnail, channel art | See `references/publishing.md` |
 
-## Voices
+The order matters, because each stage feeds the next:
+- the **voice timeline drives the staging**: every action is keyed to a line or word time;
+- **rigs and sets must exist before staging**.
 
-- **Narrator and whisper:** Peter (ElevenLabs `eleven_v3`, voice_id `4dZr8J4CBeokyRkTRpoN`). The config is in `fables/_narrator.json`.
-- Character voices so far:
+A character specialist can run while the voice is being generated, but by default run **one specialist at a time**.
+The owner pays for tokens and ElevenLabs credits, and asked for this. Rendering on the container is free.
 
-  | Character | Voice | voice_id | Fable |
-  |---|---|---|---|
-  | Lion | Bill | `pqHfZKP75CvOlQylNhV4` | |
-  | Mouse | Jessica | `cgSgspJ2msm6clMCkdW9` | |
-  | Fox | Callum | `N2lVS1w4EtoT3dr4eOWO` | |
-  | Crow | Laura | `FGY2WhTYpPnrIDTdsKH5` | |
-  | Molly | Molly D | | Milkmaid |
-  | Mother | Mother A | | Milkmaid |
+## How to brief a specialist
 
-  Reuse a voice when the same character returns.
-- The house voice guide is `fables/VOICE-DIRECTION.md`: tempo targets, audio-tag tables, pause rules, pass checks,
-  lessons learnt and the long-tail rule. Every voice specialist must read and follow it.
-- The audio tags in the `speech` field are in [square brackets]; `text` is the clean caption.
-- `speed_scale` is applied after generation with a rubberband time-stretch, because v3 ignores speed.
+Specialists start with zero context. The brief is their whole world, so write it the way you'd brief a skilled
+colleague. Copy and adapt the templates in `references/specialist-briefs.md`. Every brief has:
 
-## Pipeline (one fable)
+1. **Role and series:** the look, the audience, and "gentle, never scary".
+2. **Economy:** "be economical: read only what you need, stills before videos, generate each voice line once".
+3. **Git hygiene:**
+   - run with `isolation: worktree`;
+   - first `git merge --no-edit <work branch>`;
+   - commit on a named feature branch;
+   - do not push.
+4. **What to study:** the reference implementations, meaning the newest and best existing work, so the standard
+   ratchets up rather than resetting. Name the files.
+5. **What the story needs:** every action, expression and set, taken from the script.
+6. **The quality bar** for that craft (see `references/quality-bar.md`), including the specific failures seen before.
+7. **Self-check:** "look at every preview yourself and fix X, Y, Z before reporting".
+8. **Deliverables and report format:** the commit, the paths, how to render, and *honest weaknesses*.
 
-Run these in order, one specialist at a time. The brief templates are in `references/specialist-briefs.md`; read it before
-spawning anyone.
+## Review gates (the heart of the method)
 
-1. **Script + voice specialist.** Enrich `script.json` (5–7 scenes, the last `*_goodnight`; story about 300 s), choose
-   voices, then run `python3 tools/tts.py fables/<name>` to produce `build/<name>/voice.wav` and `timeline.json`. Set the
-   whisper line's `pause` so the total is about 510 s. Send the owner the story part as `.m4a`.
-2. **Character specialist(s).** Build new rigs in `engine/characters/<x>3.js` on `rig3.js`; `lion3.js` and `mouse3.js` are
-   the reference. Produce a test page `fables/_<x>/`, plus `-vs-old`, `-faces` and `-actions` previews. Reuse rigs that
-   already exist: `crow3`, `cat3`, `mice3`, `cow`, `hens`, `milkmaid`, `farmwife`, `folk3`, `lion3`, `mouse3`.
-3. **Scenery specialist.** Write `fables/<name>/scene.js` with every set and mood the script needs, using
-   `hlayer`/multiplane parallax, ambient life and documented spots. Produce a test page `fables/_<name>set/` and
-   previews.
-4. **Staging specialist.** Rewrite `fables/<name>/story.js` in the architecture of the newest film (shots, cuts,
-   dissolves, `drawAt` with `since`), timed to the exact line times in `timeline.json`. Deliver a 16-frame contact
-   sheet and a short 30 fps motion test.
-5. **Final render and mix** (you do this; it's free):
-   ```
-   node tools/render.js <name> --video --fps 30 --blur 5 --workers 4     # about 1 min of wall time per 5–6 s of film
-   python3 tools/violin.py <dur> <goodnight_start> <goodnight_start+85> build/<name>/violin.wav
-   python3 tools/mix.py <name> --out output/<the-title>.mp4               # music + violin, ducked, -18 LUFS
-   ffmpeg -i output/<the-title>.mp4 -vf scale=1280:720 -c:v libx264 -crf 26 -c:a aac -b:a 128k output/<the-title>-small.mp4
-   python3 tools/srt.py <name>
-   ```
-   `mix.py` only makes `music.wav` if it's missing, so delete a stale one whenever the duration changes.
-6. **Review** the film: make a 6x6 contact sheet every ~9 s with ffmpeg (`fps=1/9,scale=384:216,tile=6x6`) and check
-   loudness (`ebur128`, about −18 LUFS). Then send the small version, the srt and the thumbnail; send the full-quality
-   file when asked (about 400–600 MB).
-7. **Short and thumbnail:** see `references/publishing.md`.
+At each hand-off, before merging:
 
-## Your role as coordinator
+1. **Look at the work.** Build a contact sheet (PIL or ffmpeg `tile`) and read it. Don't trust the report: a
+   specialist's confident summary is not evidence. For motion, pull frames from the test clip.
+2. **Judge it against the quality bar**, and against what the owner would notice first. Typical catches: a face
+   that falls apart in 3/4 view, back legs bending forward, a body like a loaf, a fur bib far too big, flat plank
+   trees, a net that reads as a rigid dome, a character too small to read, a caption covering a face.
+3. **Send focused notes back to the same specialist** (SendMessage keeps its context, so it's cheaper than starting a
+   new one). Notes are concrete and visual: what's wrong, what it should look like, which previews to re-export.
+   Narrow the re-render ("render only `?only=forest`").
+4. **Merge only when it passes.** Merge the feature branch (check the expected files actually arrived; a worktree
+   branch name can differ from the branch the specialist committed to), push, and copy any gitignored build
+   artefacts such as `timeline.json` into the main build folder.
+5. **Show the owner at milestones:** new character sheets, scenery sheets, the narration (.m4a), the staging sheet and
+   motion test, then the film. Say plainly what you checked (stills or motion) and what's still imperfect. Let the owner
+   redirect early, because a fix at the sheet stage is cheap and a fix after the final render is not.
 
-- Brief specialists like peers. Each works in its own worktree (`isolation: worktree`), first merges
-  `claude/gracious-brown-d6cfpk`, then commits on a named feature branch without pushing. You merge that branch (check that
-  the expected files actually arrived) and push the work branch.
-- **Look at every preview yourself before merging**, and route fixes back to the same specialist with concrete notes.
-  Problems the owner has caught before:
-  - "Picasso" faces: features not on one sphere;
-  - back legs bending the wrong way;
-  - loaf-shaped bodies;
-  - oversized fur bibs;
-  - flat, stage-set scenery;
-  - a net that looked like a rigid dome.
-- Be honest in reports: say what you checked (stills or motion) and list the remaining weaknesses.
-- `build/` and `output/` are gitignored. Copy any `timeline.json` a specialist made into the main `build/<name>/`.
-- Commit messages end with the session's attribution lines.
+When the owner gives feedback, route it to the right specialist, and generalise it into the quality bar and the
+house guide (`fables/VOICE-DIRECTION.md` for voice) so the next fable benefits.
 
-## Series status
+## Quality: what "good" means here
 
-**Upgraded (new standard):** The Lion and the Mouse (8:31, published, with a Short).
+Read `references/quality-bar.md` before reviewing anything. In short:
 
-**Order of the remaining upgrades:**
-1. Fox & Crow (in progress)
-2. Tortoise & Hare
-3. Ant & Grasshopper
-4. Town & Country Mouse
-5. North Wind & Sun
-6. Dove & Ant
+- **Story:** concrete sensory detail, characters with wants and funny little beats, a clear turn, a gentle lesson said
+  kindly, and a cosy wind-down to sleep. Rich writing is what makes the voices sound good, so enrich the script
+  instead of slowing the read.
+- **Voice:** expressive through tags, pitch movement and character, at a lively storytelling tempo. "Expressiveness
+  is not just in how much pause you have between sentences."
+- **Characters:**
+  - one coherent 3D form, with all face features on one sphere;
+  - anatomically right joints;
+  - button eyes and a one-piece lip-synced mouth;
+  - expressions that read at phone size;
+  - springs and follow-through on tails, ears and manes;
+  - feet that never slide, because walks are driven by distance.
+- **Scenery:** depth (planes, atmospheric fade, parallax), light and mood, ambient life (breeze, fireflies, mist,
+  stars), and spots and props that fit the actors.
+- **Staging:**
+  - every narrated beat is acted on screen, in time with the words;
+  - no long static holds;
+  - readable framing above the captions;
+  - motivated cuts and dissolves;
+  - 30 fps with motion blur.
 
-After those, re-narrate Crow & Pitcher, Belling the Cat and Milkmaid with Peter and give them the 8½-minute tail.
-Update this list as fables are finished.
+## Running a production
+
+1. **Script & voice.** Send the owner the narration to listen to.
+2. **Characters**, one specialist per new rig, then review.
+3. **Scenery**, then review.
+4. **Staging**, then review the sheet and the motion test.
+5. **Render & mix**, then watch it (contact sheet every ~9 s, loudness check) and deliver.
+6. **Extras:** the Short and thumbnail (`references/publishing.md`).
+
+Commands, file layout and series specifics are in `references/series.md`. Publishing and monetisation are in
+`references/publishing.md`.
 
 ## References
 
-- `references/specialist-briefs.md`: ready-to-adapt briefs for the voice, character, scenery, staging and channel-art specialists.
-- `references/publishing.md`: the 8½-minute tail, Shorts, thumbnails, channel art, descriptions, the upload checklist and monetisation facts.
+- `references/quality-bar.md`: detailed standards and review checklists per craft, with the failures caught so far.
+- `references/specialist-briefs.md`: brief templates for each specialist.
+- `references/series.md`: The Goodnight Fables specifics: house rules, voices, tools and commands, status.
+- `references/publishing.md`: the 8½-minute tail, Shorts, thumbnails, channel art, descriptions, the upload checklist.
