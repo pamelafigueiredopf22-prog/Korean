@@ -1,45 +1,51 @@
 {
-  "pause_scale": 1.2,
+  "pause_scale": 1.0,
   "lead_in": 7.0,
   "narrator": {
-    "voice": {
-      "af_heart": 0.7,
-      "af_nicole": 0.3
-    },
-    "speed": 0.86,
-    "lang": "en-us",
+    "engine": "elevenlabs",
+    "model": "eleven_v3",
+    "voice_id": "4dZr8J4CBeokyRkTRpoN",
+    "name": "Peter (narrator)",
+    "stability": 0.4,
+    "gain": 2.0,
+    "tag": "[warm, gentle bedtime storytelling]",
     "filters": [
-      "lowpass=f=9000",
-      "aecho=0.8:0.5:40|75:0.12|0.07"
+      "loudnorm=I=-28.5:TP=-6",
+      "aecho=0.8:0.5:40|75:0.10|0.06"
     ]
   },
   "fox": {
-    "voice": "am_puck",
-    "speed": 0.92,
-    "lang": "en-us",
-    "gain": 1.0,
+    "engine": "elevenlabs",
+    "model": "eleven_v3",
+    "voice_id": "N2lVS1w4EtoT3dr4eOWO",
+    "name": "Callum",
+    "stability": 0.4,
+    "gain": 2.0,
     "filters": [
-      "lowpass=f=9500",
+      "loudnorm=I=-28.5:TP=-6",
       "aecho=0.8:0.5:40:0.06"
     ]
   },
   "crow": {
-    "voice": "af_bella",
-    "speed": 0.95,
-    "lang": "en-us",
-    "gain": 0.95,
+    "engine": "elevenlabs",
+    "model": "eleven_v3",
+    "voice_id": "FGY2WhTYpPnrIDTdsKH5",
+    "name": "Laura",
+    "stability": 0.4,
+    "gain": 2.0,
     "filters": [
-      "lowpass=f=10000",
-      "aecho=0.8:0.5:30:0.06"
+      "loudnorm=I=-28.5:TP=-6",
+      "aecho=0.8:0.5:30:0.05"
     ]
   },
   "whisper": {
     "engine": "elevenlabs",
     "model": "eleven_v3",
-    "voice_id": "cgSgspJ2msm6clMCkdW9",
-    "name": "Jessica (whisper)",
+    "voice_id": "4dZr8J4CBeokyRkTRpoN",
+    "name": "Peter (whisper)",
     "stability": 0.5,
     "gain": 1.6,
+    "tag": "",
     "filters": [
       "loudnorm=I=-28.5:TP=-8",
       "aecho=0.8:0.5:40:0.06"
