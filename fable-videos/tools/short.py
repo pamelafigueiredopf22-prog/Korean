@@ -117,13 +117,15 @@ for i, s in enumerate(segs):
 n = len(segs)
 inp += ['-loop', '1', '-i', f'{B}/page.png', '-loop', '1', '-t', str(END), '-i', f'{B}/end.png', '-i', film]
 pg, en, fm = n, n + 1, n + 2
+fc.append(f"[{pg}:v]split={n}" + ''.join(f'[pg{i}]' for i in range(n)))
+fc.append(f"[{fm}:a]asplit={n + 1}" + ''.join(f'[fa{i}]' for i in range(n + 1)))
 for i, s in enumerate(segs):
     d_ = s['to'] - s['from']
-    fc.append(f"[{pg}:v]trim=duration={d_},setpts=PTS-STARTPTS,fps={FPS}[bg{i}];[bg{i}][p{i}]overlay=0:{PY}:shortest=1,setsar=1[v{i}]")
-    fc.append(f"[{fm}:a]atrim={s['from']}:{s['to']},asetpts=PTS-STARTPTS,afade=t=in:d=0.25,afade=t=out:st={d_ - 0.35}:d=0.35[a{i}]")
+    fc.append(f"[pg{i}]trim=duration={d_},setpts=PTS-STARTPTS,fps={FPS}[bg{i}];[bg{i}][p{i}]overlay=0:{PY}:shortest=1,setsar=1[v{i}]")
+    fc.append(f"[fa{i}]atrim={s['from']}:{s['to']},asetpts=PTS-STARTPTS,afade=t=in:d=0.25,afade=t=out:st={d_ - 0.35}:d=0.35[a{i}]")
     vl.append(f'[v{i}]'); al.append(f'[a{i}]')
 fc.append(f"[{en}:v]fps={FPS},format=yuv420p,setsar=1,fade=t=in:d=0.5[ve]")
-fc.append(f"aevalsrc=0:d={END}:s=48000,aformat=channel_layouts=stereo[ae0];[{fm}:a]atrim=start={tl['duration'] - 20}:duration={END},asetpts=PTS-STARTPTS,afade=t=in:d=0.4,afade=t=out:st={END - 1.2}:d=1.2[ae]")
+fc.append(f"[fa{n}]atrim=start={tl['duration'] - 20}:duration={END},asetpts=PTS-STARTPTS,afade=t=in:d=0.4,afade=t=out:st={END - 1.2}:d=1.2[ae]")
 fc.append(''.join(f'{v}{x}' for v, x in zip(vl + ['[ve]'], al + ['[ae]'])) + f"concat=n={n + 1}:v=1:a=1[vc][ac]")
 fc.append(f"[vc]subtitles={B}/caps.ass:fontsdir=engine/fonts/ttf,format=yuv420p[vo]")
 run('ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', ';'.join(fc), '-map', '[vo]', '-map', '[ac]',
