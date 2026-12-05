@@ -8,6 +8,7 @@
 //   ?actions  trot / walk cycle, sit, look up, sniff, bow, heart, catch, munch, wave, curl asleep, with crow3 at its scale
 //   ?big      sit, bow, curl, wave, trot, curling (big)
 //   ?turn     the head turning through the front view
+//   ?sitdown  the sit-down in-betweens, heart and wave on the way in
 //   ?tween    in-between frames of the trot and the turn (nothing uncanny between keys)
 import { paper } from '../../engine/watercolor.js';
 import { makeFox3 } from '../../engine/characters/fox3.js';
@@ -79,6 +80,12 @@ const SHEETS = {
   turn() {
     [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 240 + (i % 4) * 470, y = 290 + Math.floor(i / 4) * 480;
       head({ sit: 1, turn: tn, smile: 0.8 }, x, y, 1.15); label(`turn ${tn}`, x - 200, y + 170); });
+  },
+  sitdown() {
+    [0.15, 0.3, 0.42, 0.5, 0.6, 0.7, 0.85, 1].forEach((k, i) => { const x = 230 + (i % 4) * 460, y = 470 + Math.floor(i / 4) * 330;
+      fox({ sit: k }, x, y - 60, 0.6); label(`sit ${k}`, x - 200, y - 30, 20); });
+    [['heart .3', { sit: 1, heart: 0.3 }], ['heart .6', { sit: 1, heart: 0.6 }], ['wave .3', { sit: 1, wave: 0.3, t: 2 }], ['wave .6', { sit: 1, wave: 0.6, t: 2 }]].forEach(([n, st], i) => {
+      const x = 230 + i * 460, y = 1040; fox(st, x, y - 20, 0.6); label(n, x - 200, y + 10, 20); });
   },
   tween() {
     for (let i = 0; i < 8; i++) { const x = 230 + (i % 4) * 460, y = 470 + Math.floor(i / 4) * 330;

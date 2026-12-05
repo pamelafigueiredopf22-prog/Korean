@@ -390,9 +390,12 @@ export function makeFox3(res = 2, seed = 5) {
     const legs = legsSolve(raw, pb), bones = {};
     for (const k in legs) bones[k] = legBones(legs[k]);
     const ha = ph.ha - bodyAngle(pb) * 0.3;
-    const shapes = tails.map((x) => tailShape(x.P)), ds = TAIL_L / TAIL_N; let p = bodyPt(pb, TAIL_ROOT); const tail = [p];
+    const shapes = tails.map((x) => tailShape(x.P)), ds = TAIL_L / TAIL_N; let p = bodyPt(pb, L2(TAIL_ROOT, [-78, -138], pb.sitK * (1 - pb.lie))); const tail = [p]; let gdir = 0; // sitting: rooted deeper, so its base never shows below the rump
     for (let i = 0; i < TAIL_N; i++) { const f = i / (TAIL_N - 1), tau = f * (tails.length - 1), j = Math.min(tails.length - 2, Math.floor(tau)), k = tau - j; const a = lerp(shapes[j][i], shapes[j + 1][i], k); let dx = Math.cos(a) * ds, dy = Math.sin(a) * ds;
-      if (p[1] + dy > TAIL_GROUND) { dy = Math.min(dy, Math.max(0, TAIL_GROUND - p[1])); dx = (Math.cos(a) > -0.3 ? 1 : -1) * Math.sqrt(Math.max(0, ds * ds - dy * dy)); }
+      if (p[1] + dy > TAIL_GROUND) { dy = Math.min(dy, Math.max(0, TAIL_GROUND - p[1]));
+        // on the ground the tail swings round the hips towards us: foreshortened, keeping its way along the ground until it clearly turns
+        const c = Math.cos(a), sg = Math.abs(c) > 0.3 ? Math.sign(c) : (gdir || Math.sign(c) || 1); gdir = sg;
+        dx = sg * Math.max(Math.abs(c), 0.3) * Math.sqrt(Math.max(0, ds * ds - dy * dy)); } else gdir = Math.sign(dx) || gdir;
       p = [p[0] + dx, p[1] + dy]; tail.push(p); }
     return { raw, pb, ph, pe, legs, bones, tail, wrap: tails[0].P.tWrap, head: { H: Hc, ha, P: ph }, chin: ph.lie < 0.5 };
   }
@@ -507,8 +510,10 @@ export function makeFox3(res = 2, seed = 5) {
   function earDraw(g, F, side, P, pe, tw) {
     const eb = clamp(pe.earBack || 0), eu = clamp(P.earUp || 0);
     const a0 = side * 0.7, e0 = -0.62, an = side * 0.3, Bc = sph(a0, e0, 0.9), B = F.V(Bc);
-    const tg = [Math.cos(an), 0, -Math.sin(an)], ew = 0.6;
-    const L0 = F.V([Bc[0] - tg[0] * ew, Bc[1] + 0.06, Bc[2] - tg[2] * ew]), R0 = F.V([Bc[0] + tg[0] * ew, Bc[1] + 0.06, Bc[2] + tg[2] * ew]);
+    const tg = [Math.cos(an), 0, -Math.sin(an)], ew = 0.82;
+    // the base corners are pulled inside the skull, so the ear is always rooted under the head fur (never a floating base edge)
+    const inS = (v) => { const r = Math.hypot(v[0], v[1], v[2]), k = Math.min(1, 0.8 / r); return [v[0] * k, v[1] * k, v[2] * k]; };
+    const L0 = F.V(inS([Bc[0] - tg[0] * ew, Bc[1] + 0.06, Bc[2] - tg[2] * ew])), R0 = F.V(inS([Bc[0] + tg[0] * ew, Bc[1] + 0.06, Bc[2] + tg[2] * ew]));
     const T = F.S(a0 + side * (0.16 + 0.7 * eb) + tw, -1.16 + 0.5 * eb - 0.06 * eu, 1.74 - 0.3 * eb + 0.06 * eu);
     const C = [(L0.x + R0.x + T.x) / 3, (L0.y + R0.y + T.y) / 3];
     const M = (p, q, k, o) => { const x = lerp(p.x, q.x, k), y = lerp(p.y, q.y, k), d = Math.hypot(x - C[0], y - C[1]) || 1; return [x + (x - C[0]) / d * o, y + (y - C[1]) / d * o]; };
@@ -599,14 +604,19 @@ export function makeFox3(res = 2, seed = 5) {
   // the near foreleg and paw, again, over the body: standing, down the chest when sitting, a paw on the heart, a wave, a flourish
   function foreNear(g, Rg) {
     const B = Rg.bones, L = Rg.legs, curl = Rg.raw.curl, bf = B.foreNear, sk = Rg.raw.sitK * (1 - Rg.raw.lie) * (1 - clamp(Rg.raw.arm * 2));
-    const pts = sk > 0.5 ? [L2(bf.R, bf.E, 0.35), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B] : [L2(bf.E, bf.K, 0.05), L2(bf.E, bf.K, 0.55), bf.K, bf.B];
-    const ws = sk > 0.5 ? [44, 42, 40, 38, 36] : [42, 40, 38, 36];
+    const pts = [L2(bf.R, bf.E, lerp(0.85, 0.35, sk)), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [lerp(42, 44, sk), lerp(41, 42, sk), 40, 38, 36];
     const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
     g.save(); g.globalAlpha *= 1 - curl;
     const up = Rg.raw.arm > 0.05 ? [L2(bf.R, bf.E, 0.6), L2(bf.E, bf.K, 0.2)] : [pts[0], L2(pts[0], pts[1], 0.6)];
     faded(g, bx, up[0], up[1], (o) => { penLine(o, ls.open, { w: 2.4, alpha: 0.75, seed: s(65) }); legFill(o, { ...bf, pts, ws }, false, Rg.pb); });
+    pawShadow(g, Rg, L.foreNear);
     drawPaw(g, L.foreNear, false, 1.05);
     g.restore();
+  }
+  // a soft contact shadow where a front paw stands on the wrapped tail
+  function pawShadow(g, Rg, Lg) {
+    const k = clamp((Rg.wrap - 0.3) / 0.4) * Rg.raw.sitK * (1 - Rg.raw.curl) * (1 - clamp(Rg.raw.arm * 2)); if (k < 0.01) return;
+    pool(g, Lg.B[0] + 4, Lg.B[1] + 12, 30, 9, SHADOW, 0.32 * k);
   }
   function paint(g, Rg, layer) {
     const back = layer !== 'front', front = layer !== 'back';
@@ -629,16 +639,21 @@ export function makeFox3(res = 2, seed = 5) {
         g.restore();
       }
       drawHaunch(g, Rg);
-      g.save(); g.globalAlpha *= (1 - 0.6 * curl) * (1 - 0.75 * Rg.raw.sitK * (1 - Rg.raw.lie)); drawPaw(g, L.hindNear, false); g.restore();
+      g.save(); g.globalAlpha *= (1 - 0.6 * curl) * (1 - clamp(Rg.raw.sitK * 1.7) * (1 - Rg.raw.lie)); drawPaw(g, L.hindNear, false); g.restore();
       if (behind && curl < 0.5) foreNear(g, Rg);
       if (curl < 0.5) drawHead(g, Rg);
       if (wrapK > 0) {
         if (curl >= 0.5) drawHead(g, Rg);
-        drawTail(g, Rg, Math.floor(lerp(TAIL_N, TAIL_N * lerp(0.34, 0.16, curl), wrapK)));
-        // sitting: the far front paw rests on the wrapped tail too
-        if (Rg.raw.sitK > 0.5 && curl < 0.3 && Rg.raw.lie < 0.3) { const bf = B.foreFar, pts = [L2(bf.R, bf.E, 0.4), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [42, 40, 38, 36, 34];
+        // the part of the tail that has come round in front: only that is drawn over the legs and haunch
+        { let from = Math.floor(lerp(TAIL_N, TAIL_N * lerp(0.34, 0.16, curl), wrapK));
+          if (curl < 0.5) { const hx = bodyPt(Rg.pb, HJ)[0] + 20; while (from < TAIL_N && Rg.tail[from][0] < hx) from++; }
+          drawTail(g, Rg, from); }
+        // sitting: both front paws stand ON the wrapped tail (the far one redrawn over it here, the near one in the front layer)
+        const kf = clamp(wrapK * 3) * clamp(1 - curl / 0.3) * clamp(1 - Rg.raw.lie / 0.3);
+        if (kf > 0.001) { const bf = B.foreFar, pts = [L2(bf.R, bf.E, 0.4), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [42, 40, 38, 36, 34];
           const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
-          g.save(); g.globalAlpha *= clamp((Rg.raw.sitK - 0.5) * 2);
+          g.save(); g.globalAlpha *= kf;
+          pawShadow(g, Rg, L.foreFar);
           faded(g, bx, pts[0], L2(pts[0], pts[1], 0.7), (o) => { penLine(o, ls.open, { w: 2.2, alpha: 0.6, seed: s(67) }); legFill(o, { ...bf, pts, ws }, true, Rg.pb); });
           drawPaw(g, L.foreFar, true); g.restore(); }
       } else if (curl >= 0.5) drawHead(g, Rg);
