@@ -38,7 +38,15 @@ very end.
 | Pause after narration | 0.8–1.0 s | |
 | Pause at the turning point or after the lesson | 1.2–1.3 s at most | |
 | Pauses in the goodnight scene | 1.5 s | |
-| Pause after the final whisper | 30 s | |
+| Pause after the final whisper | sets the total to about 510 s (see below) | |
+
+## Long music tail (YouTube mid-roll rule)
+
+Every film must run past 8 minutes so YouTube allows mid-roll ads. The final whisper's `pause` sets
+the length: choose it so the timeline's `duration` comes out at **about 510 s** (just over 8½ minutes).
+That pause = 510 − 6 (tts.py's tail) − the whisper's `end` time in timeline.json. The extra time is a calm,
+music-only ending over the sleeping scene; the story itself is not stretched. (The Fox and the Crow: whisper ends at
+307.4 s, pause 196.5 s, total 509.9 s.)
 
 ## The narrator: a grandfather by the fire
 

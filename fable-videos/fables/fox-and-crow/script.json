@@ -2,181 +2,45 @@
   "title": "The Fox and the Crow",
   "source": "Aesop's Fables (public domain), gently retold for bedtime",
   "lines": [
-    {
-      "id": "n01",
-      "scene": "s1_morning",
-      "speaker": "narrator",
-      "pause": 1.6,
-      "text": "Once upon a time, in a sunny meadow at the edge of the woods, there lived a shiny black crow."
-    },
-    {
-      "id": "n02",
-      "scene": "s1_morning",
-      "speaker": "narrator",
-      "pause": 1.4,
-      "text": "One bright afternoon, the crow spotted something wonderful on a windowsill. A little piece of golden cheese!"
-    },
-    {
-      "id": "n03",
-      "scene": "s1_morning",
-      "speaker": "narrator",
-      "pause": 1.6,
-      "text": "She snatched it up in her beak, flapped away, and settled high on the branch of a tall old oak tree."
-    },
-    {
-      "id": "c01",
-      "scene": "s1_morning",
-      "speaker": "narrator",
-      "pause": 1.8,
-      "text": "Mmmmm... she thought. What a lovely supper this will be.",
-      "speech": "she thought. What a lovely supper this will be.",
-      "hum": {
-        "phonemes": "mmmmm",
-        "seconds": 1.1,
-        "gap": 0.35
-      }
-    },
-    {
-      "id": "n04",
-      "scene": "s2_fox",
-      "speaker": "narrator",
-      "pause": 1.4,
-      "text": "Just then, a fox came trotting along the path. His nose twitched. Sniff, sniff. He smelled the cheese."
-    },
-    {
-      "id": "n05",
-      "scene": "s2_fox",
-      "speaker": "narrator",
-      "pause": 1.4,
-      "text": "He looked up, and there it was, way up high, in the crow's beak. And the fox began to think of a clever plan."
-    },
-    {
-      "id": "f01",
-      "scene": "s2_fox",
-      "speaker": "fox",
-      "pause": 1.2,
-      "text": "Good afternoon, Miss Crow! My, my... how beautiful you look today."
-    },
-    {
-      "id": "f02",
-      "scene": "s2_fox",
-      "speaker": "fox",
-      "pause": 1.2,
-      "text": "Your feathers shine like the night sky. And your eyes sparkle, like two little stars."
-    },
-    {
-      "id": "n06",
-      "scene": "s2_fox",
-      "speaker": "narrator",
-      "pause": 1.4,
-      "text": "The crow fluffed up her feathers. She had never heard such lovely words."
-    },
-    {
-      "id": "f03",
-      "scene": "s2_fox",
-      "speaker": "fox",
-      "pause": 1.4,
-      "text": "A bird so beautiful must surely have the sweetest voice in all the woods. Oh, if only I could hear you sing, just once..."
-    },
-    {
-      "id": "n07",
-      "scene": "s3_song",
-      "speaker": "narrator",
-      "pause": 1.2,
-      "text": "The crow felt so proud. She lifted her head, opened her beak wide, and sang out..."
-    },
-    {
-      "id": "c02",
-      "scene": "s3_song",
-      "speaker": "crow",
-      "pause": 2.2,
-      "text": "Caw! Caw! Caaaw!"
-    },
-    {
-      "id": "n08",
-      "scene": "s3_song",
-      "speaker": "narrator",
-      "pause": 1.6,
-      "text": "And down, down, down fell the cheese... right into the fox's waiting paws."
-    },
-    {
-      "id": "f04",
-      "scene": "s3_song",
-      "speaker": "fox",
-      "pause": 1.2,
-      "text": "Thank you, Miss Crow! You do have a voice. But next time, little one, be careful who you listen to."
-    },
-    {
-      "id": "f05",
-      "scene": "s3_song",
-      "speaker": "fox",
-      "pause": 1.6,
-      "text": "Sweet words can be lovely... but they are not always true."
-    },
-    {
-      "id": "n09",
-      "scene": "s3_song",
-      "speaker": "narrator",
-      "pause": 2.0,
-      "text": "And with a swish of his bushy tail, the fox trotted off into the woods."
-    },
-    {
-      "id": "n10",
-      "scene": "s4_lesson",
-      "speaker": "narrator",
-      "pause": 1.6,
-      "text": "The crow sat on her branch for a long while, thinking."
-    },
-    {
-      "id": "c03",
-      "scene": "s4_lesson",
-      "speaker": "crow",
-      "pause": 1.6,
-      "text": "Hmm. I was so busy listening to nice words, that I forgot to hold on to my supper."
-    },
-    {
-      "id": "n11",
-      "scene": "s4_lesson",
-      "speaker": "narrator",
-      "pause": 1.4,
-      "text": "But the crow was not sad for long. Because now she knew something very important."
-    },
-    {
-      "id": "n12",
-      "scene": "s4_lesson",
-      "speaker": "narrator",
-      "pause": 2.0,
-      "text": "Be kind to everyone, and listen to everyone... but think for yourself. And never let a little flattery make you forget what matters."
-    },
-    {
-      "id": "n13",
-      "scene": "s5_goodnight",
-      "speaker": "narrator",
-      "pause": 2.0,
-      "text": "The sun went down, painting the sky pink and gold. The crow flew home to her cosy nest, and tucked her head under her soft black wing."
-    },
-    {
-      "id": "n14",
-      "scene": "s5_goodnight",
-      "speaker": "narrator",
-      "pause": 2.0,
-      "text": "Far away in the woods, the fox curled up in his den, his bushy tail wrapped around him like a blanket."
-    },
-    {
-      "id": "n15",
-      "scene": "s5_goodnight",
-      "speaker": "narrator",
-      "pause": 2.6,
-      "text": "The stars came out. The meadow grew quiet. And everyone, big and small, drifted off to sleep."
-    },
-    {
-      "id": "n16",
-      "scene": "s5_goodnight",
-      "speaker": "narrator",
-      "pause": 30.0,
-      "text": "Goodnight, little one. Sweet dreams.",
-      "voice": "whisper",
-      "speech": "[whispers] Goodnight, little one... [softly] Sweet dreams."
-    }
+    {"id": "n01", "scene": "s1_morning", "speaker": "narrator", "pause": 0.5, "text": "Once upon a time, on a warm summer morning, when the meadow was full of buttercups and the bees were humming...", "speech": "[warm, smiling storytelling] Once upon a time, on a warm summer morning, [full of wonder] when the meadow was full of buttercups and the bees were humming,"},
+    {"id": "n02", "scene": "s1_morning", "speaker": "narrator", "pause": 1.0, "text": "there lived a shiny black crow. Her feathers gleamed like a brand new pair of boots, and she was very, very proud of them.", "speech": "[delighted, playful storytelling] there lived a shiny black crow! [amused, with a twinkle] Her feathers gleamed like a brand new pair of boots, and she was very, very proud of them!"},
+    {"id": "n03", "scene": "s1_morning", "speaker": "narrator", "pause": 0.9, "text": "Every morning, the farmer's wife put out crumbs for the birds on her kitchen windowsill. But this morning, beside the crumbs, there was something special.", "speech": "[cheerful storytelling] Every morning the farmer's wife put out crumbs for the birds on her kitchen windowsill, [playful, full of wonder] but this morning, beside the crumbs, there was something special!"},
+    {"id": "n04", "scene": "s1_morning", "speaker": "narrator", "pause": 0.9, "text": "A little piece of golden cheese! Round and shiny, and smelling simply wonderful.", "speech": "[delighted storytelling] A little piece of golden cheese! [playful] Round and shiny and smelling simply wonderful!"},
+    {"id": "n05", "scene": "s1_morning", "speaker": "narrator", "pause": 0.9, "text": "The crow swooped down, snatched it up in her beak, and flapped away to the very top of a tall old oak tree.", "speech": "[excited, lively storytelling] The crow swooped down, snatched it up in her beak, [playful] and flapped away to the very top of a tall old oak tree!"},
+    {"id": "n06", "scene": "s1_morning", "speaker": "narrator", "pause": 1.2, "text": "There she sat, wiggling her tail feathers with joy. She couldn't say a single word, of course, because her beak was full of cheese!", "speech": "[amused storytelling] There she sat, wiggling her tail feathers with joy! [giggling, teasing] She couldn't say a single word of course, because her beak was full of cheese!"},
+
+    {"id": "n07", "scene": "s2_fox", "speaker": "narrator", "pause": 0.9, "text": "Just then, a fox came trotting along the path, with a bushy red tail, and a very clever twinkle in his eye.", "speech": "[cheerful storytelling] Just then a fox came trotting along the path, with a bushy red tail [playful, with a twinkle] and a very clever twinkle in his eye!"},
+    {"id": "n08", "scene": "s2_fox", "speaker": "narrator", "pause": 0.8, "text": "His nose twitched. Sniff, sniff. Sniff, sniff. He looked up, and there it was, way up high, in the crow's beak!", "speech": "[playful storytelling] His nose twitched! Sniff, sniff. Sniff, sniff. [delighted] He looked up, and there it was, way up high in the crow's beak!"},
+    {"id": "f01", "scene": "s2_fox", "speaker": "fox", "pause": 0.7, "text": "Oh my! What a delicious smell... I mean, what a delightful morning!", "speech": "[sniffing, delighted] Oh my! What a delicious smell... [quickly, smoothly correcting himself] I mean, what a delightful morning!"},
+    {"id": "n09", "scene": "s2_fox", "speaker": "narrator", "pause": 0.9, "text": "The fox sat down, curled his tail neatly around his paws, and put on his very best smile.", "speech": "[amused, with a twinkle] The fox sat down, curled his tail neatly around his paws, [playful] and put on his very best smile."},
+
+    {"id": "f02", "scene": "s3_flattery", "speaker": "fox", "pause": 0.7, "text": "Good morning, Miss Crow! My, my, how beautiful you look today!", "speech": "[charming, silky] Good morning, Miss Crow! [admiring, playful] My, my, how beautiful you look today!"},
+    {"id": "n10", "scene": "s3_flattery", "speaker": "narrator", "pause": 0.8, "text": "The crow said nothing, of course. But she did sit up a little taller.", "speech": "[amused storytelling] The crow said nothing, of course, [teasing] but she did sit up a little taller!"},
+    {"id": "f03", "scene": "s3_flattery", "speaker": "fox", "pause": 0.7, "text": "Your feathers shine like the night sky. And your eyes sparkle, like two little stars.", "speech": "[silky, admiring] Your feathers shine like the night sky, [dreamy, flattering] and your eyes sparkle like two little stars."},
+    {"id": "n11", "scene": "s3_flattery", "speaker": "narrator", "pause": 0.8, "text": "The crow fluffed up her feathers, and turned this way, and that way, so the sunshine could catch them.", "speech": "[giggling storytelling] The crow fluffed up her feathers, [playful] and turned this way and that way, so the sunshine could catch them!"},
+    {"id": "f04", "scene": "s3_flattery", "speaker": "fox", "pause": 0.7, "text": "And such an elegant beak! Such dainty feet! Such a magnificent tail! Why, you must be the queen of all the birds!", "speech": "[gasps, admiring] And such an elegant beak! Such dainty feet! [more and more excited] Such a magnificent tail! [playful, grand] Why, you must be the queen of all the birds!"},
+    {"id": "n12", "scene": "s3_flattery", "speaker": "narrator", "pause": 0.8, "text": "Now the crow was puffed up as round as a ball. She had never heard such lovely words in all her life.", "speech": "[amused, with a twinkle] Now the crow was puffed up as round as a ball! [playful storytelling] She had never heard such lovely words in all her life."},
+    {"id": "f05", "scene": "s3_flattery", "speaker": "fox", "pause": 1.0, "text": "A bird so beautiful must surely have the sweetest voice in all the woods. Oh, if only I could hear you sing, just once...", "speech": "[silky, sly, charming] A bird so beautiful must surely have the sweetest voice in all the woods! [dreamy sigh, pleading sweetly] Oh, if only I could hear you sing, just once..."},
+
+    {"id": "n13", "scene": "s4_song", "speaker": "narrator", "pause": 0.6, "text": "Well! The crow could not resist. She lifted her head, she closed her eyes, she opened her beak wide, and...", "speech": "[playful storytelling] Well! The crow could not resist! [building excitement] She lifted her head, she closed her eyes, she opened her beak wide, [pause] and..."},
+    {"id": "c01", "scene": "s4_song", "speaker": "crow", "pause": 0.7, "text": "Caw! Caw! Caaaw!", "speech": "[proudly, dramatic, loud and croaky, singing] Caw! Caw! Caaaw!"},
+    {"id": "n14", "scene": "s4_song", "speaker": "narrator", "pause": 0.8, "text": "Plop! Down, down, down fell the cheese, right into the fox's waiting paws.", "speech": "[gasps] Plop! [playful storytelling] Down, down, down fell the cheese, [amused] right into the fox's waiting paws!"},
+    {"id": "c02", "scene": "s4_song", "speaker": "crow", "pause": 0.7, "text": "Oh! Oh no! My cheese! My beautiful breakfast!", "speech": "[gasps] Oh! [dramatic, dismayed] Oh no! My cheese! [wailing, comically dramatic] My beautiful breakfast!"},
+    {"id": "f06", "scene": "s4_song", "speaker": "fox", "pause": 0.6, "text": "Thank you, Miss Crow! You do have a voice. A very loud one!", "speech": "[delighted, chuckling] Thank you, Miss Crow! [teasing, playful] You do have a voice, a very loud one!"},
+    {"id": "f07", "scene": "s4_song", "speaker": "fox", "pause": 0.6, "text": "But here is a little secret, for your trouble. When somebody says lovely things just to get something from you, be careful.", "speech": "[warm, kindly] But here is a little secret for your trouble. [gentle, wise] When somebody says lovely things just to get something from you, be careful."},
+    {"id": "f08", "scene": "s4_song", "speaker": "fox", "pause": 0.8, "text": "Sweet words are lovely to hear. But they are not always true.", "speech": "[gentle, with a smile] Sweet words are lovely to hear, [knowing, playful] but they are not always true."},
+    {"id": "n15", "scene": "s4_song", "speaker": "narrator", "pause": 1.2, "text": "And with a swish of his bushy tail, and a polite little bow, the fox trotted off into the woods, munching happily.", "speech": "[amused storytelling] And with a swish of his bushy tail and a polite little bow, [playful] the fox trotted off into the woods, munching happily!"},
+
+    {"id": "n16", "scene": "s5_lesson", "speaker": "narrator", "pause": 0.8, "text": "The crow sat on her branch for a long while, thinking.", "speech": "[warm, gentle storytelling] The crow sat on her branch for a long while, [thoughtful] thinking."},
+    {"id": "c03", "scene": "s5_lesson", "speaker": "crow", "pause": 0.7, "text": "Well! I was so busy listening to sweet words, that I forgot to hold on to my breakfast.", "speech": "[sighs] Well! [sheepish, a little embarrassed] I was so busy listening to sweet words, that I forgot to hold on to my breakfast."},
+    {"id": "c04", "scene": "s5_lesson", "speaker": "crow", "pause": 0.8, "text": "Next time, I shall eat my breakfast first, and do my singing afterwards!", "speech": "[brightening, proud and funny] Next time, I shall eat my breakfast first, [giggles] and do my singing afterwards!"},
+    {"id": "n17", "scene": "s5_lesson", "speaker": "narrator", "pause": 0.9, "text": "And she laughed at herself, a big croaky laugh, and felt much better.", "speech": "[amused, warm storytelling] And she laughed at herself, a big croaky laugh, [delighted] and felt much better!"},
+    {"id": "n18", "scene": "s5_lesson", "speaker": "narrator", "pause": 1.3, "text": "Then she flew down to the windowsill, where the farmer's wife had left fresh crumbs, and had a lovely breakfast after all.", "speech": "[cheerful storytelling] Then she flew down to the windowsill where the farmer's wife had left fresh crumbs, [warm, smiling] and had a lovely breakfast after all!"},
+
+    {"id": "n19", "scene": "s6_goodnight", "speaker": "narrator", "pause": 1.5, "text": "That evening, the sun went down, painting the sky pink and gold, and the crow flew home to her cosy nest, and tucked her head under her soft black wing.", "speech": "[warm, happy storytelling] That evening the sun went down, painting the sky pink and gold, [warm, smiling] and the crow flew home to her cosy nest and tucked her head under her soft black wing."},
+    {"id": "n20", "scene": "s6_goodnight", "speaker": "narrator", "pause": 1.5, "text": "Far away in the woods, the fox curled up in his den, with his bushy tail wrapped around him like a blanket.", "speech": "[warm, smiling storytelling] Far away in the woods the fox curled up in his den, [sighs happily] with his bushy tail wrapped around him like a blanket."},
+    {"id": "n21", "scene": "s6_goodnight", "speaker": "narrator", "pause": 1.5, "text": "Because sweet words are lovely to hear. But a wise little bird thinks for herself, and holds on to what matters.", "speech": "[tender storytelling] Because sweet words are lovely to hear, [warm, smiling] but a wise little bird thinks for herself, and holds on to what matters."},
+    {"id": "n22", "scene": "s6_goodnight", "speaker": "narrator", "pause": 1.5, "speed_scale": 0.95, "text": "The stars are twinkling. The meadow is quiet. Now it's time for you to close your eyes, too.", "speech": "[tender storytelling] The stars are twinkling. The meadow is quiet. [warm, smiling] Now it's time for you to close your eyes, too."},
+    {"id": "n23", "scene": "s6_goodnight", "speaker": "narrator", "voice": "whisper", "pause": 196.5, "speed_scale": 0.92, "text": "Goodnight, little one. Sweet dreams.", "speech": "[whispers] Goodnight, little one... [whispers] Sweet dreams."}
   ]
 }
