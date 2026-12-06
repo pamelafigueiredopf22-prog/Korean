@@ -59,6 +59,16 @@ function limb(pts, ws, seg = 5) {
   return { shape: Lf.concat(tip, Rt.slice().reverse(), root), left: Lf, right: Rt, line: c };
 }
 function ribbonPts(line, w0, w1) { const c = smooth(line, false, 6), L = [], R = []; for (let i = 0; i < c.length; i++) { const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, w = lerp(w0, w1, i / (c.length - 1)) / 2; L.push([c[i][0] - dy / d * w, c[i][1] + dx / d * w]); R.push([c[i][0] + dy / d * w, c[i][1] - dx / d * w]); } return smooth(L.concat(R.reverse()), true, 1); }
+// draw() into a full-canvas layer, then lay it down fading in from a0 (transparent) to a1 (opaque), in local units
+let FADE_C = null;
+function faded(g, a0, a1, draw) {
+  const c = g.canvas; if (!FADE_C) FADE_C = document.createElement('canvas');
+  FADE_C.width = c.width; FADE_C.height = c.height; const o = FADE_C.getContext('2d');
+  o.setTransform(g.getTransform()); o.save(); draw(o); o.restore();
+  o.globalCompositeOperation = 'destination-in'; const gr = o.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); o.fillStyle = gr; o.fillRect(-9000, -9000, 18000, 18000);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(FADE_C, 0, 0); g.restore();
+}
 function hullPts(pts) {
   const p = pts.map((q) => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
   const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
@@ -283,8 +293,8 @@ export function makeTortoise2(o, res = 2, seed = 3) {
     g.fillStyle = rgba(INK, 0.7); for (const [x, y] of [[-67, -7], [-60, -9.5]]) { g.beginPath(); g.ellipse(x, y, 1.8, 1.3, -0.3, 0, TAU); g.fill(); }
     // eyes: buttons under heavy, kind lids (closed: sleepy; crescents: smiling)
     const es = { open: 1 - slp, big: sur, happy: hap };
-    eye(g, -42, -16, 10, es, { sx: 0.68, lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
-    eye(g, -10, -13, 13, es, { lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
+    eye(g, -39, -15, 12.5, es, { lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
+    eye(g, -3, -13, 12.5, es, { lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
     if (hap < 0.5) pen(g, [[-26, 2], [-12, 5], [0, 1]], { w: 1.2, a: 0.3, seed: 44, f: 1 });            // the soft under-eye wrinkle
     pen(g, SKULL, { closed: true, w: 2.5, a: 0.8, seed: 45, f: 2, weight: (t) => (0.45 + 0.7 * Math.max(0, Math.sin(t * TAU * 2 + 0.3))) * (t > 0.3 && t < 0.42 ? 0.3 : 1) });
   }
@@ -365,10 +375,10 @@ export function makeTortoise2(o, res = 2, seed = 3) {
 export const HARE2 = {
   A: { key: 'A', name: 'A  Golden Sprinter: lanky, natural',
     fur: '#c98f50', light: '#ecc088', dark: '#8c5a30', tip: '#2f221b', cream: '#f8eed9', earIn: '#f1bfae', nose: '#df8a86', shadow: '#76401f', blush: '#ee8c84',
-    hatch: '#7a4520', earLen: 236, earW: 54, headK: 1.06, ruff: 0.8, chub: 0, flop: 0, scarf: null },
+    hatch: '#7a4520', earLen: 222, earW: 68, headK: 1.06, ruff: 0.8, chub: 0, flop: 0, scarf: null },
   B: { key: 'B', name: 'B  Cheeky Plush: fluffy, a red neckerchief',
     fur: '#c47c46', light: '#eab07a', dark: '#87502a', tip: '#2f221b', cream: '#f8eed9', earIn: '#f3c2b2', nose: '#e08c88', shadow: '#723c1c', blush: '#ef8a82',
-    hatch: '#74401c', earLen: 196, earW: 66, headK: 1.22, ruff: 1.4, chub: 1, flop: 1, scarf: ['#c9503e', '#f4e6cc'] },
+    hatch: '#74401c', earLen: 192, earW: 78, headK: 1.22, ruff: 1.4, chub: 1, flop: 1, scarf: ['#c9503e', '#f4e6cc'] },
 };
 
 export function makeHare2(o, res = 2, seed = 7) {
@@ -389,21 +399,21 @@ export function makeHare2(o, res = 2, seed = 7) {
   const N = [-77, 3];   // the nose
   function ear(g, side, st) {
     const near = side > 0, sur = st.surprise || 0, slp = st.sleepy || 0, hap = st.happy || 0;
-    const base = near ? [26, -54] : [-10, -61];
-    let a = -Math.PI / 2 + (near ? 0.3 : 0.06);
+    const base = near ? [26, -44] : [-12, -50];
+    let a = -Math.PI / 2 + (near ? 0.26 : -0.04);
     a += (near ? -0.18 : -0.1) * sur + (near ? 0.95 : 0.78) * slp + 0.12 * hap;
     const L = o.earLen * (1 + 0.07 * sur) * (near ? 1 : 0.96), Wd = o.earW * (near ? 1 : 0.86);
     const flop = o.flop * (near ? 1 : 0) * (1 - sur) * (1 - slp);
     const cl = [], n = 16;
     let p = base.slice(), ang = a;
-    for (let i = 0; i <= n; i++) { const t = i / n; cl.push(p.slice()); const bend = 0.05 * (near ? 1 : -0.5) + (t > 0.56 ? flop * -0.62 : 0);
+    for (let i = 0; i <= n; i++) { const t = i / n; cl.push(p.slice()); const bend = (near ? 0.07 : -0.05) + (t > 0.56 ? flop * -0.62 : 0);
       ang += bend * (1 / n) * 6; p = [p[0] + Math.cos(ang) * L / n, p[1] + Math.sin(ang) * L / n]; }
-    const prof = (t) => t < 0.4 ? lerp(0.74, 1, Math.sin((t / 0.4) * Math.PI / 2)) : Math.pow(Math.max(0, 1 - ((t - 0.4) / 0.6) ** 2.2), 0.62);
+    const prof = (t) => t < 0.14 ? lerp(1.32, 0.9, ease(t / 0.14)) : t < 0.45 ? lerp(0.9, 1, Math.sin(((t - 0.14) / 0.31) * Math.PI / 2)) : Math.sqrt(Math.max(0, 1 - ((t - 0.45) / 0.55) ** 2.4));
     const Lf = [], Rt = [];
     for (let i = 0; i <= n; i++) { const t = i / n, q = cl[i], q2 = cl[Math.min(n, i + 1)], q1 = cl[Math.max(0, i - 1)], dx = q2[0] - q1[0], dy = q2[1] - q1[1], d = Math.hypot(dx, dy) || 1, w = Wd / 2 * prof(t);
       Lf.push([q[0] + dy / d * w, q[1] - dx / d * w]); Rt.push([q[0] - dy / d * w, q[1] + dx / d * w]); }
     const shape = smooth(Lf.concat(Rt.slice().reverse()), true, 3);
-    fillWith(g, shape, furF, base[0], base[1]); if (!near) glaze(g, shape, cl[8][0], cl[8][1], 30, 120, o.dark, 0.6);
+    fillWith(g, shape, furF, 0, 0); if (!near) glaze(g, shape, cl[8][0], cl[8][1], 30, 120, o.dark, 0.6);
     g.save(); path(g, shape); g.clip();
     if (near) { // the pink inside, with a cream fringe of hair along its edges
       const In = [], Ir = []; for (let i = 2; i <= n - 2; i++) { const t = i / n, k = 0.6 * prof(t); In.push(L2(cl[i], Lf[i], k * 0.95)); Ir.push(L2(cl[i], Rt[i], k * 0.7)); }
@@ -413,16 +423,28 @@ export function makeHare2(o, res = 2, seed = 7) {
       pool(g, cl[4][0], cl[4][1], 18, 30, '#d98f80', 0.25);
     }
     // the black tip, soft-edged
-    const tb = cl[Math.round(n * 0.78)], te = cl[n], tq = L2(tb, te, 0.35), gr = g.createLinearGradient(tb[0], tb[1], tq[0], tq[1]);
-    gr.addColorStop(0, rgba(o.tip, 0)); gr.addColorStop(1, rgba(o.tip, 0.93)); g.fillStyle = gr; g.fillRect(-600, -900, 1200, 1200);
+    const tb = cl[Math.round(n * 0.8)], te = cl[n], tq = L2(tb, te, 0.45), gr = g.createLinearGradient(tb[0], tb[1], tq[0], tq[1]);
+    gr.addColorStop(0, rgba(o.tip, 0)); gr.addColorStop(1, rgba(o.tip, 0.85)); g.fillStyle = gr; g.fillRect(-600, -900, 1200, 1200);
     g.restore();
     form(g, shape, { shadow: o.shadow, sa: near ? 0.3 : 0.45, sw: 14, sdx: near ? -5 : -3, light: near ? 0.25 : 0 });
-    furEdge(g, shape, { color: o.fur, count: 30, len: 6, width: 1.3, alpha: 0.5, seed: s(21 + side) });
-    pen(g, shape.slice(0, Math.floor(shape.length * 0.94)), { w: 2.2, a: 0.78, seed: s(22 + side), f: 2 });
+    furEdge(g, shape, { color: o.fur, count: 80, len: 8, width: 1.5, alpha: 0.7, seed: s(21 + side), skip: (x, y) => Math.hypot(x - base[0], y - base[1]) < L * 0.2 });
+    if (near) furEdge(g, shape, { color: o.cream, count: 30, len: 7, width: 1.5, alpha: 0.7, seed: s(24), skip: (x, y) => Math.hypot(x - base[0], y - base[1]) < L * 0.25 });
+    const k0 = Math.floor(shape.length * 0.13), k1 = Math.floor(shape.length * 0.87);
+    pen(g, shape.slice(k0, k1), { w: 2.2, a: 0.75, seed: s(22 + side), f: 2, weight: (t) => Math.min(1, t * 5, (1 - t) * 5) * (0.5 + 0.5 * Math.sin(t * TAU * 2 + 1)) });
+    return { shape, base, cl, L };
+  }
+  function earGeo(side, st) { const near = side > 0, sur = st.surprise || 0, slp = st.sleepy || 0, hap = st.happy || 0, base = near ? [26, -44] : [-12, -50];
+    let a = -Math.PI / 2 + (near ? 0.26 : -0.04) + (near ? -0.18 : -0.1) * sur + (near ? 0.95 : 0.78) * slp + 0.12 * hap; const L = o.earLen * (1 + 0.07 * sur) * (near ? 1 : 0.96), cl = []; let p = base.slice();
+    for (let i = 0; i <= 16; i++) { cl.push(p.slice()); a += (near ? 0.07 : -0.05) * 6 / 16; p = [p[0] + Math.cos(a) * L / 16, p[1] + Math.sin(a) * L / 16]; } return { base, cl, L }; }
+  // the root of an ear, painted again over the head so the ear grows out of the skull fur (no seam, no outline)
+  function earRoot(g, E) {
+    const up = E.cl[Math.round(E.cl.length * 0.3)];
+    faded(g, up, E.base, (q) => { q.save(); path(q, E.shape); q.clip(); q.globalAlpha = 1; drawSprite(q, furF); q.restore(); });
+    furEdge(g, E.shape, { color: o.fur, count: 20, len: 9, width: 1.6, alpha: 0.6, seed: s(26), skip: (x, y) => Math.hypot(x - E.base[0], y - E.base[1]) > E.L * 0.3 });
   }
   function head(g, st = {}) {
     const hap = st.happy || 0, sur = st.surprise || 0, slp = st.sleepy || 0, m = clamp(st.mouth || 0);
-    ear(g, -1, st); ear(g, 1, st);
+    ear(g, -1, st); ear(g, 1, st);   // behind the head first; again below, fading in over the skull fur
     // the head: fur, the cream lower face, eye rings, light on the brow, rosy cheeks
     fillWith(g, HEAD, furF, 0, 0);
     g.save(); path(g, HEAD); g.clip();
@@ -439,13 +461,15 @@ export function makeHare2(o, res = 2, seed = 7) {
     furEdge(g, HEAD, { color: '#d9c4a4', count: 40, len: 10, width: 1.2, alpha: 0.6, seed: s(28), skip: (x, y) => y < 24 || x < -50, inner: 0.2 });
     furEdge(g, HEAD, { color: o.fur, count: 60, len: 8, width: 1.6, alpha: 0.65, seed: s(31), skip: (x, y) => y > 12 });
     // ONE ink line round the head (broken under the chin, where the fluff is)
-    pen(g, HEAD, { closed: true, w: 2.5, a: 0.8, seed: s(32), f: 2, weight: (t) => { const q = HEAD[Math.floor(t * (HEAD.length - 1))]; return (q[1] > 20 && q[0] > -40 ? 0.22 : 1) * (0.45 + 0.7 * Math.max(0, Math.sin(t * TAU * 2 + 1))); } });
+    pen(g, HEAD, { closed: true, w: 2.5, a: 0.8, seed: s(32), f: 2, weight: (t) => { const q = HEAD[Math.floor(t * (HEAD.length - 1))]; return (q[1] > 20 && q[0] > -40 ? (st.onBody ? 0 : 0.22) : (st.onBody && q[0] > 40 && q[1] > -10 ? 0.15 : 1)) * (0.45 + 0.7 * Math.max(0, Math.sin(t * TAU * 2 + 1))); } });
+    for (const sd of [-1, 1]) { const E = earGeo(sd, st), d = [E.cl[2][0] - E.base[0], E.cl[2][1] - E.base[1]], k = Math.hypot(...d);
+      faded(g, [E.base[0] - d[0] / k * 4, E.base[1] - d[1] / k * 4], E.cl[5], (q) => ear(q, sd, st)); }
     // the muzzle: a soft line where the whisker pads stand out
     pen(g, [[-70, 36], [-60, 39], [-48, 36], [-40, 28]], { w: 1.4, a: 0.35, seed: s(33) });
     // eyes: big buttons with a pale ring (a hare mark)
     const es = { open: 1 - slp, big: sur, happy: hap };
-    eye(g, -36, -12, 13, es, { sx: 0.72, ring: o.cream });
-    eye(g, 18, -10, 16.5, es, { ring: o.cream });
+    eye(g, -31, -11, 15, es, {});
+    eye(g, 17, -10, 15, es, {});
     // the nose: a soft pink heart, the split lip below it
     g.save(); g.translate(N[0], N[1]); g.fillStyle = o.nose;
     g.beginPath(); g.moveTo(-8, -4); g.bezierCurveTo(-9, -10, 9, -11, 9, -4); g.quadraticCurveTo(7, 3, 0, 6); g.quadraticCurveTo(-7, 3, -8, -4); g.fill();
@@ -481,23 +505,34 @@ export function makeHare2(o, res = 2, seed = 7) {
   const HC = cp([46, -88]), HR = [66 + 8 * C, 62 + 4 * C];
   const FOOT = smooth([[120, -34], [100, -42], [64, -32], [20, -27], [-24, -25], [-46, -21], [-56, -11], [-52, -1], [-30, 2], [40, 2], [104, 1], [124, -12]].map(([x, y]) => [cx(x), y]), true, 4);
   function foreleg(g, near) {
-    const dx = near ? 0 : 24, pts = [[-40 + dx, -176 * KY], [-42 + dx, -110 * KY], [-52 + dx, -44], [-60 + dx, -12]];
-    const ls = limb(pts, [58 + 8 * C, 38 + 8 * C, 29 + 6 * C, 26 + 6 * C]);
-    fillWith(g, ls.shape, furF, 0, -120); if (!near) { g.save(); path(g, ls.shape); g.clip(); g.fillStyle = rgba(o.shadow, 0.35); g.fillRect(-200, -400, 400, 420); g.restore(); }
-    g.save(); path(g, ls.shape); g.clip(); // cream down the front of the leg
-    g.save(); path(g, ls.left.concat(ls.left.map(([x, y]) => [x - 30, y]).reverse())); g.clip(); g.globalAlpha = near ? 0.8 : 0.4; drawSprite(g, creamF); g.restore(); g.restore();
-    shadeEdge(g, ls.shape, { color: o.shadow, alpha: near ? 0.3 : 0.4, width: 12, dx: -6, dy: 0 });
-    const paw = smooth([[-74 + dx, -10], [-70 + dx, -20], [-54 + dx, -22], [-42 + dx, -14], [-42 + dx, -2], [-60 + dx, 1], [-74 + dx, -2]], true, 4);
+    const dx = near ? 0 : 24, pts = [[-30 + dx, -196 * KY], [-40 + dx, -120 * KY], [-50 + dx, -46], [-58 + dx, -12]];
+    const ls = limb(pts, [74 + 8 * C, 46 + 8 * C, 36 + 6 * C, 32 + 6 * C]);
+    const top = ls.line[0], mid = ls.line[Math.floor(ls.line.length * 0.42)];
+    faded(g, top, mid, (q) => {
+      fillWith(q, ls.shape, furF, 0, -120); if (!near) { q.save(); path(q, ls.shape); q.clip(); q.fillStyle = rgba(o.shadow, 0.35); q.fillRect(-200, -400, 400, 420); q.restore(); }
+      q.save(); path(q, ls.shape); q.clip(); pool(q, ls.line[0][0] - 22, -110 * KY, 26, 90, o.cream, near ? 0.8 : 0.35); pool(q, -54 + dx, -40, 18, 40, o.cream, near ? 0.7 : 0.3); q.restore(); // cream down the front
+      shadeEdge(q, ls.shape, { color: o.shadow, alpha: near ? 0.28 : 0.4, width: 12, dx: -6, dy: 0 });
+      furEdge(q, ls.shape, { color: o.fur, count: 30, len: 7, width: 1.4, alpha: 0.5, seed: s(43) });
+    });
+    const paw = smooth([[-76 + dx, -10], [-72 + dx, -21], [-54 + dx, -24], [-40 + dx, -15], [-40 + dx, -2], [-60 + dx, 1], [-76 + dx, -2]], true, 4);
     fillWith(g, paw, creamF); form(g, paw, { shadow: o.shadow, sa: near ? 0.3 : 0.55, sw: 8, light: 0 });
-    pen(g, paw, { closed: true, w: 1.8, a: near ? 0.75 : 0.55, seed: s(40) });
-    for (const x of [-64, -56]) pen(g, [[x + dx, -1], [x + 1 + dx, -9]], { w: 1.2, a: 0.45 });
-    const nn = ls.right.length; pen(g, ls.right.slice(Math.floor(nn * 0.3), -1), { w: 2.1, a: near ? 0.75 : 0.55, seed: s(41), f: 1.5, weight: (t) => Math.min(1, t * 4) * (0.5 + 0.5 * Math.sin(t * 5)) }); pen(g, ls.left.slice(Math.floor(nn * 0.35), -1), { w: 1.8, a: near ? 0.7 : 0.5, seed: s(42), f: 1.5, weight: (t) => Math.min(1, t * 4) * 0.8 });
+    pen(g, paw, { closed: true, w: 1.8, a: near ? 0.72 : 0.55, seed: s(40) });
+    for (const x of [-64, -55]) pen(g, [[x + dx, -1], [x + 1 + dx, -9]], { w: 1.2, a: 0.45 });
+    const nn = ls.right.length; pen(g, ls.right.slice(Math.floor(nn * 0.45), -1), { w: 2.1, a: near ? 0.72 : 0.5, seed: s(41), f: 1.5, weight: (t) => Math.min(1, t * 3) * (0.55 + 0.45 * Math.sin(t * 5)) }); pen(g, ls.left.slice(Math.floor(nn * 0.5), -1), { w: 1.8, a: near ? 0.65 : 0.45, seed: s(42), f: 1.5, weight: (t) => Math.min(1, t * 3) * 0.8 });
+  }
+  // the neck: one soft bridge of fur from the back of the head down into the shoulders and chest (no outline)
+  function neckBridge(g) {
+    const hy = HEADP[1], sh = smooth([[HEADP[0] + 10, hy + 40], [HEADP[0] + 60, hy - 10], [HEADP[0] + 84 + 6 * C, hy + 40], [70, -200 * KY], [10, -212 * KY]], true, 6);
+    fillWith(g, sh, furF, 0, -120);
+    g.save(); path(g, sh); g.clip(); pool(g, 60, -220 * KY, 60, 26, o.dark, 0.3); g.restore();
+    furEdge(g, sh, { color: o.fur, count: 30, len: 8, width: 1.5, alpha: 0.55, seed: s(44), skip: (x, y) => y > -200 * KY });
   }
   function body(g) {
     fillWith(g, BODY, furF, 0, -120);
     g.save(); path(g, BODY); g.clip();
     // the cream chest and belly: one soft shape down the front
-    g.save(); path(g, smooth([[-30, -250], [-100, -200], [-110, -100], [-60, -40], [30, -20], [70, -36], [10, -60], [-34, -110], [-30, -180]], true, 5)); g.clip(); g.translate(0, -100); drawSprite(g, creamF); g.restore();
+    for (const [x, y, rx, ry, a] of [[-74, -214, 44, 52, 0.95], [-80, -160, 44, 56, 0.95], [-70, -108, 42, 46, 0.92], [-44, -66, 48, 30, 0.9], [-4, -46, 52, 22, 0.85], [36, -36, 40, 14, 0.6], [-62, -190, 30, 80, 0.6]])
+      pool(g, x, y * KY, rx, ry, o.cream, a);
     pool(g, 30, -214 * KY, 90, 30, o.dark, 0.35);                  // the darker back
     pool(g, -10, -220 * KY, 60, 20, o.light, 0.45);                // light on the shoulders
     pool(g, HC[0] - 14, HC[1] - 40, 48, 30, o.light, 0.5);          // the round haunch catching the light
@@ -506,18 +541,18 @@ export function makeHare2(o, res = 2, seed = 7) {
     g.restore();
     form(g, BODY, { shadow: o.shadow, sa: 0.3, sw: 24, light: 0 });
     furEdge(g, BODY, { color: o.fur, count: 90, len: 8, width: 1.5, alpha: 0.6, seed: s(50) });
-    pen(g, BODY, { closed: true, w: 2.6, a: 0.75, seed: s(51), f: 3 });
+    pen(g, BODY, { closed: true, w: 2.6, a: 0.75, seed: s(51), f: 3, weight: (t) => { const q = BODY[Math.floor(t * (BODY.length - 1))]; return (q[1] < -205 * KY && q[0] < 60 ? 0 : 1) * (0.4 + 0.75 * Math.max(0, Math.sin(t * TAU * 3 + 1))); } });
     // the haunch: a soft ink arc over the front of the big thigh
-    const arc = []; for (let i = 0; i <= 18; i++) { const t = -1.62 - 2.1 * i / 18; arc.push([HC[0] + HR[0] * Math.cos(t), HC[1] + HR[1] * Math.sin(t)]); }
-    pen(g, arc, { w: 2.3, a: 0.6, seed: s(52), weight: (t) => Math.sin(Math.PI * t) ** 0.7 });
+    const arc = []; for (let i = 0; i <= 18; i++) { const t = -1.75 - 1.3 * i / 18; arc.push([HC[0] + HR[0] * Math.cos(t), HC[1] + HR[1] * Math.sin(t)]); }
+    pen(g, arc, { w: 2, a: 0.32, seed: s(52), weight: (t) => Math.sin(Math.PI * t) ** 0.7 });
     hatch(g, ellipse(HC[0], HC[1], HR[0], HR[1], 30), { color: o.hatch, count: 50, len: 9, width: 0.8, alpha: 0.35, seed: s(53), dir: (x, y) => Math.atan2(y - HC[1], x - HC[0]) + 1.5 });
   }
   function foot(g) {
-    fillWith(g, FOOT, furF, 0, 0);
+    fillWith(g, FOOT, furF, 0, -120);
     g.save(); path(g, FOOT); g.clip(); g.save(); path(g, ellipse(cx(-34), -8, 34, 18, 20)); g.clip(); drawSprite(g, creamF); g.restore();
     pool(g, cx(40), 0, 90, 8, o.shadow, 0.35); g.restore();
     form(g, FOOT, { shadow: o.shadow, sa: 0.25, sw: 10, light: 0.2 });
-    pen(g, FOOT, { closed: true, w: 2.2, a: 0.75, seed: s(54), f: 2 });
+    pen(g, FOOT, { closed: true, w: 2.2, a: 0.75, seed: s(54), f: 2, weight: (t) => (t < 0.28 ? 0.12 + t : 1) * (0.55 + 0.45 * Math.sin(t * TAU * 2)) });
     for (const x of [-46, -36]) pen(g, [[cx(x), 0], [cx(x) + 2, -11]], { w: 1.3, a: 0.45 });
   }
   function tail(g) {
@@ -538,9 +573,9 @@ export function makeHare2(o, res = 2, seed = 7) {
   }
   const HEADP = [cx(-36), -312 * KY - 4 * C];
   function draw(g, st = {}) {
-    foreleg(g, false); tail(g); body(g); foot(g); foreleg(g, true);
+    foreleg(g, false); tail(g); body(g); foot(g); neckBridge(g); foreleg(g, true);
     if (o.scarf) scarf(g);
-    g.save(); g.translate(HEADP[0], HEADP[1]); g.rotate(-(st.tilt || 0)); g.scale(o.headK, o.headK); head(g, st); g.restore();
+    g.save(); g.translate(HEADP[0], HEADP[1]); g.rotate(-(st.tilt || 0)); g.scale(o.headK, o.headK); head(g, { ...st, onBody: true }); g.restore();
   }
   function shadow(g) { pool(g, cx(30), 2, 160, 18, '#5a4630', 0.4); pool(g, cx(20), 0, 110, 8, '#4a3622', 0.3); }
   return { draw, drawHead: (g, st) => head(g, st), shadow, R: 80 };
