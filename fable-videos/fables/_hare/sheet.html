@@ -1,0 +1,93 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// hare3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _hare --stills 0   (needs build/_hare/timeline.json)
+//   ?vs       the approved design B beside the rig's rest pose (sit), same scale; and at story scale with fox3 / mouse3
+//   ?faces    expressions, the talking mouth, 3/4, front and turned (big heads)
+//   ?actions  every story pose, with fox3 for scale
+//   ?turn     the head turning through the front view
+//   ?tween    hop / gallop in-betweens
+//   ?zoom     2x crops for the self-check (eyes, ears, seams)
+import { paper } from '../../engine/watercolor.js';
+import { makeHare3, STRIDE, RUN_STRIDE } from '../../engine/characters/hare3.js';
+import { makeFox3 } from '../../engine/characters/fox3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeHare2, HARE2 } from '../_th/design2.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'vs';
+let P, H, F, M, D;
+const label = (txt, x, y, sz = 24, al = 'left') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+function hare(st, x, y, s, face = 1, tAt) {
+  g.save(); g.translate(x, y); g.scale(s * face, s); H.shadow(g, st);
+  if (tAt) H.drawAt(g, (tt) => ({ ...base, ...tAt(tt), t: tt }), st.t ?? 2.2, { since: 0 }); else H.draw(g, { ...base, ...st });
+  g.restore();
+}
+function fox(st, x, y, s, face = 1) { g.save(); g.translate(x, y); g.scale(s * face, s); F.shadow(g, st); F.draw(g, { ...base, ...st }); g.restore(); }
+function head(st, cx, cy, s, w = 360, h = 330) { const q = { ...base, ...st }, hp = H.headAt(() => q, q.t, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h * 0.72, w, h); g.clip(); hare(q, cx - hp.x, cy - hp.y, s); g.restore(); }
+const SHEETS = {
+  vs() {
+    label('design B (approved)', 300, 70, 34, 'center'); label('hare3 rig, rest pose (sit)', 820, 70, 34, 'center');
+    g.save(); g.translate(300, 700); g.scale(1.1, 1.1); D.shadow(g); D.draw(g, {}); g.restore();
+    hare({ sit: 1 }, 820, 700, 1.1);
+    label('and talking (mouth .5)', 300, 1000, 22, 'center'); label('', 820, 1000);
+    g.save(); g.translate(300, 960); g.scale(0.5, 0.5); D.draw(g, { mouth: 0.5 }); g.restore();
+    hare({ sit: 1, mouth: 0.5 }, 820, 960, 0.5);
+    g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(1120, 40); g.lineTo(1120, 1040); g.stroke(); g.restore();
+    label('story scale: fox3, hare3, mouse3 (0.7x)', 1520, 70, 30, 'center');
+    const S = 0.6;
+    fox({ sit: 1 }, 1300, 700, S); hare({ sit: 1 }, 1560, 700, S);
+    g.save(); g.translate(1800, 700); g.scale(S * 0.7, S * 0.7); M.shadow(g, {}); M.draw(g, { ...base, sit: 1 }); g.restore();
+    fox({}, 1320, 1010, 0.45); hare({}, 1650, 1010, 0.45); label('standing', 1490, 1050, 20, 'center');
+  },
+  faces() {
+    const cells = [['neutral', {}], ['talking .3', { mouth: 0.3 }], ['talking .8', { mouth: 0.8 }], ['happy', { happy: 1 }], ['smug grin', { smug: 1 }],
+      ['laugh', { laugh: 1, t: 2.05 }], ['surprise', { surprise: 1 }], ['worry / alarm', { worry: 1 }], ['kind', { kind: 1, mouth: 0.15 }], ['sleepy', { sleepy: 1 }],
+      ['cross-eyed (bee)', { cross: 1 }], ['front view', { turn: 0.5, smile: 0.9 }], ['front, talking', { turn: 0.5, mouth: 0.6 }], ['front, laugh', { turn: 0.5, laugh: 1, t: 2.05 }], ['turned (other side)', { turn: 1, smug: 0.6 }]];
+    cells.forEach(([name, st], i) => { const x = 200 + (i % 5) * 380, y = 215 + Math.floor(i / 5) * 345;
+      head({ sit: 1, ...st }, x, y + 40, 0.56); label(name, x - 170, y + 150, 22); });
+  },
+  actions() {
+    const cells = [
+      ['sit (idle)', { sit: 1 }], ['standing', {}], ['hop: push', { hop: 0.25, hopAmt: 1 }], ['hop: air', { hop: 0.62, hopAmt: 1 }], ['leap over a log', { hop: 0.66, hopAmt: 1, leap: 1 }],
+      ['showing off (upright, puff)', { upright: 1, puff: 1, smug: 1 }], ['cheeky grin (sit)', { sit: 1, smug: 1, mouth: 0.25 }], ['laughing', { sit: 1, laugh: 1, t: 2.05 }], ['ears up! (surprise)', { sit: 1, surprise: 1 }], ['falling back (fall .4)', { sit: 1, fall: 0.42 }],
+      ['on his back, laughing', { sit: 1, back: 1, laugh: 1, t: 2.05 }], ['paw pump', { upright: 1, pump: 1, t: 2.1 }], ['start line crouch', { crouch: 1, earsBack: 0.3 }], ['gallop (extended)', { run: 0.36, runAmt: 1 }], ['gallop (gathered)', { run: 0.86, runAmt: 1 }],
+      ['look back, smug giggle', { lookBack: 1, smug: 1, giggle: 1 }], ['stretch (yawn .25)', { yawn: 0.25 }], ['yawn (yawn .7)', { sit: 1, yawn: 0.7 }], ['asleep under the tree', { lie: 1, sleep: 1, earsFlop: 1, snore: 1 }], ['bee on the nose: cross-eyed', { lie: 0.4, sit: 0.6, cross: 1, blink: 0.2 }],
+      ['head scratch', { sit: 1, scratch: 1, t: 2.1 }], ['gasp / alarm', { sit: 1, gasp: 0.4, worry: 1 }], ['panic: legs spinning', { spin: 1, t: 2.1 }], ['tumbled heap', { heap: 1, dizzy: 1 }], ['paw held out', { upright: 1, offer: 1, kind: 1 }],
+      ['walking slowly', { walk: 0.3, walkAmt: 1, kind: 0.5 }], ['curled asleep (burrow)', { curl: 1 }], ['tumble (.35)', { tumble: 0.35 }], ['fox3, same scale', null], ['', null]];
+    cells.forEach(([name, st], i) => { const x = 175 + (i % 6) * 318, y = 215 + Math.floor(i / 6) * 192;
+      if (st) hare(st, x, y, 0.25); else if (name) fox({ sit: 1 }, x, y, 0.25); label(name, x - 150, y + 26, 17); });
+  },
+  big() { // ?big&g=N: six poses of the actions list, big
+    const G = +(new URLSearchParams(location.search).get('g') || 0);
+    const L = [['sit', { sit: 1 }], ['standing', {}], ['hop push', { hop: 0.25, hopAmt: 1 }], ['hop air', { hop: 0.62, hopAmt: 1 }], ['leap', { hop: 0.66, hopAmt: 1, leap: 1 }], ['upright puff smug', { upright: 1, puff: 1, smug: 1 }],
+      ['fall .4', { sit: 1, fall: 0.42 }], ['back laugh', { sit: 1, back: 1, laugh: 1, t: 2.05 }], ['paw pump', { upright: 1, pump: 1, t: 2.1 }], ['crouch', { crouch: 1, earsBack: 0.3 }], ['gallop ext', { run: 0.36, runAmt: 1 }], ['gallop gath', { run: 0.86, runAmt: 1 }],
+      ['look back', { lookBack: 1, smug: 1, giggle: 1 }], ['asleep tree', { lie: 1, sleep: 1, earsFlop: 1, snore: 1 }], ['bee cross', { lie: 0.4, sit: 0.6, cross: 1 }], ['scratch', { sit: 1, scratch: 1, t: 2.1 }], ['spin', { spin: 1, t: 2.1 }], ['heap', { heap: 1, dizzy: 1 }],
+      ['offer', { upright: 1, offer: 1, kind: 1 }], ['walk', { walk: 0.3, walkAmt: 1, kind: 0.5 }], ['curl', { curl: 1 }], ['tumble .35', { tumble: 0.35 }], ['stretch', { yawn: 0.25 }], ['gasp', { sit: 1, gasp: 0.4, worry: 1 }]];
+    L.slice(G * 6, G * 6 + 6).forEach(([name, st], i) => { const x = 330 + (i % 3) * 630, y = 480 + Math.floor(i / 3) * 520;
+      hare(st, x, y, 0.62); label(name, x - 280, y + 40, 26); });
+  },
+  turn() {
+    [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 240 + (i % 4) * 470, y = 300 + Math.floor(i / 4) * 480;
+      head({ sit: 1, turn: tn, smile: 0.8 }, x, y, 0.7, 440, 460); label(`turn ${tn}`, x - 200, y + 175); });
+  },
+  tween() {
+    for (let i = 0; i < 8; i++) { const x = 230 + (i % 4) * 460, y = 330 + Math.floor(i / 4) * 250;
+      hare({ hop: i / 8, hopAmt: 1 }, x, y, 0.4); label(`hop ${(i / 8).toFixed(2)}`, x - 200, y + 26, 20); }
+    for (let i = 0; i < 8; i++) { const x = 230 + (i % 4) * 460, y = 830 + Math.floor(i / 4) * 210;
+      hare({ run: i / 8, runAmt: 1 }, x, y, 0.36); label(`run ${(i / 8).toFixed(2)}`, x - 200, y + 26, 20); }
+  },
+  zoom() {
+    // 2x crops: rest face, front face, ears, the neck / chest join, the haunch and foot
+    head({ sit: 1 }, 260, 330, 1.3, 480, 600); head({ sit: 1, turn: 0.5 }, 760, 330, 1.3, 480, 600);
+    head({ sit: 1, turn: 0.3, mouth: 0.6 }, 1260, 330, 1.3, 480, 600); head({ sit: 1, turn: 1 }, 1700, 330, 1.0, 400, 600);
+    g.save(); g.beginPath(); g.rect(0, 720, 960, 360); g.clip(); hare({ sit: 1 }, 520, 1300, 2.0); g.restore();
+    g.save(); g.beginPath(); g.rect(960, 720, 960, 360); g.clip(); hare({}, 1500, 1300, 1.6); g.restore();
+  },
+};
+window.FABLE = { setup: async () => { P = paper(); H = makeHare3(1.5); F = makeFox3(1.5); if (Q === 'vs') { M = makeMouse3(1.5); D = makeHare2(HARE2.B, 1.5); } },
+  frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); } };
+</script></body></html>

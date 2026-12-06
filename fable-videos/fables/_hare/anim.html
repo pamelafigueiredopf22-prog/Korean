@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// hare3 action reel (~10.5 s): PAGE=anim.html node tools/render.js _hare --video --fps 30 --out output/preview/hare3-actions.mp4
+//   (set build/_hare/timeline.json duration to 10.5).  Stills: PAGE='anim.html' ... --stills 1,4,6.5,9
+//   0-3.2 hop cycle (distance-driven), 3.2-5.6 full sprint, 5.6-8 laughing so hard he falls over, 8-10.5 wake-up panic and dash
+import { paper, pool, clamp, ease, lerp } from '../../engine/watercolor.js';
+import { makeHare3, STRIDE, RUN_STRIDE, hopRest } from '../../engine/characters/hare3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+let P, H;
+const GY = 860, S = 0.72;
+const label = (txt) => { g.save(); g.fillStyle = '#4a3a2c'; g.font = 'italic 34px Fell'; g.fillText(txt, 60, 80); g.restore(); };
+const sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+// distance along an eased path: 0 -> D over [t0, t1], easing in and out over a fraction a of the time
+const eased = (t, t0, t1, D, a = 0.25) => { const u = clamp((t - t0) / (t1 - t0)), v = 1 / (1 - a);
+  return D * (u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (a / 2 + (u - a))); };
+function bee(x, y, t) { g.save(); g.translate(x, y + 3 * Math.sin(t * 9)); g.fillStyle = '#f2c24e'; g.beginPath(); g.ellipse(0, 0, 11, 8, 0, 0, 7); g.fill();
+  g.fillStyle = '#3a2a1c'; g.fillRect(-3, -8, 3, 16); g.fillRect(4, -7, 3, 14); g.fillStyle = 'rgba(255,255,255,0.75)'; const w = 6 + 3 * Math.sin(t * 60);
+  g.beginPath(); g.ellipse(-2, -10, 6, w, -0.4, 0, 7); g.fill(); g.beginPath(); g.ellipse(4, -10, 6, w, 0.4, 0, 7); g.fill(); g.restore(); }
+const D_HOP = hopRest(4) * STRIDE;
+const SEG = [
+  { t0: 0, t1: 3.2, name: 'hop, hop (distance-driven, feet planted)', x0: 1600,
+    pose: (t) => { const d = eased(t, 0.15, 2.9, D_HOP); return { t, hop: d / STRIDE, hopAmt: t < 2.95 ? 1 : clamp(1 - (t - 2.95) / 0.25), smile: 0.8, d }; } },
+  { t0: 3.2, t1: 5.6, name: 'full sprint, ears streaming', x0: 2150,
+    pose: (t) => { const d = (t - 3.2) * 2.7 * RUN_STRIDE; return { t, run: d / RUN_STRIDE, runAmt: 1, smug: 0.6, d }; } },
+  { t0: 5.6, t1: 8.0, name: 'laughing so hard he falls over', x0: 1000,
+    pose: (t) => ({ t, sit: 1, laugh: sm((t - 5.7) / 0.3), fall: clamp((t - 6.3) / 1.6, 0, 1.0001), back: t > 7.5 ? 1 : 0, d: 0 }) },
+  { t0: 8.0, t1: 10.5, name: 'a bee on the nose: wake-up panic, and dash!', x0: 1000,
+    pose: (t) => { const u = t - 8; const dash = clamp((u - 1.75) / 0.2);
+      return { t, lie: 1 - sm((u - 0.7) / 0.25), sit: sm((u - 0.7) / 0.25) * (1 - dash), sleep: 1 - sm((u - 0.25) / 0.2), earsFlop: 1 - sm((u - 0.2) / 0.3), cross: sm((u - 0.3) / 0.15) * (1 - sm((u - 0.85) / 0.1)),
+        gasp: clamp((u - 0.85) / 0.6, 0, 1.0001), spin: sm((u - 1.3) / 0.12) * (1 - dash), runAmt: dash, run: Math.max(0, u - 1.75) * 3 * (1 + Math.max(0, u - 1.75)), worry: sm((u - 1) / 0.2), d: Math.max(0, u - 1.75) ** 1.6 * 1400 }; } },
+];
+window.FABLE = { setup: async () => { P = paper(); H = makeHare3(1.5); },
+  frame: (t) => {
+    g.drawImage(P, 0, 0);
+    pool(g, 960, GY + 30, 1100, 40, '#b89c74', 0.25);
+    const sg = SEG.find((s) => t < s.t1) || SEG[SEG.length - 1];
+    label(sg.name);
+    const pf = (tt) => sg.pose(Math.max(sg.t0, tt)), st = pf(t), x = sg.x0 - st.d * S;
+    g.save(); g.translate(x, GY); g.scale(S, S); H.shadow(g, st); H.drawAt(g, pf, t, { since: sg.t0 }); g.restore();
+    if (sg === SEG[3] && t - 8 > 0.15 && t - 8 < 1.0) { const n = H.noseAt(pf, t, { x, y: GY, scale: S, face: 1, since: sg.t0 }); bee(n.x - 4, n.y - 16, t); }
+    if (sg === SEG[3] && t - 8 >= 1.0) { const n = H.noseAt(pf, t, { x, y: GY, scale: S, face: 1, since: sg.t0 }), k = t - 9; bee(n.x - 40 - 300 * k, n.y - 40 - 200 * k, t); }
+  } };
+</script></body></html>

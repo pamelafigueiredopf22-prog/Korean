@@ -1,0 +1,8 @@
+<!doctype html><html><body><canvas id="c" width="10" height="10"></canvas><script type="module">
+// debug: PAGE='dbg.html?{json state}' node tools/render.js _hare --stills 0  -> prints the paws
+import { makeHare3 } from '../../engine/characters/hare3.js';
+const H = makeHare3(0.3);
+const st = JSON.parse(decodeURIComponent(location.search.slice(1)));
+console.error('[dbg] ' + JSON.stringify(H.paws(st).map(p => [Math.round(p.x), Math.round(p.y), p.planted])));
+window.FABLE = { setup: async () => {}, frame: () => {} };
+</script></body></html>
