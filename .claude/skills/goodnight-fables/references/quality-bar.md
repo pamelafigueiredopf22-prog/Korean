@@ -55,6 +55,10 @@ Check for it explicitly.
   small smile, a chubby body, short legs. Correct joints matter, but realism must never win over sweetness, because
   realistic proportions plus button eyes read as uncanny. A new character must look like it belongs in the same book
   as lion3 and mouse3.
+- **Equal eyes.** Both button eyes are the same size and shape in every view; do not shrink the far eye for 3/4
+  perspective (the owner: "two different sizes… not cute at all"). Move it toward the profile edge instead.
+- **Soft, continuous forms.** One flowing silhouette (head into neck into back, haunch merged into body, ears growing
+  out of the skull), soft rounded ear tips, no hard seams between body pieces.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
