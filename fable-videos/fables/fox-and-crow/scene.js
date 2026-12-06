@@ -1214,3 +1214,5 @@ export function drawDen(g, t, c, mood = 'night', o = {}) {
     else { sunMotes(g, t, 26, { x0: 900, x1: 1900, y0: 200, y1: 900 }, 7); driftLeaves(g, t, 3, { x0: 200, x1: 1800, y0: 100, y1: 900 }, 8, 1, 'dusk'); } }
   if (o.after) o.after(g);
 }
+// the painting helpers, for the other fables' sets (tortoise-and-hare/scene.js builds on them)
+export { bough, leafClump, leaf, twig, hedge, cottageFar, dock, shroom, limbTop, moonlitSleeper };

@@ -1,0 +1,107 @@
+<!doctype html><html><head><meta charset="utf-8"><title>The Tortoise and the Hare: sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The Tortoise and the Hare scenery: every set in its moods, wide and close, with the REAL rigs (hare3,
+// tortoise3) posed simply at the documented spots and scales, the race props live (crowd, robin, ribbon), the travelling
+// parallax, the nap tree with its bee, and the two goodnight nooks.
+//   node tools/render.js _thset --stills 3,9,15,...      (each segment is 6 s; segment i covers [6i, 6i+6))
+//   index.html?only=meadow,race,path,tree,nook,burrow   paint only some sets;  &mood=late  only that mood's segments
+//   ?clean: no labels;  ?nospots: no actors
+import { makeStage } from '../../engine/stage.js';
+import { makeHare3, STRIDE, RUN_STRIDE } from '../../engine/characters/hare3.js';
+import { makeTortoise3, WALK_STRIDE as TSTRIDE } from '../../engine/characters/tortoise3.js';
+import * as SC from '../tortoise-and-hare/scene.js';
+const { view } = SC;
+let S, hare, tort;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots');
+const ONLY = Q.get('only') ? Q.get('only').split(',') : null, MOOD = Q.get('mood');
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, mood, fn) => { if (want(set) && (!MOOD || MOOD === mood)) SEGS.push([`${set} - ${mood} - ${label}`, set, fn]); };
+// the real rigs, posed simply. face 1 = as drawn (facing LEFT), -1 = mirrored (facing right)
+function hareAt(g, t, x, y, s, st = {}, face = 1, shadow = true) {
+  if (!SHOW) return; g.save(); g.translate(x, y); g.scale(face * s, s); const q = { t, life: 1, ...st }; if (shadow) hare.shadow(g, q); hare.draw(g, q); g.restore();
+}
+function tortAt(g, t, x, y, s, st = {}, face = 1) {
+  if (!SHOW) return; g.save(); g.translate(x, y); g.scale(face * s, s); const q = { t, life: 1, ...st }; tort.shadow(g, q); tort.draw(g, q); g.restore();
+}
+const nose = (st, x, y, s, face = 1) => hare.noseAt(() => ({ life: 1, ...st }), 0, { x, y, scale: s, face });
+// ---------------------------------------------------------------- the meadow (s1, s2)
+const Mw = SC.MEADOW;
+const meadowCast = (t, u, o = {}) => (g) => {
+  tortAt(g, t, Mw.tortoise.x, Mw.tortoise.y, Mw.tortoise.s, { stretch: 0.7, happy: 0.4, mouth: o.talk ? 0.3 + 0.3 * Math.sin(t * 9) : 0 });
+  if (o.hare !== false) hareAt(g, t, Mw.hare.x, Mw.hare.y, Mw.hare.s, { sit: 1, smug: 0.5, mouth: 0.2 }, -1);
+};
+seg('wide (the daisies opening; the tortoise greets the ladybird; the hare by the clover)', 'meadow', 'morning', (g, t, u) => SC.drawMeadow(g, t, view(960, 540, 1), 'morning', { daisies: u / 4, actors: meadowCast(t, u) }));
+seg('the hare leaping the log', 'meadow', 'morning', (g, t, u) => SC.drawMeadow(g, t, view(560, 640, 1.5), 'morning', { actors: (g) => { const L = Mw.logs[0], x = lerp(L.x1 + 160, L.x0 - 160, u / LEN), v = clamp((L.x1 + 160 - x) / (L.x1 - L.x0 + 320));
+  hareAt(g, t, x, Mw.hopY - Math.sin(v * Math.PI) * (Mw.hopY - L.top + 50), Mw.hare.s, { hop: (L.x1 + 160 - x) / STRIDE / Mw.hare.s, hopAmt: 1, happy: 0.6 }, 1, false); } }));
+seg('close 2x on the tortoise and the ladybird', 'meadow', 'morning', (g, t) => SC.drawMeadow(g, t, view(Mw.tortoise.x - 80, Mw.tortoise.y - 70, 2.1), 'morning', { actors: meadowCast(t, 0, { talk: true, hare: false }) }));
+seg('wide', 'meadow', 'noon', (g, t, u) => SC.drawMeadow(g, t, view(960, 540, 1), 'noon', { actors: meadowCast(t, u) }));
+seg('wide', 'meadow', 'late', (g, t, u) => SC.drawMeadow(g, t, view(960, 540, 1), 'late', { actors: meadowCast(t, u) }));
+seg('wide', 'meadow', 'sunset', (g, t, u) => SC.drawMeadow(g, t, view(960, 540, 1), 'sunset'));
+// ---------------------------------------------------------------- the race green (s3, s6, s7)
+const R = SC.RACE;
+const atStart = (t, o = {}) => (g) => { if (!R) return; const T = R.start.tortoise, Hh = R.start.hare;
+  hareAt(g, t, Hh.x, Hh.y, Hh.s, { crouch: 1, smug: 0.4 }); tortAt(g, t, T.x, T.y, T.s, { smile: 0.8 }); };
+seg('wide at the start (the robin sings, the crowd cheers a little)', 'race', 'morning', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(960, 540, 1), 'morning', { sing: clamp(Math.sin(u * 1.2)), cheer: 0.35, ribbon: true, actors: atStart(t) }));
+seg('close on the robin singing 2.2x', 'race', 'morning', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(R.bird.x - 40, R.bird.y + 20, 2.2), 'morning', { sing: 1, cheer: 0.6, actors: atStart(t) }));
+seg('the hare a speck far away up the hill', 'race', 'morning', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(560, 560, 1.2), 'morning', { cheer: 0.5, ribbon: true, actors: (g) => { const p = R.awayAt(0.55 + u / LEN * 0.4); hareAt(g, t, p.x, p.y, R.s * p.k, { run: t * 4, runAmt: 1 }); const T = R.start.tortoise; tortAt(g, t, T.x - 120, R.lane(T.x - 120, 1), T.s, { walk: t / 1.2, walkAmt: 1 }); } }));
+seg('the finish: the tortoise walks through the ribbon (cheer 1)', 'race', 'late', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(R.finishX + 60, 640, 1.6), 'late', { cheer: 1, startLine: false,
+  ribbon: { push: clamp(u / 3), broken: clamp((u - 3) / 1.5) }, actors: (g) => { const x = R.finishX + 120 - u * 20; tortAt(g, t, x, R.lane(x, 1), R.s, { walk: (R.finishX + 120 - x) / TSTRIDE / R.s, walkAmt: 1, happy: 0.5 }); } }));
+seg('wide, ribbon broken, the hare in a heap of clover', 'race', 'late', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(960, 540, 1), 'late', { cheer: 1, startLine: false, ribbon: { broken: 1 },
+  actors: (g) => { tortAt(g, t, R.finishX - 130, R.lane(R.finishX - 130, 1), R.s, { happy: 0.8 }); hareAt(g, t, R.clover.x, R.clover.y, R.s, { heap: 1, dizzy: 0.6 }); } }));
+seg('wide (friends)', 'race', 'sunset', (g, t, u) => SC.drawRace && SC.drawRace(g, t, view(960, 540, 1), 'sunset', { cheer: 0.1, startLine: false, ribbon: { broken: 1 },
+  actors: (g) => { tortAt(g, t, R.finishX - 160, R.lane(R.finishX - 160, 1), R.s, { kind: 0.8 }); hareAt(g, t, R.finishX - 360, R.lane(R.finishX - 360, -0.4), R.s, { sit: 1, happy: 0.8 }, -1); } }));
+// ---------------------------------------------------------------- the travelling path (s3, s5, s6)
+const P = SC.PATH_PAN;
+const hareRun = (sc, t) => (g) => { const s = P.s; hareAt(g, t, 960, P.groundAt(960, sc), s, { run: sc / RUN_STRIDE / s, runAmt: 1, happy: 0.4 }); };
+const tortWalk = (sc, t) => (g) => { const s = P.s; tortAt(g, t, 960, P.groundAt(960, sc), s, { walk: sc / TSTRIDE / s, walkAmt: 1, smile: 0.7 }); };
+const pathSeg = (label, mood, s0, speed, who, z = 1, cy = 540) => seg(label, 'path', mood, (g, t, u) => { if (!SC.pathParallax) return; const sc = s0 + u * speed; SC.drawPath(g, SC.pathParallax(mood), view(960, cy, z), sc, t, { actors: who(sc, t) }); });
+pathSeg('the hare dashing through the buttercups', 'morning', 300, 700, hareRun);
+pathSeg('the tortoise on the footbridge', 'noon', (P?.bridgeAt ?? 0) - 120, 50, tortWalk, 1.25, 640);
+pathSeg('the tortoise plodding on', 'noon', 700, 60, tortWalk);
+pathSeg('the hare zooming, low sun', 'late', (P?.treeAt ?? 0) - 2600, 600, hareRun);
+// ---------------------------------------------------------------- the nap tree (s4, s5, s6)
+const T = SC.TREE;
+const napper = (t, st = {}) => (g) => hareAt(g, t, T.hare.x, T.hare.y, T.hare.s, { lie: 1, sleep: 1, snore: 0.6, earsFlop: 0.6, ...st });
+seg('wide (the hare asleep on the dandelion, a bee coming)', 'tree', 'noon', (g, t, u) => SC.drawTree && SC.drawTree(g, t, view(960, 540, 1), 'noon', { behindHare: true, bee: { ...noseOf(), k: u / 5 }, actors: napper(t) }));
+seg('close 2x on the pillow: the bee lands on his nose', 'tree', 'noon', (g, t, u) => SC.drawTree && SC.drawTree(g, t, view(T.pillow.x + 60, T.pillow.y - 10, 2.1), 'noon', { bee: { ...noseOf(), k: 0.5 + u / 4 }, actors: napper(t) }));
+seg('wide, the tortoise passing the sleeping hare', 'tree', 'late', (g, t, u) => SC.drawTree && SC.drawTree(g, t, view(960, 540, 1), 'late', { actors: (g) => { napper(t)(g); const p = T.pathAt(0.3 + u / LEN * 0.1); tortAt(g, t, p.x, p.y, T.tortoise.s * p.k, { walk: t / 1.4, walkAmt: 1, lookDown: 0.3, kind: 0.6 }); } }));
+seg('wide', 'tree', 'morning', (g, t, u) => SC.drawTree && SC.drawTree(g, t, view(960, 540, 1), 'morning', { actors: (g) => { const p = T.pathAt(0.15 + u / LEN * 0.4); hareAt(g, t, p.x, p.y, T.hare.s * p.k, { hop: (u / LEN * 0.4 * 2000) / STRIDE / T.hare.s, hopAmt: 1 }); } }));
+function noseOf() { if (!T || !hare) return { x: 0, y: 0 }; const p = hare.noseAt(() => ({ life: 1, lie: 1, sleep: 1, earsFlop: 0.6 }), 0, { x: T.hare.x, y: T.hare.y, scale: T.hare.s, face: 1 }); return { x: p.x, y: p.y }; }
+// ---------------------------------------------------------------- goodnight (s8)
+const N = SC.NOOK, B = SC.BURROW;
+const tuck = (t) => (g) => tortAt(g, t, N.tortoise.x, N.tortoise.y, N.tortoise.s, { tuck: 1, sleep: 1 });
+const curl = (t) => (g) => hareAt(g, t, B.hare.x, B.hare.y, B.hare.s, { curl: 1, sleep: 1 }, 1, false);
+seg('wide (the tortoise tucks in)', 'nook', 'sunset', (g, t) => SC.drawNook && SC.drawNook(g, t, view(960, 540, 1), 'sunset', { sleeper: tuck(t) }));
+seg('wide (asleep, stars, fireflies)', 'nook', 'night', (g, t, u) => SC.drawNook && SC.drawNook(g, t, view(960, 540, 1), 'night', { sleeper: tuck(t), starsAppear: t - u }));
+seg('close 1.8x', 'nook', 'night', (g, t) => SC.drawNook && SC.drawNook(g, t, view(N.tortoise.x, N.tortoise.y - 80, 1.8), 'night', { sleeper: tuck(t) }));
+seg('wide (the burrow under the hedge)', 'burrow', 'sunset', (g, t) => SC.drawBurrow && SC.drawBurrow(g, t, view(960, 540, 1), 'sunset', { sleeper: curl(t) }));
+seg('wide (curled up asleep)', 'burrow', 'night', (g, t, u) => SC.drawBurrow && SC.drawBurrow(g, t, view(960, 540, 1), 'night', { sleeper: curl(t), starsAppear: t - u }));
+seg('close 1.8x', 'burrow', 'night', (g, t) => SC.drawBurrow && SC.drawBurrow(g, t, view(B.hare.x, B.hare.y - 90, 1.8), 'night', { sleeper: curl(t) }));
+function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, u) { return a + (b - a) * u; }
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, t, u);
+  if (!CLEAN) { g.setTransform(1, 0, 0, 1, 0, 0); g.font = '22px Georgia'; g.fillStyle = 'rgba(255,250,240,0.9)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    hare = makeHare3(1.5); tort = makeTortoise3(1.5);
+    const t0 = performance.now(), moods = (list) => (MOOD ? list.filter((m) => m === MOOD) : list);
+    if (want('meadow')) for (const m of moods(['morning', 'noon', 'late', 'sunset'])) SC.meadowLayers(m);
+    if (want('race') && SC.raceLayers) for (const m of moods(['morning', 'late', 'sunset'])) SC.raceLayers(m);
+    if (want('path') && SC.pathParallax) for (const m of moods(['morning', 'noon', 'late'])) SC.pathParallax(m);
+    if (want('tree') && SC.treeLayers) for (const m of moods(['morning', 'noon', 'late'])) SC.treeLayers(m);
+    if (want('nook') && SC.nookLayers) for (const m of moods(['sunset', 'night'])) SC.nookLayers(m);
+    if (want('burrow') && SC.burrowLayers) for (const m of moods(['sunset', 'night'])) SC.burrowLayers(m);
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))));
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>
