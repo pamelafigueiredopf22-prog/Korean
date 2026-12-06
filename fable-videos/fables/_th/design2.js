@@ -76,34 +76,25 @@ function hullPts(pts) {
   for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
   return lo.slice(0, -1).concat(up.slice(0, -1));
 }
-// the button eye (fox3's): open 0..1, big (surprise), happy (closed smiling crescent), lid 0..1 (a heavy upper lid in skin colour)
+// the button eye, fox3's own: a small solid dark-brown button with one soft highlight. open 0..1, big (surprise: a touch
+// wider), happy (smiling crescent), o.lid 0..1: a soft skin-coloured lid wash over the top (no dark lid line or lashes)
 function eye(g, x, y, R, st, o = {}) {
   const open = clamp(st.open ?? 1), big = st.big || 0;
-  g.save(); g.translate(x, y); g.scale(o.sx || 1, 1); g.lineCap = 'round'; g.lineJoin = 'round';
-  if (st.happy > 0.5) { g.strokeStyle = rgba(INK, 0.9); g.lineWidth = R * 0.24; g.beginPath(); g.arc(0, R * 0.75, R * 1.2, Math.PI * 1.22, Math.PI * 1.78); g.stroke(); g.restore(); return; }
-  if (open < 0.15) { g.strokeStyle = rgba(INK, 0.88); g.lineWidth = R * 0.22; g.beginPath(); g.arc(0, -R * 0.75, R * 1.2, Math.PI * 0.24, Math.PI * 0.76); g.stroke();
-    if (o.lashes) for (const a of [0.42, 0.58]) { const px = Math.cos(Math.PI * a) * R * 1.2, py = -R * 0.75 + Math.sin(Math.PI * a) * R * 1.2; g.lineWidth = R * 0.12; g.beginPath(); g.moveTo(px, py); g.lineTo(px * 1.25, py + R * 0.28); g.stroke(); }
-    g.restore(); return; }
-  const Rb = R * (1 + 0.22 * big), ry = Rb * 1.08;
-  if (o.ring) { pool(g, 0, 0, Rb * 2.1, Rb * 2.0, o.ring, 0.9); g.fillStyle = rgba(o.ring, 0.75); g.beginPath(); g.ellipse(0, 0, Rb * 1.42, ry * 1.36, 0, 0, TAU); g.fill(); }
-  const ig = g.createRadialGradient(-Rb * 0.2, -Rb * 0.25, 1, 0, 0, Rb); ig.addColorStop(0, '#5a3a26'); ig.addColorStop(0.55, '#24160f'); ig.addColorStop(1, '#120a06');
+  g.save(); g.translate(x, y); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (st.happy > 0.5) { g.strokeStyle = rgba(INK, 0.9); g.lineWidth = Math.max(2, R * 0.24); g.beginPath(); g.arc(0, R * 0.8, R * 1.25, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); g.restore(); return; }
+  if (open < 0.14) { g.strokeStyle = rgba(INK, 0.85); g.lineWidth = Math.max(1.9, R * 0.22); g.beginPath(); g.arc(0, -R * 0.7, R * 1.25, Math.PI * 0.22, Math.PI * 0.78); g.stroke(); g.restore(); return; }
+  const Rb = R * (1 + 0.18 * big), ry = Rb * 1.08 * (0.35 + 0.65 * open);
   g.save(); g.beginPath(); g.ellipse(0, 0, Rb, ry, 0, 0, TAU); g.clip();
+  const ig = g.createRadialGradient(-2, -3, 1, 0, 0, Rb); ig.addColorStop(0, '#5a3a26'); ig.addColorStop(0.55, '#24160f'); ig.addColorStop(1, '#120a06');
   g.fillStyle = ig; g.fillRect(-Rb * 1.2, -ry * 1.2, Rb * 2.4, ry * 2.4);
-  g.fillStyle = 'rgba(255,255,255,0.94)'; g.beginPath(); g.arc(-Rb * 0.3, ry * (o.hiY ?? -0.36), Math.max(1.6, Rb * 0.32), 0, TAU); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(Rb * 0.36, ry * 0.36, Math.max(0.8, Rb * 0.13), 0, TAU); g.fill();
-  // the lid: skin over the top of the eye down to a soft curve, with the lid line and a crease above
-  if (o.cres && big < 0.5) { // a kind, smiling eye: the cheek pushes up into the bottom of it
-    g.fillStyle = o.cresC; g.beginPath(); g.moveTo(-Rb * 1.5, ry * 1.5); g.lineTo(-Rb * 1.5, ry * (1.05 - 0.5 * o.cres)); g.quadraticCurveTo(0, ry * (0.1 - 0.6 * o.cres), Rb * 1.5, ry * (1.05 - 0.5 * o.cres)); g.lineTo(Rb * 1.5, ry * 1.5); g.fill();
-    g.strokeStyle = rgba(INK, 0.4); g.lineWidth = R * 0.08; g.beginPath(); g.moveTo(-Rb * 0.95, ry * (0.75 - 0.4 * o.cres)); g.quadraticCurveTo(0, ry * (0.1 - 0.6 * o.cres), Rb * 0.95, ry * (0.75 - 0.4 * o.cres)); g.stroke(); }
-  const lid = clamp((o.lid || 0) * (1 - big) + (1 - open) * 0.9);
-  if (lid > 0.02) { const yl = -ry + 2 * ry * lid;
-    g.fillStyle = o.lidC; g.beginPath(); g.moveTo(-Rb * 1.4, -ry * 1.4); g.lineTo(Rb * 1.4, -ry * 1.4); g.lineTo(Rb * 1.4, yl + ry * 0.5); g.quadraticCurveTo(0, yl - ry * 0.5, -Rb * 1.4, yl + ry * 0.5); g.closePath(); g.fill();
-    g.fillStyle = rgba(o.lidS || '#000000', 0.22); g.beginPath(); g.moveTo(-Rb * 1.4, yl - ry * 0.5); g.lineTo(Rb * 1.4, yl - ry * 0.5); g.lineTo(Rb * 1.4, yl + ry * 0.5); g.quadraticCurveTo(0, yl - ry * 0.5, -Rb * 1.4, yl + ry * 0.5); g.fill(); }
+  g.fillStyle = 'rgba(255,255,255,0.93)'; g.beginPath(); g.arc(-Rb * 0.3, -ry * 0.36, Math.max(1.6, Rb * 0.3), 0, TAU); g.fill();
+  const lid = clamp((o.lid || 0) * (1 - big));
+  if (lid > 0.02) { const yl = -ry + 2 * ry * lid; // the lid: a soft wash of head colour, its edge a gentle downward curve
+    g.fillStyle = rgba(o.lidC, 0.92); g.beginPath(); g.moveTo(-Rb * 1.3, -ry * 1.3); g.lineTo(Rb * 1.3, -ry * 1.3); g.lineTo(Rb * 1.3, yl - ry * 0.1); g.quadraticCurveTo(0, yl + ry * 0.35, -Rb * 1.3, yl - ry * 0.1); g.closePath(); g.fill(); }
   g.restore();
-  g.strokeStyle = rgba(INK, 0.85); g.lineWidth = Math.max(1.3, R * 0.13);
-  if (lid > 0.02) { const yl = -ry + 2 * ry * lid; g.lineWidth = R * 0.2; g.beginPath(); g.moveTo(-Rb * 1.08, yl + ry * 0.42); g.quadraticCurveTo(0, yl - ry * 0.48, Rb * 1.08, yl + ry * 0.4); g.stroke();
-    g.lineWidth = R * 0.08; g.globalAlpha = 0.3; g.beginPath(); g.moveTo(-Rb * 0.7, yl - ry * 0.45); g.quadraticCurveTo(0, yl - ry * 0.85, Rb * 0.8, yl - ry * 0.45); g.stroke(); g.globalAlpha = 1; }
-  else { g.lineWidth = R * 0.12; g.beginPath(); g.ellipse(0, 0, Rb + 0.4, ry + 0.4, 0, Math.PI * 1.08, Math.PI * 1.92); g.stroke(); }
+  if (lid > 0.02) { const yl = -ry + 2 * ry * lid; g.strokeStyle = rgba(o.lidS || INK, 0.45); g.lineWidth = Math.max(1, R * 0.1);
+    g.beginPath(); g.moveTo(-Rb * 1.0, yl - ry * 0.12); g.quadraticCurveTo(0, yl + ry * 0.3, Rb * 1.0, yl - ry * 0.12); g.stroke(); }
+  if (open < 0.75) { g.strokeStyle = rgba(INK, 0.8); g.lineWidth = Math.max(1.3, R * 0.14); g.beginPath(); g.ellipse(0, 0, Rb + 0.5, ry + 0.5, 0, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
   g.restore();
 }
 
@@ -291,10 +282,11 @@ export function makeTortoise2(o, res = 2, seed = 3) {
     pen(g, [[cx + 4, cyy - 6], [cx + 9, cyy - 1]], { w: 1.2, a: 0.35, seed: 47 });                       // a smile crease
     // nostrils
     g.fillStyle = rgba(INK, 0.7); for (const [x, y] of [[-67, -7], [-60, -9.5]]) { g.beginPath(); g.ellipse(x, y, 1.8, 1.3, -0.3, 0, TAU); g.fill(); }
-    // eyes: buttons under heavy, kind lids (closed: sleepy; crescents: smiling)
+    // eyes: small buttons set high (a soft lid wash, eyeLid, was tried: it read bored; off is kinder) (closed: sleepy; crescents: smiling)
     const es = { open: 1 - slp, big: sur, happy: hap };
-    eye(g, -39, -15, 12.5, es, { lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
-    eye(g, -3, -13, 12.5, es, { lid: 0.24, lidC: o.headC, lidS: o.skinD, hiY: 0.02 });
+    const el = { lid: o.eyeLid ?? 0, lidC: o.headC, lidS: o.skinD };
+    eye(g, -44, -21, 7.5, es, el);
+    eye(g, -1, -19, 7.5, es, el);
     if (hap < 0.5) pen(g, [[-26, 2], [-12, 5], [0, 1]], { w: 1.2, a: 0.3, seed: 44, f: 1 });            // the soft under-eye wrinkle
     pen(g, SKULL, { closed: true, w: 2.5, a: 0.8, seed: 45, f: 2, weight: (t) => (0.45 + 0.7 * Math.max(0, Math.sin(t * TAU * 2 + 0.3))) * (t > 0.3 && t < 0.42 ? 0.3 : 1) });
   }
@@ -466,10 +458,10 @@ export function makeHare2(o, res = 2, seed = 7) {
       faded(g, [E.base[0] - d[0] / k * 4, E.base[1] - d[1] / k * 4], E.cl[5], (q) => ear(q, sd, st)); }
     // the muzzle: a soft line where the whisker pads stand out
     pen(g, [[-70, 36], [-60, 39], [-48, 36], [-40, 28]], { w: 1.4, a: 0.35, seed: s(33) });
-    // eyes: big buttons with a pale ring (a hare mark)
+    // eyes: fox3-size buttons, wide on the head so the 3/4 turn reads
     const es = { open: 1 - slp, big: sur, happy: hap };
-    eye(g, -31, -11, 15, es, {});
-    eye(g, 17, -10, 15, es, {});
+    eye(g, -36, -10, 10.5, es);
+    eye(g, 30, -9, 10.5, es);
     // the nose: a soft pink heart, the split lip below it
     g.save(); g.translate(N[0], N[1]); g.fillStyle = o.nose;
     g.beginPath(); g.moveTo(-8, -4); g.bezierCurveTo(-9, -10, 9, -11, 9, -4); g.quadraticCurveTo(7, 3, 0, 6); g.quadraticCurveTo(-7, 3, -8, -4); g.fill();
