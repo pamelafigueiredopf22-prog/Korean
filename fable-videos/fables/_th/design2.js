@@ -402,13 +402,13 @@ export function makeHare2(o, res = 2, seed = 7) {
     const base = near ? [26, -44] : [-12, -50];
     let a = -Math.PI / 2 + (near ? 0.26 : -0.04);
     a += (near ? -0.18 : -0.1) * sur + (near ? 0.95 : 0.78) * slp + 0.12 * hap;
-    const L = o.earLen * (1 + 0.07 * sur) * (near ? 1 : 0.96), Wd = o.earW * (near ? 1 : 0.86);
+    const L = o.earLen * (1 + 0.07 * sur) * (near ? 1 : 0.96), n0 = 0, Wd = o.earW * (near ? 1 : 0.86);
     const flop = o.flop * (near ? 1 : 0) * (1 - sur) * (1 - slp);
     const cl = [], n = 16;
     let p = base.slice(), ang = a;
     for (let i = 0; i <= n; i++) { const t = i / n; cl.push(p.slice()); const bend = (near ? 0.07 : -0.05) + (t > 0.56 ? flop * -0.62 : 0);
       ang += bend * (1 / n) * 6; p = [p[0] + Math.cos(ang) * L / n, p[1] + Math.sin(ang) * L / n]; }
-    const prof = (t) => t < 0.14 ? lerp(1.32, 0.9, ease(t / 0.14)) : t < 0.45 ? lerp(0.9, 1, Math.sin(((t - 0.14) / 0.31) * Math.PI / 2)) : Math.sqrt(Math.max(0, 1 - ((t - 0.45) / 0.55) ** 2.4));
+    const prof = (t) => t < 0.14 ? lerp(1.32, 0.9, ease(t / 0.14)) : t < 0.45 ? lerp(0.9, 1, Math.sin(((t - 0.14) / 0.31) * Math.PI / 2)) : Math.sqrt(Math.max(0, 1 - ((t - 0.45) / 0.55) ** 2));
     const Lf = [], Rt = [];
     for (let i = 0; i <= n; i++) { const t = i / n, q = cl[i], q2 = cl[Math.min(n, i + 1)], q1 = cl[Math.max(0, i - 1)], dx = q2[0] - q1[0], dy = q2[1] - q1[1], d = Math.hypot(dx, dy) || 1, w = Wd / 2 * prof(t);
       Lf.push([q[0] + dy / d * w, q[1] - dx / d * w]); Rt.push([q[0] - dy / d * w, q[1] + dx / d * w]); }
@@ -419,7 +419,7 @@ export function makeHare2(o, res = 2, seed = 7) {
       const In = [], Ir = []; for (let i = 2; i <= n - 2; i++) { const t = i / n, k = 0.6 * prof(t); In.push(L2(cl[i], Lf[i], k * 0.95)); Ir.push(L2(cl[i], Rt[i], k * 0.7)); }
       const inner = smooth(In.concat(Ir.slice().reverse()), true, 3);
       fillWith(g, inner, earInF, base[0], base[1]); shadeEdge(g, inner, { color: '#b86a5a', alpha: 0.3, width: 10, dx: 3, dy: 0 });
-      furEdge(g, inner, { color: o.cream, count: 50, len: 7, width: 1.6, alpha: 0.85, seed: s(20) });
+      glaze(g, inner, cl[8][0], cl[8][1], 20, 70, '#fbe6dc', 0.35);
       pool(g, cl[4][0], cl[4][1], 18, 30, '#d98f80', 0.25);
     }
     // the black tip, soft-edged
@@ -427,10 +427,9 @@ export function makeHare2(o, res = 2, seed = 7) {
     gr.addColorStop(0, rgba(o.tip, 0)); gr.addColorStop(1, rgba(o.tip, 0.85)); g.fillStyle = gr; g.fillRect(-600, -900, 1200, 1200);
     g.restore();
     form(g, shape, { shadow: o.shadow, sa: near ? 0.3 : 0.45, sw: 14, sdx: near ? -5 : -3, light: near ? 0.25 : 0 });
-    furEdge(g, shape, { color: o.fur, count: 80, len: 8, width: 1.5, alpha: 0.7, seed: s(21 + side), skip: (x, y) => Math.hypot(x - base[0], y - base[1]) < L * 0.2 });
-    if (near) furEdge(g, shape, { color: o.cream, count: 30, len: 7, width: 1.5, alpha: 0.7, seed: s(24), skip: (x, y) => Math.hypot(x - base[0], y - base[1]) < L * 0.25 });
+    furEdge(g, shape, { color: o.fur, count: 10, len: 7, width: 1.4, alpha: 0.45, seed: s(21 + side), skip: (x, y) => { const d = Math.hypot(x - base[0], y - base[1]); return d < L * 0.12 || d > L * 0.3; } });
     const k0 = Math.floor(shape.length * 0.13), k1 = Math.floor(shape.length * 0.87);
-    pen(g, shape.slice(k0, k1), { w: 2.2, a: 0.75, seed: s(22 + side), f: 2, weight: (t) => Math.min(1, t * 5, (1 - t) * 5) * (0.5 + 0.5 * Math.sin(t * TAU * 2 + 1)) });
+    pen(g, shape.slice(k0, k1), { w: 1.8, a: 0.55, seed: s(22 + side), f: 2, weight: (t) => Math.min(1, t * 5, (1 - t) * 5) * Math.max(0.05, Math.sin(t * TAU * 3.5 + 1)) });
     return { shape, base, cl, L };
   }
   function earGeo(side, st) { const near = side > 0, sur = st.surprise || 0, slp = st.sleepy || 0, hap = st.happy || 0, base = near ? [26, -44] : [-12, -50];
@@ -440,7 +439,7 @@ export function makeHare2(o, res = 2, seed = 7) {
   function earRoot(g, E) {
     const up = E.cl[Math.round(E.cl.length * 0.3)];
     faded(g, up, E.base, (q) => { q.save(); path(q, E.shape); q.clip(); q.globalAlpha = 1; drawSprite(q, furF); q.restore(); });
-    furEdge(g, E.shape, { color: o.fur, count: 20, len: 9, width: 1.6, alpha: 0.6, seed: s(26), skip: (x, y) => Math.hypot(x - E.base[0], y - E.base[1]) > E.L * 0.3 });
+    furEdge(g, E.shape, { color: o.fur, count: 8, len: 7, width: 1.4, alpha: 0.45, seed: s(26), skip: (x, y) => Math.hypot(x - E.base[0], y - E.base[1]) > E.L * 0.3 });
   }
   function head(g, st = {}) {
     const hap = st.happy || 0, sur = st.surprise || 0, slp = st.sleepy || 0, m = clamp(st.mouth || 0);
@@ -457,8 +456,9 @@ export function makeHare2(o, res = 2, seed = 7) {
     pool(g, 26, 30, 22 * (1 + 0.15 * hap), 14, o.blush, 0.6 + 0.15 * hap);   // the rosy cheek
     g.restore();
     form(g, HEAD, { shadow: o.shadow, sa: 0.3, sw: 22, light: 0 });
-    furEdge(g, HEAD, { color: o.cream, count: 90 + 40 * C, len: 11 + 3 * o.ruff, width: 2.1, alpha: 0.9, seed: s(29), skip: (x, y) => y < 24 || x < -50, inner: 0.3 });
-    furEdge(g, HEAD, { color: '#d9c4a4', count: 40, len: 10, width: 1.2, alpha: 0.6, seed: s(28), skip: (x, y) => y < 24 || x < -50, inner: 0.2 });
+    // the cheek / neck ruff: soft feathered cream, a few gentle wisps (no stitched fringe)
+    for (let i = 0; i <= 8; i++) { const q = HEAD[Math.floor(HEAD.length * (0.36 + 0.3 * i / 8))]; if (q[1] > 24 && q[0] > -50) pool(g, q[0], q[1] + 2, 16 + 6 * o.ruff, 9 + 3 * o.ruff, o.cream, 0.55); }
+    furEdge(g, HEAD, { color: o.cream, count: 18 + 8 * C, len: 8, width: 1.5, alpha: 0.5, seed: s(29), skip: (x, y) => y < 30 || x < -40, inner: 0.5 });
     furEdge(g, HEAD, { color: o.fur, count: 60, len: 8, width: 1.6, alpha: 0.65, seed: s(31), skip: (x, y) => y > 12 });
     // ONE ink line round the head (broken under the chin, where the fluff is)
     pen(g, HEAD, { closed: true, w: 2.5, a: 0.8, seed: s(32), f: 2, weight: (t) => { const q = HEAD[Math.floor(t * (HEAD.length - 1))]; return (q[1] > 20 && q[0] > -40 ? (st.onBody ? 0 : 0.22) : (st.onBody && q[0] > 40 && q[1] > -10 ? 0.15 : 1)) * (0.45 + 0.7 * Math.max(0, Math.sin(t * TAU * 2 + 1))); } });
