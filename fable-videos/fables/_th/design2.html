@@ -3,18 +3,20 @@
 </head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
 <script type="module">
 // Hare + tortoise design, round 2 (a design gate, stills only):
-//   PAGE='design2.html?s=hare' node tools/render.js _th --stills 0     (s = hare | tort | pair | heads)
+//   PAGE='design2.html?s=hare' node tools/render.js _th --stills 0     (s = hare | tort | pair | heads | eyes)
 //   -> build/_th/stills/t000000.jpg  (copy to output/preview/design2-hare.jpg, design2-tortoise.jpg, design2-pair.jpg, design2-heads.jpg)
 import { paper, pool, wash } from '../../engine/watercolor.js';
 import { hills, grass, flower } from '../../engine/scenery.js';
 import { makeFox3 } from '../../engine/characters/fox3.js';
 import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeLionRig } from '../../engine/characters/lion3.js';
 import { makeTortoise2, TORT2, makeHare2, HARE2 } from './design2.js';
 const SHEET = new URLSearchParams(location.search).get('s') || 'hare';
 const g = document.getElementById('c').getContext('2d');
 await document.fonts.load('30px Fell');
 const label = (s, x, y, size = 24, al = 'center') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
-let P, FOX, MOUSE, T = {}, H = {};
+let P, FOX, MOUSE, LION, T = {}, H = {}, TL = {};
+const LST = { t: 2.2, life: 0, noBlink: true, sit: 1 };
 const FOXST = { t: 2.2, life: 0, noBlink: true, sit: 1 }, MST = { t: 2.2, life: 0, noBlink: true, sit: 1 };
 const at = (x, y, s, fn, face = 1) => { g.save(); g.translate(x, y); g.scale(face * s, s); fn(); g.restore(); };
 function test() {
@@ -40,6 +42,27 @@ function heads() {
   label('tortoise B (talking)', 245, 1070, 22);
   box(490, 600, 700, 460, () => at(820, 1010, 1.15, () => { T.A.draw(g, {}); }));
   box(1210, 600, 690, 460, () => at(1560, 1050, 0.95, () => { H.A.draw(g, {}); }));
+}
+// eye check at 2x: fox3 | lion3 | hare A | hare B | tortoise A | tortoise B, all at the series scale x 2 (lion fitted to the box)
+function eyes() {
+  label('eye check at 2x (series scale): the same small dark button eye on every head', 960, 44, 28);
+  const box = (x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+  const W = 305, K = 1.25, y = 70, h = 440, cx = (i) => 15 + i * (W + 12) + W / 2;
+  const hc = FOX.headAt(() => FOXST, 2.2, { x: 0, y: 0, scale: K });
+  box(cx(0) - W / 2, y, W, h, () => at(cx(0) - hc.x, y + 250 - hc.y, K, () => FOX.draw(g, FOXST)));
+  const LK = K * 0.95, lc = LION.headAt(() => LST, 2.2, { x: 0, y: 0, scale: LK });
+  box(cx(1) - W / 2, y, W, h, () => at(cx(1) - lc.x, y + 240 - lc.y, LK, () => LION.draw(g, LST)));
+  box(cx(2) - W / 2, y, W, h, () => at(cx(2) + 10, y + 300, K, () => H.A.drawHead(g, {})));
+  box(cx(3) - W / 2, y, W, h, () => at(cx(3) + 10, y + 300, K, () => H.B.drawHead(g, {})));
+  const tb = (i, c, st, yy, hh, k = K * 1.15) => box(cx(i) - W / 2, yy, W, hh, () => { const hp = c.headAt(st); at(cx(i) + 30 - k * hp[0], yy + hh * 0.55 - k * hp[1], k, () => c.draw(g, st)); });
+  tb(4, T.A, {}, y, h); tb(5, T.B, {}, y, h);
+  ['fox3', 'lion3', 'hare A', 'hare B', 'tortoise A', 'tortoise B'].forEach((s, i) => label(s, cx(i), y + h + 30, 25));
+  // row 2: the expressions with the new eyes, and the tortoise lid on / off
+  const y2 = 580, h2 = 420;
+  box(cx(0) - W / 2, y2, W, h2, () => at(cx(0) + 10, y2 + 290, 1.0, () => H.A.drawHead(g, { surprise: 1 })));
+  box(cx(1) - W / 2, y2, W, h2, () => at(cx(1) + 10, y2 + 290, 1.0, () => H.B.drawHead(g, { happy: 1 })));
+  tb(2, TL.A, {}, y2, h2); tb(3, T.A, { sleepy: 0.5 }, y2, h2); tb(4, TL.B, {}, y2, h2); tb(5, T.B, { happy: 1 }, y2, h2);
+  ['hare A surprised', 'hare B smile', 'tortoise A, soft lid (not used)', 'tortoise A drowsy', 'tortoise B, soft lid (not used)', 'tortoise B smile'].forEach((s, i) => label(s, cx(i), y2 + h2 + 30, 22));
 }
 const rule = (x, y0 = 30, y1 = 1050, a = 0.22) => { g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
 const hrule = (y, x0, x1, a = 0.18) => { g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
@@ -90,6 +113,6 @@ function pair() {
   });
   rule(960, 110, 1040, 0.2);
 }
-window.FABLE = { setup: async () => { P = paper(); FOX = makeFox3(2); MOUSE = makeMouse3(2); for (const k of ['A', 'B']) { T[k] = makeTortoise2(TORT2[k], 2); H[k] = makeHare2(HARE2[k], 2); } },
-  frame: () => { g.drawImage(P, 0, 0); ({ test, heads, hare: () => sheet('hare'), tort: () => sheet('tort'), pair })[SHEET](); } };
+window.FABLE = { setup: async () => { P = paper(); FOX = makeFox3(2); MOUSE = makeMouse3(2); LION = makeLionRig(2); for (const k of ['A', 'B']) { T[k] = makeTortoise2(TORT2[k], 2); TL[k] = makeTortoise2({ ...TORT2[k], eyeLid: 0.3 }, 2); H[k] = makeHare2(HARE2[k], 2); } },
+  frame: () => { g.drawImage(P, 0, 0); ({ test, heads, eyes, hare: () => sheet('hare'), tort: () => sheet('tort'), pair })[SHEET](); } };
 </script></body></html>
