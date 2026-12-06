@@ -47,9 +47,10 @@
 //   PATH    pathParallax(mood) / drawPath(g, P, c, scroll, t, o)   moods 'morning', 'noon', 'late'. The travelling shot
 //           (s3, s5, s6), side-on and multiplane: sky .03, far .12 (hills, farms), mid .35 (meadow, hedges, and the
 //           big tree ahead), back .7 (buttercups, cow parsley, the stream's reeds and a willow), path 1 (the earth
-//           path, the stream crossing it and the little plank footbridge with its far handrail), front 1 (the bridge's
+//           path, a meandering brook with soft grassy banks crossing it under a gently arched plank footbridge that
+//           rests on stone footings on the banks, ripple glints moving live), front 1 (the bridge's
 //           end posts and the near reeds), near 1.6 (grass and buttercups sweeping past). The actors go LEFT and the
-//           camera keeps pace: scroll grows, the world slides RIGHT. For the hare's dash ~900..1400 scroll/s; for the
+//           camera keeps pace: scroll grows, the world slides RIGHT. For the hare's dash ~600..1400 scroll/s (scroll is clamped to 0..PATH_PAN.max, so plan the pan length); for the
 //           tortoise's plod ~40..70 scroll/s. PATH_PAN: max, groundAt(x, scroll) (the path or the bridge deck),
 //           s (0.5), buttercupsAt / bridgeAt / treeAt (scrolls that bring each to page x 960), bridge {x0, x1} (world).
 //   TREE    treeLayers(mood) / drawTree(g, t, c, mood, o)   moods 'morning', 'noon', 'late'. The big shady tree on the
@@ -61,7 +62,8 @@
 //           bees(...) busy at noon; live dapples drift over the shady ground. beeFlight / bumblebee are exported.
 //           Spots: TREE.hare {x, y, s} (lying asleep, facing LEFT, chin on the dandelion), TREE.pillow {x, y, r} (the
 //           dandelion clock), TREE.pathAt(u) -> {x, y, k} (u 0 right edge .. 1 left edge, in front of the hare),
-//           TREE.tortoise {x, y, s} (where he stops on the path to look at the sleeping hare), TREE.groundAt(x).
+//           TREE.tortoise {x, y, s} (where he stops on the path to look at the sleeping hare), TREE.groundAt(x). A cool shade pool lies under the crown at the nap spot (it
+//           shifts right in 'late'); o.shade (default on) lays its cool tone over the actors standing in it too.
 //   NOOK    nookLayers(mood) / drawNook(g, t, c, mood, o)   moods 'sunset', 'night'. The tortoise's goodnight (s8): a
 //           cushion of moss at the foot of the hedge bank under a great arching fern, foxgloves, a mossy stone,
 //           stitchwort stars, the meadow and the sky beyond on the right. o.sleeper(g) is drawn on the moss (under the
@@ -69,10 +71,11 @@
 //           sunset) with a moonlight rim at night (o.moonRim false: off). Spots: NOOK.tortoise {x, y, s} (tucked:
 //           tuck 1, sleep 1), NOOK.moss {x, y, rx, ry}.
 //   BURROW  burrowLayers(mood) / drawBurrow(g, t, c, mood, o)   moods 'sunset', 'night'. The hare's burrow (s8): a
-//           round doorway in the hedge bank under the hawthorn, roots arching over, a bed of dry grass inside, primroses
+//           snug round doorway in the hedge bank under the hawthorn, a curving earth lip, soft tapered root tendrils
+//           curling over it, warm-lit inside with a nest of hay and dry leaves, primroses
 //           and violets at the lip. o.sleeper(g) is drawn INSIDE (clipped to the doorway, behind its lip of grass and
-//           flowers: partly framed), glazed and moonlit as in NOOK; a warm glow breathes inside.
-//           Spots: BURROW.hare {x, y, s} (curled: curl 1, sleep 1), BURROW.mouth {x, y, rx, ry}, BURROW.walkIn.
+//           flowers: partly framed), lightly glazed (o.tint) and moonlit as in NOOK; a warm glow breathes inside.
+//           Spots: BURROW.hare {x, y, s .78} (curled: curl 1, sleep 1; fills the doorway's lower half), BURROW.mouth {x, y, rx, ry}, BURROW.walkIn.
 // Night ambient in NOOK and BURROW: twinkling stars, the moon drifting slowly (o.moonDrift px/s, default 0.4),
 // fireflies, swaying grass, a little mist: lovely for the ~3 minute music tail. o.starsAppear, o.starsK, o.moonK.
 // Ambient life (functions of t, cheap): butterflies, bees, beeFlight, sunMotes, dandelionSeeds, dewGlints, dapples,
@@ -149,7 +152,7 @@ function glazeFor(c, m, seed = 5, o = {}) {
   atop(c, 'multiply', (late ? 0.18 : 0.08) * k, (g) => BIG(g, late ? '#f8e0b4' : '#f6eccc'), T);
 }
 // any mood's sky
-function skyFor(g, m, o = {}) { if (isDay(m)) paintDaySky(g, m, o); else paintSky(g, isNight(m) ? 'night' : { ...m, name: 'dusk' }, o); }
+function skyFor(g, m, o = {}) { if (isDay(m)) paintDaySky(g, m, o); else paintSky(g, isNight(m) ? 'night' : { ...m, name: 'dusk' }, isNight(m) ? o : { streaks: ['#f0c096', '#e8b48e', '#f4cc9c'], ...o }); }
 // the far land's haze, in a band over the horizon
 function hazeBand(c, m, y0, y1, k = 0.6, T = pageT()) {
   const g = c.getContext('2d'); g.save(); T(g); g.globalCompositeOperation = 'source-atop';
@@ -839,7 +842,9 @@ const PPAN = 4800, P_BUTTER = 700, P_BRIDGE = 2100, P_TREE = 3800;
 const ptw = (F, k) => 960 - F * k;
 const pg = (X) => 852 + 5 * Math.sin(X * 0.004) + 3 * Math.sin(X * 0.013 + 1);
 const BX = ptw(P_BRIDGE, 1), BW = 190;                          // the footbridge's middle (path-plane world x), half length
-const deckY = (X) => pg(BX) - 14 - 10 * (1 - Math.pow((X - BX) / BW, 2));
+const deckY = (X) => pg(BX) - 14 - 22 * (1 - Math.pow((X - BX) / BW, 2));
+// the brook's course in the path plane: v 0 (where it slips under the bridge) .. 1 (the frame bottom): centre x, half width, y
+const brookAt = (v) => ({ y: lerp(pg(BX) - 26, H + MY + 10, v), cx: BX + 170 * v * Math.sin(v * 5.2 + 0.2) + 20 * v, hw: 78 + v * v * 170 + v * 40 + 26 * Math.sin(v * 9 + 1) * v });
 const groundW = (X) => (Math.abs(X - BX) < BW ? deckY(X) : Math.abs(X - BX) < BW + 40 ? lerp(deckY(BX + Math.sign(X - BX) * BW), pg(X), (Math.abs(X - BX) - BW) / 40) : pg(X));
 const PPL = [
   { name: 'sky', k: 0.03, y0: -MY, y1: 720, res: 1 },
@@ -907,26 +912,32 @@ function pathPath(g, x0, x1, seed = 3400) {
   ink(g, bank.slice(0, -2).filter((_, i) => i % 1 === 0).slice(0, Math.floor((x1 - x0) / 12)), { width: 1, alpha: 0.35, gaps: 2, seed: seed + 4 });
   for (let x = x0; x < x1; x += r.range(18, 46)) { if (Math.abs(x - BX) < BW + 60) continue; stone(g, x, pg(x) + r.range(-14, 40), r.range(4, 9), r.range(3, 5), r.pick(C.stone), seed + Math.round(x), { lw: 0.7, inkA: 0.45 }); }
   for (let i = 0; i < (x1 - x0) / 22; i++) { const x = r.range(x0, x1), y = pg(x) + 80 + r.range(0, 120); if (Math.abs(x - BX) < 300 && y < 1000) continue; if (r() < 0.55) grassFlicks(g, x, y, r.range(16, 30), { seed: seed + 100 + i, n: 6, colors: SP.grass, inkA: 0.4 }); else flowerAt(g, x, y, r.range(1.6, 2.4), r() < 0.7 ? 0 : 1, seed + 300 + i); }
-  // the stream crossing under the path, widening toward us: earth banks, water, ripples
-  const sy = pg(BX) - 26, bankAt = (v, sd, w0) => { const y = lerp(sy, H + MY + 10, v); return [BX + sd * (w0 + v * v * 150 + v * 70 + 14 * noise1(v * 6 + sd, seed)), y]; };
-  const side = (sd, w0) => { const o = []; for (let i = 0; i <= 10; i++) o.push(bankAt(i / 10, sd, w0)); return o; };
-  const ch = smooth(side(1, 118).concat(side(-1, 118).reverse()));
-  wash(g, ch, { color: '#8a7056', opacity: 0.98, seed: seed + 20, layers: 10 });
-  g.save(); path(g, ch); g.clip(); g.filter = 'blur(10px)'; g.fillStyle = 'rgba(50,36,24,0.45)'; g.fillRect(BX - 400, sy, 800, 60); g.restore();
-  hatch(g, ch, { color: INKC, count: 200, len: 10, width: 0.8, alpha: 0.3, seed: seed + 22, dir: () => -Math.PI / 2 + 0.3, curve: 0.3 });
-  const water = smooth(side(1, 92).map(([x, y]) => [x, y + 26]).concat(side(-1, 92).map(([x, y]) => [x, y + 26]).reverse()));
-  wash(g, water, { color: '#8cbcc4', opacity: 0.97, seed: seed + 21, layers: 10, under: '#b8d4d0' });
-  g.save(); path(g, water); g.clip(); const wg = g.createLinearGradient(0, sy, 0, H + MY); wg.addColorStop(0, 'rgba(50,86,100,0.5)'); wg.addColorStop(0.45, 'rgba(255,255,255,0)'); wg.addColorStop(1, 'rgba(70,110,120,0.25)'); g.fillStyle = wg; g.fillRect(BX - 400, sy, 800, 400);
-  g.filter = 'blur(8px)'; g.fillStyle = 'rgba(40,70,60,0.3)'; for (const sd of [-1, 1]) { g.beginPath(); for (let i = 0; i <= 10; i++) { const [x, y] = bankAt(i / 10, sd, 92); i ? g.lineTo(x, y + 26) : g.moveTo(x, y + 26); } g.lineWidth = 26; g.strokeStyle = 'rgba(60,90,60,0.35)'; g.stroke(); } g.filter = 'none';
-  pool(g, BX, sy + 170, 110, 46, '#eef8f4', 0.5); pool(g, BX + 30, sy + 260, 90, 30, '#f8f4e0', 0.3);
-  for (let k = 0; k < 30; k++) { const y = r.range(sy + 40, H + MY), w = 20 + (y - sy) * 0.18, x = BX + r.gauss(0, 60); ink(g, [[x - w / 2, y], [x, y - 2], [x + w / 2, y]], { width: 0.8, alpha: 0.4, gaps: 0.6, seed: seed + 30 + k, color: '#4e7888' }); }
+  // the brook crossing under the path: it meanders toward us, soft grassy banks lean over it, the water takes the sky and the banks
+  const sy = pg(BX) - 26, N = 28;
+  const edge = (v, sd, k = 0) => { const b = brookAt(v); return [b.cx + sd * (b.hw + k + 28 * (noise1(v * 7 + sd * 3, seed) - 0.5) + 12 * (noise1(v * 23 + sd, seed + 1) - 0.5)), b.y]; };
+  const side = (sd, k) => { const o = []; for (let i = 0; i <= N; i++) o.push(edge(i / N, sd, k)); return o; };
+  const shape = (k) => smooth(side(1, k).concat(side(-1, k).reverse()));
+  wash(g, shape(16), { color: '#8a8460', opacity: 0.38, seed: seed + 20, layers: 8 });
+  const water = shape(0);
+  wash(g, water, { color: '#94b0a4', opacity: 0.97, seed: seed + 21, layers: 10, under: '#c0d0c6' });
+  g.save(); path(g, water); g.clip();
+  const wg = g.createLinearGradient(0, sy, 0, H + MY); wg.addColorStop(0, 'rgba(236,240,230,0.55)'); wg.addColorStop(0.35, 'rgba(176,200,206,0.22)'); wg.addColorStop(1, 'rgba(58,86,72,0.34)'); g.fillStyle = wg; g.fillRect(BX - 700, sy - 10, 1400, 420);
+  g.filter = 'blur(12px)'; for (const sd of [-1, 1]) { g.beginPath(); side(sd, 6).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.lineWidth = 48; g.strokeStyle = 'rgba(72,96,56,0.42)'; g.stroke(); }
+  g.filter = 'blur(5px)'; for (let k = 0; k < 10; k++) { const v = r.range(0.08, 0.95), b = brookAt(v), w = b.hw * r.range(0.3, 0.8), x = b.cx + r.gauss(0, b.hw * 0.2); g.strokeStyle = 'rgba(246,248,240,0.42)'; g.lineWidth = 3 + v * 6; g.beginPath(); g.moveTo(x - w / 2, b.y); g.lineTo(x + w / 2, b.y + r.gauss(0, 2)); g.stroke(); } g.filter = 'none';
+  for (let k = 0; k < 28; k++) { const v = r.range(0.05, 1), b = brookAt(v), w = 16 + b.hw * 0.25, x = b.cx + r.gauss(0, b.hw * 0.4); ink(g, [[x - w / 2, b.y], [x, b.y - 2], [x + w / 2, b.y]], { width: 0.8, alpha: 0.32, gaps: 0.6, seed: seed + 30 + k, color: '#4e6e60' }); }
   g.restore();
-  penLine(g, water, { closed: true, w: 1.2, alpha: 0.5 });
-  for (let k = 0; k < 16; k++) { const sd = k % 2 ? 1 : -1, v = r.range(0.15, 1), [x, y] = bankAt(v, sd, 100); stone(g, x + r.gauss(0, 8), y + 26, r.range(10, 18) * (0.6 + v * 0.6), r.range(6, 10) * (0.6 + v * 0.6), r.pick(C.stone), seed + 60 + k, { lw: 1, inkA: 0.55 }); }
-  for (let k = 0; k < 40; k++) { const sd = k % 2 ? 1 : -1, v = r.range(0, 1), [x, y] = bankAt(v, sd, 124); grassFlicks(g, x, y + 4, 14 + v * 26, { seed: seed + 160 + k, n: 7, colors: SP.grass, inkA: 0.4 }); }
-  // the footbridge: two log stringers on posts, a plank deck, the far handrail
+  ink(g, side(-1, 0), { width: 0.9, alpha: 0.2, gaps: 3, seed: seed + 23 }); ink(g, side(1, 0), { width: 0.9, alpha: 0.2, gaps: 3, seed: seed + 24 });
+  // a few stones in the stream with a little foam, pebbles along both edges
+  for (const [v, dx, s] of [[0.42, -0.3, 1], [0.6, 0.38, 0.8], [0.84, -0.12, 1.3], [0.3, 0.45, 0.6]]) { const b = brookAt(v), x = b.cx + dx * b.hw, sz = s * (11 + v * 14); stone(g, x, b.y, sz * 1.5, sz, r.pick(C.stone), seed + 50 + Math.round(v * 100), { lw: 1, inkA: 0.55 }); g.save(); g.globalCompositeOperation = 'screen'; pool(g, x - sz, b.y + sz * 0.6, sz * 1.3, sz * 0.3, '#f4faf6', 0.55); g.restore(); }
+  for (let k = 0; k < 28; k++) { const sd = k % 2 ? 1 : -1, v = r.range(0.08, 1), [x, y] = edge(v, sd, r.range(-6, 8)); stone(g, x, y + 4, r.range(5, 10) * (0.6 + v), r.range(3, 6) * (0.6 + v), r.pick(C.stone), seed + 60 + k, { lw: 0.8, inkA: 0.45 }); }
+  // soft grassy banks: grass and reeds leaning out over the water
+  for (let k = 0; k < 130; k++) { const sd = k % 2 ? 1 : -1, v = r.range(0, 1), [x, y] = edge(v, sd, r.range(-4, 26)); grassFlicks(g, x, y + 6, 14 + v * 30, { seed: seed + 160 + k, n: 7, colors: SP.grass, inkA: 0.4 }); }
+  for (let k = 0; k < 20; k++) { const sd = k % 2 ? 1 : -1, v = r.range(0.2, 1), [x, y] = edge(v, sd, r.range(4, 20)), h = 60 + v * 90;
+    penLine(g, [[x, y + 6], [x - sd * h * 0.12, y - h * 0.6], [x - sd * h * 0.5, y - h * 0.85]], { color: r.pick(['#5e7a44', '#6a8a48', '#7a9650']), w: 2 + v * 1.5, alpha: 0.9, weight: (u) => 1 - u * 0.8 }); }
+  // the footbridge: a gently arched plank deck resting on stone-and-log footings on each bank (no posts in the water)
   const L = BX - BW, R = BX + BW, dpts = []; for (let x = L; x <= R; x += 10) dpts.push([x, deckY(x)]);
-  for (const px of [BX - 112, BX + 112]) { bough(g, [[px, sy + 110], [px, deckY(px) + 6]], 18, 16, seed + 70 + px, { bark: '#7a6650', knots: 0, lichen: 1, lw: 1.4 }); g.save(); g.globalCompositeOperation = 'screen'; pool(g, px, sy + 112, 22, 4, '#e8f4f0', 0.6); g.restore(); }
+  for (const sd of [-1, 1]) { const ex = BX + sd * (brookAt(0.04).hw + 46); bough(g, [[ex - 30, deckY(ex) + 22], [ex + 30, deckY(ex) + 22]], 12, 12, seed + 70 + sd, { bark: '#7a6650', knots: 0, lichen: 1, lw: 1.2 });
+    for (const [dx, dy, s] of [[0, 30, 1], [sd * 40, 30, 0.75], [-sd * 30, 34, 0.6]]) stone(g, ex + dx, deckY(ex) + dy, 24 * s, 12 * s, r.pick(C.stone), seed + 74 + dx, { lw: 1, inkA: 0.55 }); }
   const deck = dpts.concat(dpts.slice().reverse().map(([x, y]) => [x, y + 18]));
   wash(g, deck, { color: '#a08462', opacity: 0.98, seed: seed + 80, layers: 10, under: '#d8c4a4' });
   g.save(); path(g, deck); g.clip(); g.fillStyle = 'rgba(60,40,24,0.35)'; g.fillRect(L, deckY(BX), R - L, 30);
@@ -942,7 +953,7 @@ function pathFront(g, x0, x1, seed = 3500) {
   const r = rng(seed), L = BX - BW, R = BX + BW;
   // the bridge's near end posts (short, out of the way), reeds and flags on the near banks of the stream
   for (const px of [L - 4, R + 4]) bough(g, [[px, deckY(px) + 28], [px, deckY(px) - 30]], 11, 10, seed + px, { bark: '#8a7458', knots: 0, lichen: 1.5, lw: 1.3 });
-  for (let k = 0; k < 60; k++) { const sd = k % 2 ? 1 : -1, x = BX + sd * r.range(220, 330), y = r.range(1010, 1110), h = r.range(80, 170);
+  for (let k = 0; k < 60; k++) { const sd = k % 2 ? 1 : -1, y = r.range(1010, 1110), bb = brookAt((y - pg(BX) + 26) / (H + MY + 36 - pg(BX))), x = bb.cx + sd * (bb.hw + r.range(-10, 90)), h = r.range(80, 170);
     penLine(g, [[x, y], [x + r.gauss(0, 5), y - h * 0.6], [x + r.gauss(0, 12), y - h]], { color: r.pick(['#5e7a44', '#6a8a48', '#4e6a38', '#7a9650']), w: r.range(2, 4), alpha: 0.92, weight: (u) => 1 - u * 0.7 });
     if (k % 6 === 0) { g.fillStyle = '#f2c83a'; g.beginPath(); g.ellipse(x + 5, y - h * 0.75, 8, 5, 0.4, 0, TAU); g.ellipse(x - 4, y - h * 0.75 + 4, 7, 4, -0.6, 0, TAU); g.fill(); ink(g, [[x - 8, y - h * 0.75], [x + 10, y - h * 0.75 - 2]], { width: 0.7, alpha: 0.4, seed: seed + k }); }
     if (k % 7 === 3) { g.fillStyle = '#6a4a30'; g.beginPath(); g.ellipse(x, y - h - 6, 3.4, 10, 0, 0, TAU); g.fill(); } }
@@ -994,7 +1005,7 @@ export function drawPath(g, P, c, scroll = 0, t = 0, o = {}) {
     g.drawImage(L.img, L.name === 'near' ? dx + Math.sin(t * 0.9) * 4 * breeze(t) : dx, L.y0, L.w, L.h);
     if (amb && L.name === 'mid') butterflies(g, t, 2, { x0: 200, x1: 1700, y0: 560, y1: 780 }, 11, 1, 0.8);
     if (L.name === 'back' && o.behind) o.behind(g);
-    if (L.name === 'path') { const bx = BX + scroll; if (amb && bx > -400 && bx < W + 400) waterGlints(g, t, { x0: bx - 150, x1: bx + 150, y0: pg(BX) + 20, y1: H + MY }, 16, 9); if (o.actors) o.actors(g); }
+    if (L.name === 'path') { const bx = BX + scroll; if (amb && bx > -600 && bx < W + 600) for (let i = 0; i < 6; i++) { const b0 = brookAt(0.1 + i * 0.15), b1 = brookAt(0.25 + i * 0.15); waterGlints(g, t, { x0: b0.cx + scroll - b0.hw * 0.55, x1: b0.cx + scroll + b0.hw * 0.55, y0: b0.y, y1: b1.y }, 4, 9 + i); } if (o.actors) o.actors(g); }
   }
   if (amb) { sunMotes(g, t, 22, { x0: 0, x1: W, y0: 300, y1: 880 }, 6, m.name === 'noon' ? 0.5 : 0.9);
     bees(g, t, [[300 + (scroll * 0.7) % 1600, 800], [1500 - (scroll * 0.7) % 1200, 760]].slice(0, m.name === 'noon' ? 2 : 1), 40, 3);
@@ -1089,16 +1100,21 @@ function treeFront(g, seed = 4400) {
   for (let k = 0; k < 4; k++) dock(g, r.range(-80, 140), r.range(1070, 1110), r.range(110, 160), -Math.PI / 2 + r.gauss(0.4, 0.5), seed + k * 3, SP.leaf);
   for (let k = 0; k < 5; k++) dandelion(g, r.range(1760, 2000), r.range(1080, 1110), 2.4, seed + 50 + k, k === 1);
 }
+const TREE_SHADE = { x: 900 };
 function treeLight(g, m) {
   const [sx, sy] = m.sun, late = m.name === 'late', noon = m.name === 'noon', dx = late ? 520 : noon ? 0 : -260;
   // the crown's shade on the grass (under the tree at noon, long to the right in the late sun), the trunk's shadow
   castShadow(g, [ellipse(TX - 120 + dx, 840, late ? 980 : 780, late ? 60 : 80, 28), ellipse(TX - 560 + dx, 826, 300, 40, 20), ellipse(TX + 200 + dx, 836, 380, 46, 20)], m, 1.1, 26);
   castShadow(g, [smooth([[TX + 80, TG + 10], [TX - 80, TG + 6], [TX - 80 + dx * 1.6, TG + 40], [TX + 80 + dx * 1.7, TG + 52]])], m, 0.5, 8);
+  // the cool shade pool under the crown where the hare naps (TREE.shade): soft, blue-green, clearly darker than the sunlit grass
+  { const sx0 = TREE_SHADE.x + dx * 0.5; g.save(); g.globalCompositeOperation = 'multiply';
+    g.filter = `blur(${34 * RES}px)`; g.fillStyle = isDay(m) ? 'rgba(112,140,166,0.5)' : 'rgba(150,124,134,0.36)'; g.beginPath(); g.ellipse(sx0, 828, 620, 70, 0, 0, TAU); g.fill();
+    g.filter = `blur(${22 * RES}px)`; g.fillStyle = isDay(m) ? 'rgba(104,132,160,0.36)' : 'rgba(140,116,128,0.26)'; g.beginPath(); g.ellipse(sx0 - 40, 822, 340, 40, 0, 0, TAU); g.fill(); g.restore(); }
   g.save(); g.globalCompositeOperation = 'screen';
   const lit = isDay(m) ? m.light : '#ffc888', side = sx > TX ? 1 : -1;
   for (const [cx, cy, rr] of TREF.front) pool(g, cx + side * rr * 0.42, cy - rr * 0.3, rr * 0.55, rr * 0.45, lit, noon ? 0.22 : 0.3);
   g.save(); path(g, TREF.trunk); g.clip(); pool(g, TX + side * 90, TG - 220, 70, 260, lit, late ? 0.45 : 0.3); g.restore();
-  pool(g, late ? 300 : 960, 760, 1000, 200, lit, late ? 0.3 : 0.16);
+  pool(g, late ? 300 : 1700, 760, 700, 200, lit, late ? 0.22 : 0.14);
   const r = rng(4410); g.filter = `blur(${3 * RES}px)`; g.fillStyle = rgba(lit, 0.26); g.beginPath();
   for (let k = 0; k < 40; k++) { const x = r.range(TX - 820 + dx, TX + 560 + dx), y = r.range(800, 900), rx = r.range(14, 40); g.moveTo(x + rx, y); g.ellipse(x, y, rx, rx * 0.28, 0, 0, TAU); } g.fill();
   g.restore();
@@ -1157,6 +1173,9 @@ export function drawTree(g, t, c, mood = 'noon', o = {}) {
   if (o.dandelion !== false) { const d = o.dandelion || {}, P = TREE.pillow; dandelionClock(g, t, P.x, P.y, P.r, TREE.hare.y + 2, d.k ?? 1, d.blow ?? 0, 5); }
   if (o.behind) o.behind(g);
   if (o.actors) o.actors(g);
+  if (o.shade !== false) { const sx0 = TREE_SHADE.x + (m.name === 'late' ? 260 : m.name === 'noon' ? 0 : -130), gr = g.createRadialGradient(0, 0, 0, 0, 0, 1);   // the actors in the shade take its cool tone
+    gr.addColorStop(0, isDay(m) ? 'rgba(150,172,196,0.42)' : 'rgba(170,150,160,0.3)'); gr.addColorStop(0.7, isDay(m) ? 'rgba(150,172,196,0.25)' : 'rgba(170,150,160,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save(); g.globalCompositeOperation = 'multiply'; g.translate(sx0, 780); g.scale(560, 120); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); }
   if (o.bee) beeFlight(g, t, o.bee.x, o.bee.y, o.bee.k ?? 1, o.bee.s ?? 1, o.bee.from);
   g.drawImage(L.front, -M, -MY, LW, LH);
   if (amb) swayGrass(g, S.front, t, gm, 1, wind);
@@ -1285,7 +1304,11 @@ function nookNear(g, seed = 5200) {
   g.save(); path(g, st); g.clip(); for (let k = 0; k < 260; k++) { g.fillStyle = rgba(r.pick(['#7a9a50', '#8aa860', '#9ab868', '#c8c48a']), 0.75); g.beginPath(); g.ellipse(1300 + r.gauss(0, 60), 720 + r.range(0, 40), r.range(3, 8), r.range(2, 4), 0, 0, TAU); g.fill(); } g.restore();
   penLine(g, st, { closed: true, w: 1.6, alpha: 0.7 });
   // the great fern arching over the nook from the bank
-  for (const [L, a, sd] of [[560, -0.75, 0], [480, -0.95, 1], [420, -0.55, 2], [380, -1.2, 3]]) frond(g, 560, 790, L, a, seed + 90 + sd, { bend: 0.95, cols: C.fern });
+  // (fresh spring green with a soft pale halo so they lift off the dark hedge; they arch high over the shell, clear of the face)
+  const FERN = ['#8eb05c', '#9cbe68', '#82a654', '#acc876'];
+  for (const [fx, fy, L, a, b, sd] of [[520, 800, 620, -0.85, 0.95, 0], [560, 806, 500, -1.1, 0.9, 1], [1210, 792, 470, -2.25, 0.9, 2], [1240, 800, 380, -2.0, 0.8, 3]]) {
+    g.save(); g.filter = 'blur(14px)'; frond(g, fx, fy, L * 1.02, a, seed + 90 + sd, { bend: b, cols: ['#e6f0c4'], alpha: 0.42, ink: false }); g.restore();
+    frond(g, fx, fy, L, a, seed + 90 + sd, { bend: b, cols: FERN, alpha: 0.95, w: 2.2 }); }
   // the moss cushion and the flowers round it
   mossCushion(g, N.x, N.y, N.rx, N.ry, seed + 100);
   starFlowers(g, 70, { x0: -M, x1: 1500, y0: 760, y1: 960 }, seed + 110, 1.2, (x, y) => Math.abs(x - N.x) < N.rx && Math.abs(y - N.y) < N.ry * 1.4);
@@ -1356,9 +1379,9 @@ export function drawNook(g, t, c, mood = 'night', o = {}) {
 // it and rootlets hanging, dark warm earth inside and a bed of dry grass; primroses and violets along its lip; to the
 // right the bank slopes down to the meadow and the sky (the moon) beyond.
 export const BURROW = {
-  mouth: { x: 880, y: 700, rx: 230, ry: 170 },
-  hare: { x: 900, y: 836, s: 0.62 },            // hare3 curled asleep inside (curl 1, sleep 1), facing LEFT
-  walkIn: [[2040, 900], [1700, 890], [1400, 870], [1120, 850], [900, 836]],
+  mouth: { x: 900, y: 716, rx: 190, ry: 150 },
+  hare: { x: 905, y: 842, s: 0.78 },            // hare3 curled asleep inside (curl 1, sleep 1), facing LEFT: fills the lower half of the doorway
+  walkIn: [[2040, 900], [1700, 892], [1400, 874], [1120, 856], [905, 842]],
   moon: [1600, 160],
 };
 const BREF = {};
@@ -1387,27 +1410,40 @@ function burrowNear(g, seed = 6200) {
   for (let k = 0; k < 12; k++) { const x = r.range(-M, 1600); if (Math.abs(x - D.x) < D.rx * 1.4) continue; stone(g, x, r.range(bankTop(x) + 80, 860), r.range(14, 30), r.range(9, 18), r.pick(C.stone), seed + 40 + k, { lw: 1, inkA: 0.5 }); }
   for (const [fx, fy, L] of [[200, 820, 220], [1480, 800, 200], [60, 700, 160]]) fernClump(g, fx, fy, L, seed + fx, { n: 6 });
   for (let i = 0; i < 4; i++) foxglove(g, r.range(1560, 1760), r.range(800, 830), r.range(200, 280), seed + 60 + i);
-  // the doorway: dark warm earth, rootlets, a bed of dry grass, the floor running in
-  const hole = smooth([[D.x - D.rx, D.y + 130], [D.x - D.rx * 1.02, D.y + 10], [D.x - D.rx * 0.74, D.y - D.ry * 0.78], [D.x - D.rx * 0.2, D.y - D.ry], [D.x + D.rx * 0.3, D.y - D.ry * 0.98], [D.x + D.rx * 0.8, D.y - D.ry * 0.68], [D.x + D.rx * 1.02, D.y + 16], [D.x + D.rx, D.y + 132], [D.x, D.y + 140]]);
-  wash(g, hole, { color: '#2e2218', opacity: 1, seed: seed + 6, layers: 10 });
+  // the doorway: a round, snug hole framed by a curving lip of earth; warm and softly lit inside, a nest of hay and leaves
+  const holeAt = (k) => smooth([[D.x - D.rx * 0.96 * k, D.y + 132], [D.x - D.rx * k, D.y + 30], [D.x - D.rx * 0.8 * k, D.y - D.ry * 0.62 * k], [D.x - D.rx * 0.2 * k, D.y - D.ry * k], [D.x + D.rx * 0.34 * k, D.y - D.ry * 0.95 * k], [D.x + D.rx * 0.84 * k, D.y - D.ry * 0.56 * k], [D.x + D.rx * 1.02 * k, D.y + 34], [D.x + D.rx * 0.96 * k, D.y + 134], [D.x, D.y + 140]]);
+  const ring = holeAt(1.26);
+  wash(g, ring, { color: '#9a7650', opacity: 0.9, seed: seed + 5, layers: 10, under: '#a88a64' });
+  g.save(); g.filter = 'blur(10px)'; g.strokeStyle = 'rgba(240,214,166,0.55)'; g.lineWidth = 20; path(g, ring.filter(([, y]) => y < D.y - 10), false); g.stroke(); g.restore();
+  hatch(g, ring, { color: '#4a3424', count: 160, len: 12, width: 0.9, alpha: 0.3, seed: seed + 7, dir: () => -Math.PI / 2 + 0.5, curve: 0.5 });
+  const hole = holeAt(1);
+  wash(g, hole, { color: '#4e3422', opacity: 1, seed: seed + 6, layers: 10 });
   g.save(); path(g, hole); g.clip();
-  const hg = g.createRadialGradient(D.x, D.y + 110, 20, D.x, D.y + 60, D.rx * 1.1); hg.addColorStop(0, 'rgba(140,100,60,0.9)'); hg.addColorStop(1, 'rgba(30,20,14,0)'); g.fillStyle = hg; g.fillRect(D.x - D.rx * 1.2, D.y - D.ry, D.rx * 2.4, D.ry * 2 + 150);
-  for (let k = 0; k < 40; k++) { const x = D.x + r.range(-D.rx * 0.85, D.rx * 0.85), y = D.y - D.ry * 0.95 * Math.sqrt(Math.max(0, 1 - Math.pow((x - D.x) / D.rx, 2))); penLine(g, [[x, y - 6], [x + r.gauss(0, 6), y + r.range(20, 50)], [x + r.gauss(0, 10), y + r.range(40, 110)]], { color: '#7a5e44', w: r.range(1.4, 3), alpha: 0.75, weight: (u) => 1 - u * 0.8 }); }
-  for (let k = 0; k < 240; k++) { const x = D.x + r.range(-D.rx * 0.9, D.rx * 0.9), y = D.y + 120 - r.range(0, 46) * (1 - Math.abs(x - D.x) / D.rx); g.strokeStyle = rgba(r.pick(['#d8b878', '#c8a060', '#e4c890', '#b8904e']), 0.85); g.lineWidth = r.range(1, 2); const a = r.gauss(0, 0.9), l = r.range(12, 30); g.beginPath(); g.moveTo(x - Math.cos(a) * l / 2, y - Math.sin(a) * l / 2); g.quadraticCurveTo(x, y - 3, x + Math.cos(a) * l / 2, y + Math.sin(a) * l / 2); g.stroke(); }
-  shadeEdge(g, hole, { color: '#120c08', alpha: 0.6, width: 70, dx: 0, dy: 10 });
+  const hg = g.createRadialGradient(D.x, D.y + 80, 10, D.x, D.y + 40, D.rx * 1.15); hg.addColorStop(0, 'rgba(226,170,104,0.95)'); hg.addColorStop(0.55, 'rgba(160,108,62,0.6)'); hg.addColorStop(1, 'rgba(60,40,24,0)'); g.fillStyle = hg; g.fillRect(D.x - D.rx * 1.2, D.y - D.ry * 1.1, D.rx * 2.4, D.ry * 2 + 160);
+  for (let k = 0; k < 9; k++) { const rr = D.rx * r.range(0.35, 0.85); ink(g, ellipse(D.x + 20, D.y + 70, rr, rr * 0.8, 24).filter(([, y]) => y < D.y + 40), { width: 0.9, alpha: 0.22, gaps: 1.4, seed: seed + 200 + k, color: '#3a2618' }); }
+  for (let k = 0; k < 12; k++) { const x = D.x + r.range(-D.rx * 0.7, D.rx * 0.7), y = D.y - D.ry * 0.9 * Math.sqrt(Math.max(0, 1 - Math.pow((x - D.x) / D.rx, 2))), l = r.range(30, 70); penLine(g, [[x, y - 6], [x + r.gauss(0, 5), y + l * 0.5], [x + r.gauss(0, 9), y + l]], { color: '#8a6a4c', w: r.range(1, 2.2), alpha: 0.6, weight: (u) => 1 - u * 0.85 }); }
+  for (let k = 0; k < 420; k++) { const x = D.x + r.range(-D.rx * 0.95, D.rx * 0.95), y = D.y + 132 - r.range(0, 64) * (1 - Math.pow(Math.abs(x - D.x) / D.rx, 2)); g.strokeStyle = rgba(r.pick(['#e2c27e', '#d0a864', '#ecd296', '#c09454']), 0.85); g.lineWidth = r.range(1, 2.2); const a = r.gauss(0, 0.8), l = r.range(14, 34); g.beginPath(); g.moveTo(x - Math.cos(a) * l / 2, y - Math.sin(a) * l / 2); g.quadraticCurveTo(x, y - 4, x + Math.cos(a) * l / 2, y + Math.sin(a) * l / 2); g.stroke(); }
+  for (let k = 0; k < 26; k++) leaf(g, D.x + r.range(-D.rx * 0.85, D.rx * 0.85), D.y + 132 - r.range(0, 40), r.range(8, 12), r() * TAU, rgba(r.pick(['#c0864a', '#a8703c', '#d4a050', '#8a9a50']), 0.92), rgba('#5a3a20', 0.5));
+  shadeEdge(g, hole, { color: '#2a1a10', alpha: 0.42, width: 44, dx: 0, dy: 8 });
   g.restore();
-  // roots arching over the doorway, the rim lit, moss on it
+  ink(g, hole.filter(([, y]) => y < D.y + 100), { width: 1.2, alpha: 0.5, gaps: 1, seed: seed + 9 });
   const rim = hole.filter(([, y]) => y < D.y + 70);
-  // the hawthorn's roots come down through the bank and twist over the doorway: knobbly, uneven, warm brown
-  const RT = [
-    [[[D.x - D.rx * 0.7, D.y - D.ry * 1.6], [D.x - D.rx * 0.86, D.y - D.ry * 1.2], [D.x - D.rx * 0.98, D.y - D.ry * 0.7], [D.x - D.rx * 1.12, D.y - D.ry * 0.1], [D.x - D.rx * 1.06, D.y + 50]], 24, 9],
-    [[[D.x - D.rx * 0.2, D.y - D.ry * 1.55], [D.x - D.rx * 0.36, D.y - D.ry * 1.25], [D.x - D.rx * 0.1, D.y - D.ry * 1.06], [D.x + D.rx * 0.3, D.y - D.ry * 1.0], [D.x + D.rx * 0.62, D.y - D.ry * 0.86]], 20, 7],
-    [[[D.x + D.rx * 0.5, D.y - D.ry * 1.6], [D.x + D.rx * 0.66, D.y - D.ry * 1.25], [D.x + D.rx * 0.92, D.y - D.ry * 0.8], [D.x + D.rx * 1.12, D.y - D.ry * 0.05], [D.x + D.rx * 1.26, D.y + 40]], 26, 10],
-    [[[D.x + D.rx * 1.6, D.y - D.ry * 1.3], [D.x + D.rx * 1.35, D.y - D.ry * 0.9], [D.x + D.rx * 1.12, D.y - D.ry * 0.62]], 14, 5],
-  ];
-  for (const [i, [pts, w0, w1]] of RT.entries()) { const wob = pts.map(([x, y], j) => [x + r.gauss(0, 6) * (j > 0 && j < pts.length - 1), y]); bough(g, wob, w0, w1, seed + 8 + i, { bark: '#7a5e44', barkK: 0.8, knots: 1, lichen: 0.6, lw: 1.6, light: [0.3, -0.9] }); }
-  for (let k = 0; k < 14; k++) { const p = r.pick(rim); penLine(g, [[p[0], p[1] - 4], [p[0] + r.gauss(0, 6), p[1] + r.range(16, 40)], [p[0] + r.gauss(0, 10), p[1] + r.range(30, 70)]], { color: '#6a5038', w: r.range(1.6, 3.4), alpha: 0.85, weight: (u) => 1 - u * 0.8 }); }
-  for (let k = 0; k < 220; k++) { const p = r.pick(rim); g.fillStyle = rgba(r.pick(['#7a9a50', '#8aa860', '#6a8a46', '#9ab868']), 0.75); g.beginPath(); g.ellipse(p[0] + r.gauss(0, 16), p[1] - r.range(26, 56), r.range(3, 8), r.range(2, 5), 0, 0, TAU); g.fill(); }
+  // soft root tendrils from the hawthorn curling down over the doorway: tapered, wavy, warm brown, catching a little light
+  const tendril = (S, Cc, E, w0, amp, ph, sk) => {
+    const pts = []; for (let i = 0; i <= 12; i++) { const u = i / 12, v = 1 - u, bx = v * v * S[0] + 2 * u * v * Cc[0] + u * u * E[0], by = v * v * S[1] + 2 * u * v * Cc[1] + u * u * E[1];
+      const tx = 2 * v * (Cc[0] - S[0]) + 2 * u * (E[0] - Cc[0]), ty = 2 * v * (Cc[1] - S[1]) + 2 * u * (E[1] - Cc[1]), d = Math.hypot(tx, ty) || 1, o2 = amp * Math.sin(u * Math.PI * 2.4 + ph) * (0.3 + 0.7 * u);
+      pts.push([bx - ty / d * o2, by + tx / d * o2]); }
+    wash(g, ribbon(pts, w0, 1.2), { color: '#a07a56', opacity: 0.97, seed: seed + sk, layers: 6, edge: 0.3 });
+    ink(g, smooth(pts, false, 4), { width: 1, alpha: 0.6, gaps: 1.2, seed: seed + sk + 1 });
+    g.save(); g.strokeStyle = 'rgba(244,222,180,0.6)'; g.lineWidth = Math.max(1.4, w0 * 0.26); g.lineCap = 'round'; path(g, smooth(pts.slice(0, 8), false, 4).map(([x, y]) => [x - w0 * 0.12, y - w0 * 0.22]), false); g.stroke(); g.restore();
+    for (let q = 0; q < 3; q++) { const p = pts[3 + q * 3]; penLine(g, [p, [p[0] + r.gauss(0, 8), p[1] + r.range(10, 22)], [p[0] + r.gauss(0, 14), p[1] + r.range(20, 40)]], { color: '#6a5038', w: 1.2, alpha: 0.7, weight: (u) => 1 - u * 0.85 }); }
+  };
+  tendril([D.x - 70, D.y - D.ry * 1.6], [D.x - D.rx * 1.1, D.y - D.ry * 1.3], [D.x - D.rx * 1.12, D.y + 20], 20, 12, 0.4, 10);
+  tendril([D.x + 50, D.y - D.ry * 1.65], [D.x + D.rx * 1.12, D.y - D.ry * 1.25], [D.x + D.rx * 1.16, D.y + 40], 22, 14, 1.8, 20);
+  tendril([D.x - 30, D.y - D.ry * 1.5], [D.x + D.rx * 0.2, D.y - D.ry * 1.18], [D.x + D.rx * 0.58, D.y - D.ry * 0.62], 13, 8, 2.6, 30);
+  tendril([D.x - D.rx * 0.45, D.y - D.ry * 1.5], [D.x - D.rx * 0.78, D.y - D.ry * 0.95], [D.x - D.rx * 0.62, D.y - D.ry * 0.42], 12, 7, 0.9, 40);
+  tendril([D.x + D.rx * 1.7, D.y - D.ry * 1.3], [D.x + D.rx * 1.35, D.y - D.ry * 0.4], [D.x + D.rx * 1.5, D.y + 70], 13, 10, 1.3, 50);
+  for (let k = 0; k < 220; k++) { const p = r.pick(rim); g.fillStyle = rgba(r.pick(['#7a9a50', '#8aa860', '#6a8a46', '#9ab868']), 0.75); g.beginPath(); g.ellipse(p[0] + r.gauss(0, 18), p[1] - r.range(30, 64), r.range(3, 8), r.range(2, 5), 0, 0, TAU); g.fill(); }
   // grass along the bank's top, tufts and ivy over its face, primroses tucked in
   for (let k = 0; k < 140; k++) { const x = r.range(-M, xEnd); grassFlicks(g, x, bankTop(x) + r.range(4, 16), r.range(18, 34), { seed: seed + 400 + k, n: 7, colors: SP.grass, inkA: 0.35 }); }
   for (let k = 0; k < 90; k++) { const x = r.range(-M, xEnd), y = r.range(bankTop(x) + 40, 860); if (Math.hypot((x - D.x) / D.rx, (y - D.y) / D.ry) < 1.3) continue; grassFlicks(g, x, y, r.range(12, 24), { seed: seed + 600 + k, n: 6, colors: SP.grass, inkA: 0.3 }); }
@@ -1434,7 +1470,7 @@ function burrowFront(g, seed = 6300) {
 function burrowLight(g, m) {
   const D = BURROW.mouth;
   g.save(); g.globalCompositeOperation = 'screen';
-  if (isNight(m)) { pool(g, D.x + 80, D.y - D.ry - 40, D.rx, 60, '#a8b8f0', 0.18); pool(g, 1600, 820, 600, 100, '#8890c0', 0.2); }
+  if (isNight(m)) { pool(g, D.x + 40, D.y - D.ry * 1.05, D.rx * 1.6, D.ry * 0.65, '#b4c0ec', 0.34); pool(g, D.x, D.y + 40, D.rx * 1.7, D.ry * 1.2, '#c49a70', 0.12); pool(g, 1600, 820, 600, 100, '#8890c0', 0.2); }
   else { pool(g, 1600, 760, 700, 150, '#ffc888', 0.35); pool(g, D.x + D.rx, D.y - 120, 300, 260, '#ffc070', 0.22); }
   g.restore();
 }
@@ -1477,8 +1513,10 @@ export function drawBurrow(g, t, c, mood = 'night', o = {}) {
   if (amb) swayGrass(g, S.back, t, gm, 1, wind);
   if (o.behind) o.behind(g);
   // a soft warm glow inside the burrow, breathing (it is cosy in there)
-  g.save(); g.globalCompositeOperation = 'screen'; pool(g, D.x, D.y + 90, D.rx * 0.9, D.ry * 0.5, night ? '#806040' : '#a07040', (night ? 0.22 : 0.18) * (0.92 + 0.08 * Math.sin(t * 0.5))); g.restore();
-  if (o.sleeper) { g.save(); path(g, BREF.hole.map(([x, y]) => [x, y + 0])); g.clip(); sleeperIn(g, o.sleeper, m, o, moonAt || BURROW.moon, BURROW.hare); g.restore(); }
+  { const br = 0.92 + 0.08 * Math.sin(t * 0.5); g.save(); g.globalCompositeOperation = 'screen'; pool(g, D.x, D.y + 110, D.rx * 1.5, D.ry * 0.7, '#c08850', (night ? 0.16 : 0.1) * br);
+    path(g, BREF.hole); g.clip(); pool(g, D.x, D.y + 60, D.rx * 1.2, D.ry * 1.0, '#d89e60', (night ? 0.62 : 0.32) * br); g.restore(); }
+  if (o.sleeper) { g.save(); path(g, BREF.hole); g.clip(); sleeperIn(g, o.sleeper, m, { tint: night ? 'rgba(80,62,70,0.16)' : 'rgba(255,170,110,0.1)', ...o }, moonAt || BURROW.moon, BURROW.hare);
+    g.globalCompositeOperation = 'screen'; pool(g, D.x - 20, D.y + 60, D.rx * 0.8, D.ry * 0.5, '#c89060', night ? 0.06 : 0.04); g.restore(); }
   g.drawImage(L.front, -M, -MY, LW, LH);
   if (o.actors) o.actors(g);
   if (amb) swayGrass(g, S.front, t, gm, 1, wind);

@@ -368,7 +368,7 @@ export function paintSky(g, mood, o = {}) {
     for (let i = 0; i < (o.clouds ?? 11); i++) {
       const x = r.range(x0 - 60, x1), y = r.range(50, hz - 120), w = r.range(140, 400), hh = r.range(9, 20);
       const sh = smooth([[x - w, y + hh * 0.3], [x - w * 0.5, y - hh * 0.6], [x + w * 0.2, y - hh], [x + w, y], [x + w * 0.4, y + hh * 0.7], [x - w * 0.5, y + hh * 0.7]]);
-      wash(g, sh, { color: r.pick(m.name === 'evening' ? ['#a87ea0', '#9a7ca4', '#b08aa0'] : ['#c88aa4', '#b88aa8', '#d098a4']), opacity: 0.55, seed: seed + 50 + i, bleed: 0.06, layers: 14, edge: 0.15 });
+      wash(g, sh, { color: r.pick(o.streaks ? o.streaks : m.name === 'evening' ? ['#a87ea0', '#9a7ca4', '#b08aa0'] : ['#c88aa4', '#b88aa8', '#d098a4']), opacity: 0.55, seed: seed + 50 + i, bleed: 0.06, layers: 14, edge: 0.15 });
       glaze(g, sh, x + (sunX - x) * 0.05, y + hh * 0.6, w * 0.9, hh * 0.7, '#ffc888', 0.75);
       ink(g, sh.slice(0, Math.floor(sh.length * 0.5)), { width: 0.8, alpha: 0.28, gaps: 1.5, seed: seed + 70 + i });
     }
