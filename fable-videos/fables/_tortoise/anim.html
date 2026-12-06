@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// tortoise3 action reel (~10.4 s): PAGE=anim.html node tools/render.js _tortoise --video --fps 30 --out output/preview/tortoise3-actions.mp4
+//   (set build/_tortoise/timeline.json duration to 10.4).  Stills: PAGE='anim.html' ... --stills 1,3,5,7,9.5
+//   0-4.4 slow walk (distance-driven, diagonal pairs, feet planted) and stop; 4.4-6.8 greets a ladybird (neck stretched,
+//   kind smile, talking); 6.8-8.2 a warm nod; 8.2-10.4 tucks into his shell on the moss and falls asleep
+import { paper, pool, clamp, ease, lerp } from '../../engine/watercolor.js';
+import { makeTortoise3, WALK_STRIDE, walkRest } from '../../engine/characters/tortoise3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+let P, T;
+const GY = 820, S = 1.05, X0 = 1380;
+const label = (txt) => { g.save(); g.fillStyle = '#4a3a2c'; g.font = 'italic 34px Fell'; g.fillText(txt, 60, 80); g.restore(); };
+const sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const eased = (t, t0, t1, D, a = 0.25) => { const u = clamp((t - t0) / (t1 - t0)), v = 1 / (1 - a);
+  return D * (u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (a / 2 + (u - a))); };
+const P0 = 0.08, P1 = walkRest(3.1), DIST = (P1 - P0) * WALK_STRIDE;
+const NAMES = [[4.4, 'slow and steady: the walk (feet planted, diagonal pairs) and a stop'], [6.8, 'greeting a ladybird: neck out, a kind smile'], [8.2, 'a warm, congratulating nod'], [99, 'tucking into his shell on the moss: asleep']];
+function pose(t) {
+  const d = eased(t, 0.8, 3.7, DIST, 0.3);
+  const walkAmt = sm((t - 0.1) / 0.7) * (1 - sm((t - 3.75) / 0.6));
+  const greet = sm((t - 4.7) / 0.7) * (1 - sm((t - 6.6) / 0.5));
+  const talk = t > 5.4 && t < 6.4 ? 0.35 + 0.3 * Math.sin(t * 17) * Math.sin(t * 5.3) : 0;
+  const tuck = clamp((t - 8.5) / 1.1), sleep = sm((t - 9.3) / 0.6);
+  return { t, walk: P0 + d / WALK_STRIDE, walkAmt, hum: walkAmt * sm((t - 1) / 0.5) * 0.8, d,
+    stretch: greet, kind: Math.max(greet, sm((t - 6.6) / 0.4) * (1 - sm((t - 8.3) / 0.4))), lookUp: 0.35 * greet, mouth: Math.max(0, talk),
+    nod: clamp((t - 7.0) / 1.2, 0, 1.0001), happy: sm((t - 7.1) / 0.3) * (1 - sm((t - 7.9) / 0.3)), tuck, sleep };
+}
+function ladybird(x, y, t, fly) { g.save(); g.translate(x, y); g.scale(2, 2);
+  if (fly) { g.fillStyle = 'rgba(255,255,255,0.6)'; const w = 7 + 4 * Math.sin(t * 70); g.beginPath(); g.ellipse(-4, -9, 7, w, -0.5, 0, 7); g.fill(); g.beginPath(); g.ellipse(5, -9, 7, w, 0.5, 0, 7); g.fill(); }
+  g.fillStyle = '#c8402e'; g.beginPath(); g.ellipse(0, 0, 10, 8, 0, 0, 7); g.fill(); g.fillStyle = '#2a1c16'; g.beginPath(); g.arc(-9, -1, 5, 0, 7); g.fill();
+  g.fillRect(-0.6, -8, 1.2, 16); for (const [a, b] of [[-4, -3], [4, -3], [-5, 3], [5, 3]]) { g.beginPath(); g.arc(a, b, 1.8, 0, 7); g.fill(); }
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(-11, -2.5, 1.2, 0, 7); g.fill(); g.restore(); }
+window.FABLE = { setup: async () => { P = paper(); T = makeTortoise3(1.5); },
+  frame: (t) => {
+    g.drawImage(P, 0, 0);
+    pool(g, 960, GY + 30, 1100, 40, '#b89c74', 0.25);
+    label(NAMES.find((n) => t < n[0])[1]);
+    const st = pose(t), x = X0 - st.d * S;
+    // moss on the ground where he stops
+    { const k = sm((t - 8) / 0.8); if (k > 0) { g.save(); g.globalAlpha = k; pool(g, x - 20, GY + 4, 300, 36, '#7f9645', 0.8); pool(g, x - 90, GY, 150, 22, '#93a85a', 0.6); pool(g, x + 90, GY + 6, 140, 20, '#6c8a3c', 0.6); g.restore(); } }
+    g.save(); g.translate(x, GY); g.scale(S, S); T.shadow(g, st); T.drawAt(g, pose, t, { since: 0 }); g.restore();
+    if (t > 4.3 && t < 8.4) { const n = T.noseAt(pose, t, { x, y: GY, scale: S, face: 1, since: 0 }), u = clamp((t - 4.3) / 1.0), out = clamp((t - 7.6) / 0.8);
+      const hx = n.x - 70 + 4 * Math.sin(t * 3), hy = n.y - 60 + 5 * Math.sin(t * 4.1);
+      ladybird(lerp(hx - 500, hx, ease(u)) - 500 * ease(out), lerp(hy - 300, hy, ease(u)) - 260 * ease(out), t, true); }
+  } };
+</script></body></html>
