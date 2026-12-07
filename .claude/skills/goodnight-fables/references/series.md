@@ -62,7 +62,9 @@ python3 tools/short.py <name> [--compose]
 PAGE=<page.html> node tools/render.js <dir> --stills ...   (test pages)
 ```
 
-`build/` and `output/` are gitignored. A full 8½-minute render takes about 1.5 hours of wall time with 4 workers.
+`build/` and `output/` are gitignored, and cloud containers can be replaced at any time, so **commit the voice track
+and timeline as soon as they're made**: `fables/<name>/audio/voice.flac` + `timeline.json` (restore with
+`ffmpeg -i fables/<name>/audio/voice.flac build/<name>/voice.wav` and copy the timeline). ElevenLabs takes cost credits; renders are free. A full 8½-minute render takes about 1.5 hours of wall time with 4 workers.
 
 ## Status
 
