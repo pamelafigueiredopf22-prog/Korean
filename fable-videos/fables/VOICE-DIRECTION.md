@@ -134,3 +134,7 @@ story, never theatrical, never loud. He slows only a touch for the final lines, 
 - The whispered goodnight (gain 1.6) can peak just above −17 dBFS. Retake it.
 - Runtime grows with the word count. This script has 580 words (the milkmaid has about 330). At 2.4 words per clip-second
   with the guide's pauses, it runs about 330 s. If that is too long, cut words from the script; don't shorten the pauses.
+- Shiver sounds such as "Brrr!" come out badly in v3 (the owner: "sounds awful… stupid"). Don't write them. Use a word
+  the voice says well, such as "Oof!", or show the cold in the narration instead.
+- Opening lines tend to come out flat (about 7 semitones). Give the first line an ellipsis lift and mid-line tags, e.g.
+  `on a long, golden summer day... [full of wonder] when the meadow hummed with bees`.
