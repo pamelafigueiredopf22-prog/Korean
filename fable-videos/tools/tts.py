@@ -58,12 +58,13 @@ def main():
     ap.add_argument("--set", action="append", default=[], help='override a voice: lion=\'{"voice": "bm_george", "pitch": 0.98}\'')
     a = ap.parse_args()
 
-    from kokoro_onnx import Kokoro
-    kokoro = Kokoro(f"{MODELS}/kokoro.onnx", f"{MODELS}/voices.bin")
-
     fable = os.path.basename(os.path.normpath(a.fable_dir))
     script = json.load(open(os.path.join(a.fable_dir, "script.json")))
     voices = json.load(open(os.path.join(a.fable_dir, "voices.json")))
+    kokoro = None
+    if any(isinstance(v, dict) and v.get("engine") != "elevenlabs" and "voice" in v for v in voices.values()):
+        from kokoro_onnx import Kokoro  # only needed for the older Kokoro-voiced fables
+        kokoro = Kokoro(f"{MODELS}/kokoro.onnx", f"{MODELS}/voices.bin")
     for o in a.set:
         who, spec = o.split("=", 1)
         voices[who] = {**voices[who], **json.loads(spec)}
