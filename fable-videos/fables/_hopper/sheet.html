@@ -1,0 +1,95 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// hopper3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _hopper --stills 0   (needs build/_hopper/timeline.json)
+//   ?vs       the approved design C beside the rig's rest pose, same scale; and at story scale with the Ant (ant3)
+//   ?faces    expressions, the talking mouth, 3/4, front and turned (big heads)
+//   ?actions  every story pose, a few with the Ant at story scale
+//   ?big&g=N  six poses of the actions list, big
+//   ?turn     turning through the front view
+//   ?tween    walk / hop / dance in-betweens
+//   ?zoom     2x crops for the self-check (eyes, joins, feet, fiddle)
+import { paper, pool } from '../../engine/watercolor.js';
+import { makeHopper3 } from '../../engine/characters/hopper3.js';
+import { makeAnt3 } from '../../engine/characters/ant3.js';
+import { HOP, VIEW, makeHopper } from '../_ag/design.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'vs';
+let P, H, A, DC;
+const label = (txt, x, y, sz = 24, al = 'left') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+function hop(st, x, y, s, face = 1) { g.save(); g.translate(x, y); g.scale(s * face, s); H.shadow(g, st); H.draw(g, { ...base, ...st }); g.restore(); }
+function ant(st, x, y, s, face = 1) { g.save(); g.translate(x, y); g.scale(s * face, s); A.shadow(g, st); A.draw(g, { ...base, ...st }); g.restore(); }
+const KA = 0.58;   // the ant at story scale, relative to the grasshopper
+function head(st, cx, cy, s, w = 360, h = 330) { const q = { ...base, ...st }, hp = H.headAt(() => q, q.t, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h * 0.6, w, h); g.clip(); hop(q, cx - hp.x, cy - hp.y, s); g.restore(); }
+const rule = (x, y0 = 40, y1 = 1040) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
+const stalk = (x, y, s) => { g.save(); g.strokeStyle = '#7aa040'; g.lineCap = 'round'; g.lineWidth = 9 * s; g.beginPath(); g.moveTo(x + 10 * s, y + 400 * s); g.quadraticCurveTo(x - 6 * s, y + 200 * s, x, y); g.stroke(); g.restore(); };
+const cup = (x, y, s) => { g.save(); g.fillStyle = 'rgba(240,200,60,0.85)'; g.beginPath(); g.ellipse(x, y, 120 * s, 70 * s, 0, 0, Math.PI); g.fill(); g.restore(); };
+const ACT = [
+  ['rest (holding the fiddle)', { hold: 1 }], ['arms down', { relax: 1 }], ['walk: step', { walk: 0.3, walkAmt: 1 }], ['hop: crouch', { hop: 0.18, hopAmt: 1 }], ['hop: up', { hop: 0.6, hopAmt: 1 }], ['hop: tuck', { hop: 0.85, hopAmt: 1 }],
+  ['playing the fiddle', { fiddle: 1, play: 1, t: 2.0 }], ['play (bow up)', { fiddle: 1, play: 1, t: 2.45 }], ['dancing + fiddling', { fiddle: 1, play: 1, dance: 0.25, danceAmt: 1 }], ['singing, arms out', { sing: 1, mouth: 0.6, happy: 1 }], ['waving', { wave: 1, happy: 1 }], ['calling down to the ant', { callDown: 1 }],
+  ['perched on a stalk', 'perch'], ['grass on his nose', { grassNose: 1, balance: 1 }], ['... flop!', { grassNose: 1, flop: 1, sheepish: 0.5, laugh: 0.6, t: 2.05 }], ['snoozing in a buttercup', 'lie'], ['sledging: Wheee!', { sled: 1, leaf: 1 }], ['"Um... no cupboard!"', { scratch: 1, sheepish: 1 }],
+  ['waking up surprised', { wake: 0.35 }], ['ah... (snowflake)', { snowflake: 1, achoo: 0.45, scarf: 1 }], ['choo!', { snowflake: 1, achoo: 0.62, scarf: 1 }], ['shivering (scarf)', { shiver: 1, scarf: 1, t: 2.03 }], ['knocking', { knock: 1, scarf: 1, shiver: 0.4, t: 2.1 }], ['sorry', { sheepish: 1, relax: 1, scarf: 1 }],
+  ['blanket + soup', { sit: 1, blanket: 1, bowl: 1, happy: 1 }], ['slurp (moustache)', { sit: 1, blanket: 1, bowl: 1, slurp: 1, moustache: 1 }], ['asleep, curled up', { curl: 1, sleep: 1 }], ['front view', { turn: 0.5, hold: 1 }], ['facing right', { turn: 1, sing: 0.6 }], ['with the Ant, 3:1', 'ant'],
+];
+function actCell(name, st, x, y, s) {
+  if (st === 'perch') { const R = { ...base, perch: 1, fiddle: 1, play: 1 }, se = H.seatAt(() => R, R.t, { x: 0, y: 0, scale: s, face: 1 }); stalk(x - 10 * s, y - 120 * s, s);
+    g.save(); g.translate(x - 10 * s - se.x, y - 120 * s - se.y + 6 * s); g.scale(s, s); H.draw(g, R); g.restore(); }
+  else if (st === 'lie') { hop({ lie: 1, sleep: 1 }, x, y - 40 * s, s); cup(x - 20 * s, y - 70 * s, s); }
+  else if (st === 'ant') { hop({ hold: 1, happy: 1 }, x - 20 * s, y, s); ant({ wave: 1, lookUp: 0.7, happy: 1 }, x + 100 * s, y, s * KA); }
+  else hop(st, x, y, s);
+  label(name, x - 140, y + 30, 18);
+}
+const SHEETS = {
+  vs() {
+    label('design C "Little Sprout" (approved)', 280, 60, 24, 'center'); label('hopper3 rig, rest pose', 760, 60, 24, 'center');
+    const S = 1.25, GY = 590;
+    g.save(); g.translate(280, GY); g.scale(S, S); DC.shadow(g); DC.draw(g, {}, VIEW.q); g.restore();
+    hop({ hold: 1 }, 760, GY, S);
+    g.save(); g.translate(180, 1010); g.scale(0.55, 0.55); DC.draw(g, { happy: 1 }, VIEW.q); g.restore(); hop({ happy: 1, hold: 1, mouth: 0.4 }, 380, 1010, 0.55);
+    g.save(); g.translate(640, 1010); g.scale(0.55, 0.55); DC.draw(g, { pose: 'fiddle' }, VIEW.q); g.restore(); hop({ fiddle: 1, play: 1 }, 850, 1010, 0.55);
+    label('happy: design / rig', 280, 1050, 20, 'center'); label('fiddle: design A pose / rig', 745, 1050, 20, 'center');
+    rule(1040);
+    label('story scale: the Grasshopper and the Ant (ant3 at 0.58x: a third of his height)', 1480, 60, 22, 'center');
+    const HS = 1.05, GY2 = 560; hop({ hold: 1, happy: 1 }, 1260, GY2, HS); ant({ carry: 1 }, 1460, GY2, HS * KA); ant({ wave: 1, lookUp: 0.7, happy: 1 }, 1640, GY2, HS * KA);
+    hop({ fiddle: 1, play: 1 }, 1800, GY2, HS * 0.7, -1);
+    hop({ hop: 0.6, hopAmt: 1 }, 1200, 990, 0.6); ant({ walk: 0.3, walkAmt: 1, carry: 1, seedR: 70 }, 1380, 990, 0.6 * KA);
+    hop({ curl: 1, sleep: 1 }, 1560, 990, 0.6); ant({ curl: 1, sleep: 1 }, 1760, 990, 0.6 * KA);
+    label('hopping beside her marching; and asleep together', 1480, 1050, 20, 'center');
+  },
+  faces() {
+    const cells = [['neutral', {}], ['talking .3', { mouth: 0.3 }], ['singing .8', { mouth: 0.8, sing: 0 }], ['happy', { happy: 1 }], ['laugh', { laugh: 1, t: 2.05 }],
+      ['surprised', { surprise: 1 }], ['delighted', { delighted: 1, t: 2.1 }], ['sheepish / sorry', { sheepish: 1 }], ['sleepy', { sleepy: 1 }], ['blissful (playing)', { bliss: 1 }],
+      ['shivery, pink nose', { shiver: 1, t: 2.03 }], ['asleep', { sleep: 1 }], ['ah-choo!', { achoo: 0.62 }], ['front view', { turn: 0.5 }], ['front, happy talking', { turn: 0.5, happy: 1, mouth: 0.5 }]];
+    cells.forEach(([name, st], i) => { const x = 200 + (i % 5) * 380, y = 200 + Math.floor(i / 5) * 345;
+      head(st, x, y + 60, 1.15, 360, 330); label(name, x - 170, y + 175, 22); });
+  },
+  actions() {
+    ACT.forEach(([name, st], i) => { const x = 160 + (i % 6) * 320, y = 222 + Math.floor(i / 6) * 205; actCell(name, st, x, y, 0.5); });
+  },
+  big() {
+    const G = +(new URLSearchParams(location.search).get('g') || 0);
+    ACT.slice(G * 6, G * 6 + 6).forEach(([name, st], i) => { const x = 330 + (i % 3) * 630, y = 470 + Math.floor(i / 3) * 520; actCell(name, st, x, y, 1.15); });
+  },
+  turn() {
+    [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 230 + (i % 4) * 480, y = 500 + Math.floor(i / 4) * 470;
+      hop({ turn: tn, hold: 1 }, x, y, 1.0); label(`turn ${tn}`, x - 140, y + 40, 20); });
+  },
+  tween() {
+    for (let i = 0; i < 8; i++) { const x = 160 + i * 230, y = 360; hop({ walk: i / 8, walkAmt: 1 }, x, y, 0.62); label(`walk ${(i / 8).toFixed(2)}`, x - 80, y + 30, 18); }
+    for (let i = 0; i < 8; i++) { const x = 160 + i * 230, y = 700; hop({ hop: i / 8, hopAmt: 1 }, x, y, 0.62); label(`hop ${(i / 8).toFixed(2)}`, x - 80, y + 30, 18); }
+    for (let i = 0; i < 8; i++) { const x = 160 + i * 230, y = 1040; hop({ dance: i / 8, danceAmt: 1, fiddle: 1, play: 1, t: 2 + i * 0.15 }, x, y, 0.62); label(`dance ${(i / 8).toFixed(2)}`, x - 80, y + 30, 18); }
+  },
+  zoom() {
+    head({}, 260, 330, 2.4, 480, 600); head({ turn: 0.5 }, 760, 330, 2.4, 480, 600);
+    head({ turn: 0.3, mouth: 0.6 }, 1260, 330, 2.4, 480, 600); head({ turn: 1 }, 1700, 330, 2.0, 400, 600);
+    g.save(); g.beginPath(); g.rect(0, 680, 960, 400); g.clip(); hop({ hold: 1 }, 420, 1080, 2.2); g.restore();
+    g.save(); g.beginPath(); g.rect(960, 680, 960, 400); g.clip(); hop({ fiddle: 1, play: 1 }, 1560, 1300, 2.2); g.restore();
+  },
+};
+window.FABLE = { setup: async () => { P = paper(); H = makeHopper3(1.5, 21); A = makeAnt3(1.5, 11); DC = makeHopper(HOP.C, 1.5); },
+  frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); } };
+</script></body></html>

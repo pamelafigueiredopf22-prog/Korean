@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="c" width="10" height="10"></canvas>
+<script type="module">
+// foot-slide check: PAGE=check.html node tools/render.js _hopper --stills 0
+// For each foot, while it stays planted, how far does it drift on the page (walk and hop: in, slowing, stopping)?
+import { clamp } from '../../engine/watercolor.js';
+import { makeHopper3, STRIDE, HOP_STRIDE, walkRest, hopRest } from '../../engine/characters/hopper3.js';
+const report = [];
+const H = makeHopper3(0.3);
+for (const [name, S, rest, ph, amt, extra] of [['walk', STRIDE, walkRest, 'walk', 'walkAmt', {}], ['hop', HOP_STRIDE, hopRest, 'hop', 'hopAmt', {}],
+  ['hop + fiddle', HOP_STRIDE, hopRest, 'hop', 'hopAmt', { hold: 1 }], ['walk + scarf, shivering', STRIDE, walkRest, 'walk', 'walkAmt', { scarf: 1, shiver: 0.5 }]]) {
+  const D = rest(5.3) * S;
+  const dist = (t) => { const T0 = 0.2, T1 = 4.6, a = 0.25, u = clamp((t - T0) / (T1 - T0)), vmax = 1 / (1 - a);
+    return D * (u < a ? vmax * u * u / (2 * a) : u > 1 - a ? 1 - vmax * (1 - u) ** 2 / (2 * a) : vmax * (a / 2 + (u - a))); };
+  const pose = (t) => ({ t, life: 0, [ph]: dist(t) / S, [amt]: t < 4.7 ? 1 : clamp(1 - (t - 4.7) / 0.3), ...extra });
+  const last = [null, null]; let worst = 0, worstAt = '', planted = 0;
+  for (let f = 0; f <= 180; f++) { const t = f / 30, x = 2000 - dist(t);
+    const ps = H.feetAt(pose, t, { x, y: 0, scale: 1, face: 1, since: 0 });
+    ps.forEach((p, i) => { if (p.planted) planted++; if (p.planted && last[i]) { const d = Math.hypot(p.x - last[i].x, p.y - last[i].y); if (d > worst) { worst = d; worstAt = `foot ${i} t=${t.toFixed(2)}`; } } last[i] = p.planted ? p : null; }); }
+  report.push(`${name}: worst frame-to-frame drift of a planted foot ${worst.toFixed(3)} units (${worstAt}; ${planted} planted samples)`);
+}
+console.error('[check] ' + report.join(' | '));
+window.FABLE = { setup: async () => {}, frame: () => {} };
+</script></body></html>
