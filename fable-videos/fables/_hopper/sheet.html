@@ -27,7 +27,8 @@ function head(st, cx, cy, s, w = 360, h = 330) { const q = { ...base, ...st }, h
   g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h * 0.6, w, h); g.clip(); hop(q, cx - hp.x, cy - hp.y, s); g.restore(); }
 const rule = (x, y0 = 40, y1 = 1040) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
 const stalk = (x, y, s) => { g.save(); g.strokeStyle = '#7aa040'; g.lineCap = 'round'; g.lineWidth = 9 * s; g.beginPath(); g.moveTo(x + 10 * s, y + 400 * s); g.quadraticCurveTo(x - 6 * s, y + 200 * s, x, y); g.stroke(); g.restore(); };
-const cup = (x, y, s) => { g.save(); g.fillStyle = 'rgba(240,200,60,0.85)'; g.beginPath(); g.ellipse(x, y, 120 * s, 70 * s, 0, 0, Math.PI); g.fill(); g.restore(); };
+const cupBack = (x, y, s) => { g.save(); g.fillStyle = 'rgba(232,190,50,0.7)'; for (const a of [-0.9, -0.3, 0.3, 0.9]) { g.beginPath(); g.ellipse(x + a * 120 * s, y - 50 * s, 60 * s, 110 * s, a * 0.5, 0, Math.PI * 2); g.fill(); } g.restore(); };
+const cup = (x, y, s) => { g.save(); g.fillStyle = 'rgba(246,206,62,0.95)'; g.beginPath(); g.moveTo(x - 170 * s, y - 70 * s); g.quadraticCurveTo(x - 120 * s, y - 40 * s, x - 80 * s, y - 64 * s); g.quadraticCurveTo(x, y - 30 * s, x + 80 * s, y - 64 * s); g.quadraticCurveTo(x + 130 * s, y - 40 * s, x + 170 * s, y - 70 * s); g.quadraticCurveTo(x + 150 * s, y + 40 * s, x, y + 40 * s); g.quadraticCurveTo(x - 150 * s, y + 40 * s, x - 170 * s, y - 70 * s); g.fill(); g.strokeStyle = 'rgba(90,60,20,0.6)'; g.lineWidth = 2; g.stroke(); g.restore(); };
 const ACT = [
   ['rest (holding the fiddle)', { hold: 1 }], ['arms down', { relax: 1 }], ['walk: step', { walk: 0.3, walkAmt: 1 }], ['hop: crouch', { hop: 0.18, hopAmt: 1 }], ['hop: up', { hop: 0.6, hopAmt: 1 }], ['hop: tuck', { hop: 0.85, hopAmt: 1 }],
   ['playing the fiddle', { fiddle: 1, play: 1, t: 2.0 }], ['play (bow up)', { fiddle: 1, play: 1, t: 2.45 }], ['dancing + fiddling', { fiddle: 1, play: 1, dance: 0.25, danceAmt: 1 }], ['singing, arms out', { sing: 1, mouth: 0.6, happy: 1 }], ['waving', { wave: 1, happy: 1 }], ['calling down to the ant', { callDown: 1 }],
@@ -38,7 +39,7 @@ const ACT = [
 function actCell(name, st, x, y, s) {
   if (st === 'perch') { const R = { ...base, perch: 1, fiddle: 1, play: 1 }, se = H.seatAt(() => R, R.t, { x: 0, y: 0, scale: s, face: 1 }); stalk(x - 10 * s, y - 120 * s, s);
     g.save(); g.translate(x - 10 * s - se.x, y - 120 * s - se.y + 6 * s); g.scale(s, s); H.draw(g, R); g.restore(); }
-  else if (st === 'lie') { hop({ lie: 1, sleep: 1 }, x, y - 40 * s, s); cup(x - 20 * s, y - 70 * s, s); }
+  else if (st === 'lie') { cupBack(x + 10 * s, y - 40 * s, s); hop({ lie: 1, sleep: 1 }, x, y - 40 * s, s); cup(x + 10 * s, y - 40 * s, s); }
   else if (st === 'ant') { hop({ hold: 1, happy: 1 }, x - 20 * s, y, s); ant({ wave: 1, lookUp: 0.7, happy: 1 }, x + 100 * s, y, s * KA); }
   else hop(st, x, y, s);
   label(name, x - 140, y + 30, 18);
