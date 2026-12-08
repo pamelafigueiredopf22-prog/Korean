@@ -63,6 +63,9 @@ Check for it explicitly.
   perspective (the owner: "two different sizes… not cute at all"). Move it toward the profile edge instead.
 - **Soft, continuous forms.** One flowing silhouette (head into neck into back, haunch merged into body, ears growing
   out of the skull), soft rounded ear tips, no hard seams between body pieces.
+- **Insects and other creepy-prone animals.** Short, chunky legs and rounder, chubbier proportions. Long, thin,
+  spindly legs read as creepy (the owner picked the short-legged grasshopper over lankier ones for that reason). No
+  mandibles, spiky legs or bulging compound eyes; simplify to two arms and two or four short legs.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
