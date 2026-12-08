@@ -1,0 +1,95 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// ant3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _ant --stills 0   (needs build/_ant/timeline.json)
+//   ?vs       the approved design B (and A's colour) beside the rig's rest pose, same scale; and at story scale with the
+//             design-gate grasshopper C and a few sibling ants
+//   ?faces    expressions, the talking mouth, 3/4, front and turned (big heads)
+//   ?actions  every story pose, siblings, grasshopper C for scale
+//   ?big&g=N  six poses of the actions list, big
+//   ?turn     the whole ant turning through the front view (and round through the back: spin)
+//   ?tween    march / dance in-betweens
+//   ?zoom     2x crops for the self-check (eyes, scarf, body joins, feet)
+import { paper } from '../../engine/watercolor.js';
+import { makeAnt3 } from '../../engine/characters/ant3.js';
+import { ANT, HOP, VIEW, makeAnt, makeHopper } from '../_ag/design.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'vs';
+let P, A, SIB = [], DB, DA, HC;
+const label = (txt, x, y, sz = 24, al = 'left') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+function ant(st, x, y, s, face = 1, who = A) { g.save(); g.translate(x, y); g.scale(s * face, s); who.shadow(g, st); who.draw(g, { ...base, ...st }); g.restore(); }
+function head(st, cx, cy, s, w = 360, h = 330) { const q = { ...base, ...st }, hp = A.headAt(() => q, q.t, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h * 0.6, w, h); g.clip(); ant(q, cx - hp.x, cy - hp.y, s); g.restore(); }
+const rule = (x, y0 = 40, y1 = 1040) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
+const hopper = (x, y, s, face = -1) => { g.save(); g.translate(x, y); g.scale(face * s, s); HC.shadow(g); HC.draw(g, {}, VIEW.q); g.restore(); };
+const SIBST = [{ happy: 1 }, { walk: 0.3, walkAmt: 1 }, { dance: 0.3, danceAmt: 1 }, { curl: 1, sleep: 1 }, { laugh: 1, t: 2.05 }];
+const SHEETS = {
+  vs() {
+    label('design B "Cocoa Bean" (approved shape)', 250, 60, 24, 'center'); label('design A (approved colour)', 650, 60, 24, 'center'); label('ant3 rig, rest pose', 1010, 60, 24, 'center');
+    const S = 1.45, GY = 560;
+    g.save(); g.translate(250, GY); g.scale(S, S); DB.shadow(g); DB.draw(g, {}, VIEW.q); g.restore();
+    g.save(); g.translate(650, GY); g.scale(S, S); DA.shadow(g); DA.draw(g, {}, VIEW.q); g.restore();
+    ant({}, 1010, GY, S);
+    g.save(); g.translate(250, 1000); g.scale(0.62, 0.62); DB.shadow(g); DB.draw(g, { carry: 1 }, VIEW.q); g.restore();
+    ant({ carry: 1 }, 1010, 1000, 0.62);
+    g.save(); g.translate(560, 1000); g.scale(0.62, 0.62); DB.draw(g, { happy: 1 }, VIEW.q); g.restore(); ant({ happy: 1, mouth: 0.5 }, 740, 1000, 0.62);
+    label('carrying: design / rig', 250, 1050, 20, 'center'); label('happy: design / rig', 650, 1050, 20, 'center'); label('carry: 1', 1010, 1050, 20, 'center');
+    rule(1240);
+    label('story scale: grasshopper C (design gate), the Ant (1/3), siblings', 1580, 60, 22, 'center');
+    const HS = 0.95, GY2 = 600; hopper(1420, GY2, HS);
+    const ka = HS * (HC.height / 3) / 217; ant({ carry: 1 }, 1640, GY2, ka); ant({ happy: 1, turn: 0.5 }, 1790, GY2, ka);
+    SIB.forEach((s, i) => ant({ walk: 0.2 * i, walkAmt: 1 }, 1330 + i * 92, 1000, 0.55, 1, s));
+    ant({ walk: 0.5, walkAmt: 1, carry: 1, seedR: 70 }, 1820, 1000, 0.55);
+    label('the Ant marching with her seed, and her little brothers and sisters', 1580, 1050, 20, 'center');
+  },
+  faces() {
+    const cells = [['neutral', {}], ['talking .3', { mouth: 0.3 }], ['talking .8', { mouth: 0.8 }], ['happy', { happy: 1 }], ['laugh', { laugh: 1, t: 2.05 }],
+      ['surprised', { surprise: 1 }], ['surprised + delighted', { surprise: 0.6, happy: 1, mouth: 0.5 }], ['worried / concerned', { worry: 1 }], ['shy smile', { shy: 1 }], ['puffing', { puff: 1, t: 2.1 }],
+      ['sleepy', { sleepy: 1 }], ['asleep', { sleep: 1 }], ['kind', { kind: 1, mouth: 0.15 }], ['front view', { turn: 0.5 }], ['front, laughing', { turn: 0.5, laugh: 1, t: 2.05 }]];
+    cells.forEach(([name, st], i) => { const x = 200 + (i % 5) * 380, y = 200 + Math.floor(i / 5) * 345;
+      head(st, x, y + 40, 1.05, 360, 330); label(name, x - 170, y + 160, 22); });
+  },
+  actions() {
+    const cells = [
+      ['rest (the design)', {}], ['arms down', { relax: 1 }], ['march: step', { walk: 0.3, walkAmt: 1 }], ['march: passing', { walk: 0.55, walkAmt: 1 }], ['carry the seed', { carry: 1 }], ['carry + march', { carry: 1, walk: 0.3, walkAmt: 1 }],
+      ['puffing (oof!)', { puff: 1, t: 2.1 }], ['waving up', { wave: 1, lookUp: 0.7, happy: 1 }], ['calling up', { call: 1, lookUp: 0.5, mouth: 0.6 }], ['pointing, concerned', { point: 1, worry: 0.8, lookUp: 0.4 }], ['laughing', { laugh: 1, t: 2.05 }], ['opening the door', { open: 1, kind: 0.5 }],
+      ['welcome! arms wide', { welcome: 1, surprise: 0.5, happy: 1, mouth: 0.5 }], ['reach (tuck blanket)', { reach: 1, reachY: -0.6, kind: 1 }], ['handing the bowl', { reach: 1, bowl: 1, kind: 1, mouth: 0.2 }], ['shy smile', { shy: 1 }], ['dance', { dance: 0.25, danceAmt: 1 }], ['dance spin', { dance: 0.6, danceAmt: 1, spin: 0.12, spinAmt: 1 }],
+      ['tumble (.5)', { tumble: 0.5 }], ['giggling heap', { heap: 1, laugh: 1, t: 2.05 }], ['sitting', { sit: 1, kind: 1 }], ['asleep, curled up', { curl: 1, sleep: 1 }], ['front view', { turn: 0.5, happy: 1 }], ['facing right (turn 1)', { turn: 1 }],
+      ['sibling', null], ['sibling', null], ['sibling', null], ['sibling', null], ['sibling', null], ['grasshopper C + Ant, 3:1', 'hop']];
+    let si = 0;
+    cells.forEach(([name, st], i) => { const x = 160 + (i % 6) * 320, y = 222 + Math.floor(i / 6) * 201;
+      if (st === 'hop') { const hs = 180 / HC.height; hopper(x - 30, y, hs); ant({ carry: 1, seedR: 80 }, x + 60, y, hs * (HC.height / 3) / 217); }
+      else if (st) ant(st, x, y, 0.6); else if (name) { const s = SIB[si % SIB.length]; ant(SIBST[si], x, y, 0.6, 1, s); si++; }
+      label(name, x - 140, y + 30, 18); });
+  },
+  big() {
+    const G = +(new URLSearchParams(location.search).get('g') || 0);
+    const L = [['rest', {}], ['march step', { walk: 0.3, walkAmt: 1 }], ['carry', { carry: 1 }], ['puff', { puff: 1, t: 2.1 }], ['wave', { wave: 1, lookUp: 0.7, happy: 1 }], ['call', { call: 1, lookUp: 0.5, mouth: 0.6 }],
+      ['point worry', { point: 1, worry: 0.8, lookUp: 0.4 }], ['laugh', { laugh: 1, t: 2.05 }], ['welcome', { welcome: 1, surprise: 0.5, happy: 1, mouth: 0.5 }], ['reach bowl', { reach: 1, bowl: 1, kind: 1 }], ['shy', { shy: 1 }], ['dance', { dance: 0.25, danceAmt: 1 }],
+      ['heap', { heap: 1, laugh: 1, t: 2.05 }], ['sit', { sit: 1 }], ['curl sleep', { curl: 1, sleep: 1 }], ['front', { turn: 0.5 }], ['tumble .5', { tumble: 0.5 }], ['open door', { open: 1 }]];
+    L.slice(G * 6, G * 6 + 6).forEach(([name, st], i) => { const x = 330 + (i % 3) * 630, y = 470 + Math.floor(i / 3) * 520;
+      ant(st, x, y, 1.45); label(name, x - 280, y + 40, 26); });
+  },
+  turn() {
+    [0, 0.15, 0.3, 0.42, 0.5, 0.62, 0.8, 1].forEach((tn, i) => { const x = 230 + (i % 4) * 480, y = 450 + Math.floor(i / 4) * 330;
+      ant({ turn: tn }, x, y, 1.0); label(`turn ${tn}`, x - 140, y + 40, 20); });
+    [0.3, 0.4, 0.5, 0.6, 0.7].forEach((sp, i) => { const x = 200 + i * 380, y = 1010; ant({ spin: sp }, x, y, 0.62); label(`spin ${sp}`, x - 60, y + 30, 18); });
+  },
+  tween() {
+    for (let i = 0; i < 8; i++) { const x = 180 + i * 225, y = 470; ant({ walk: i / 8, walkAmt: 1 }, x, y, 0.95); label(`march ${(i / 8).toFixed(2)}`, x - 90, y + 36, 20); }
+    for (let i = 0; i < 8; i++) { const x = 180 + i * 225, y = 960; ant({ dance: i / 8, danceAmt: 1 }, x, y, 0.95); label(`dance ${(i / 8).toFixed(2)}`, x - 90, y + 36, 20); }
+  },
+  zoom() {
+    head({}, 260, 330, 2.6, 480, 600); head({ turn: 0.5 }, 760, 330, 2.6, 480, 600);
+    head({ turn: 0.3, mouth: 0.6 }, 1260, 330, 2.6, 480, 600); head({ turn: 1 }, 1700, 330, 2.0, 400, 600);
+    g.save(); g.beginPath(); g.rect(0, 680, 960, 400); g.clip(); ant({}, 480, 1300, 3.2); g.restore();
+    g.save(); g.beginPath(); g.rect(960, 680, 960, 400); g.clip(); ant({ walk: 0.3, walkAmt: 1 }, 1440, 1060, 2.0); g.restore();
+  },
+};
+window.FABLE = { setup: async () => { P = paper(); A = makeAnt3(1.5, 11); SIB = [3, 5, 8, 13, 21].map((s) => makeAnt3(1.5, s, { sibling: true }));
+    DB = makeAnt(ANT.B, 1.5); DA = makeAnt(ANT.A, 1.5); HC = makeHopper(HOP.C, 1.5); },
+  frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); } };
+</script></body></html>
