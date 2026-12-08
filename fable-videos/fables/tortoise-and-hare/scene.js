@@ -1524,3 +1524,5 @@ export function drawBurrow(g, t, c, mood = 'night', o = {}) {
     else { sunMotes(g, t, 24, { x0: 900, x1: 1900, y0: 300, y1: 880 }, 7); glowFlies(g, t, 3, { x0: 300, x1: 1600, y0: 560, y1: 860 }, 105, 0.4); } }
   if (o.after) o.after(g);
 }
+// the set-building helpers, for the other fables' sets (ant-and-grasshopper/scene.js builds on them)
+export { atop, lightPass, glazeFor, hazeBand, cloneC, to8, maskOf, grain, pageG, pageT, castShadow, goodnightSky, sleeperIn, starFlowers, skyFor };
