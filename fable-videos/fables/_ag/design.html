@@ -1,0 +1,95 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Ant + grasshopper design, round 1 (a design gate, stills only):
+//   PAGE='design.html?s=ant' node tools/render.js _ag --stills 0     (s = ant | hopper | pair | heads | eyes)
+//   -> build/_ag/stills/t000000.jpg  (copy to build/_ag/ant.jpg, hopper.jpg, pair.jpg, heads.jpg, eyes.jpg)
+import { paper, wash } from '../../engine/watercolor.js';
+import { hills, grass, flower } from '../../engine/scenery.js';
+import { makeFox3 } from '../../engine/characters/fox3.js';
+import { makeHare3 } from '../../engine/characters/hare3.js';
+import { makeTortoise3 } from '../../engine/characters/tortoise3.js';
+import { ANT, HOP, VIEW, makeAnt, makeHopper } from './design.js';
+const SHEET = new URLSearchParams(location.search).get('s') || 'ant';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const label = (s, x, y, size = 24, al = 'center') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
+const at = (x, y, s, fn, face = 1) => { g.save(); g.translate(x, y); g.scale(face * s, s); fn(); g.restore(); };
+const rule = (x, y0 = 30, y1 = 1050, a = 0.22) => { g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
+const box = (x, y, w, h, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+let P, FOX, HARE, TORT, A = {}, Hp = {};
+const ST = { t: 2.2, life: 0, noBlink: true, sit: 1 };
+const KEYS = ['A', 'B', 'C'];
+const FACES = [['happy', { happy: 1 }], ['sleepy', { sleepy: 1 }], ['surprised', { surprise: 1 }]];
+
+// one sheet per character: three option columns; 3/4 view + side view (feet on the line), then three expressions
+function sheet(kind) {
+  const isA = kind === 'ant', SET = isA ? A : Hp, OPT = isA ? ANT : HOP;
+  label(isA ? 'The Ant: three options  (3/4 view, side view, faces)' : 'The Grasshopper: three options  (3/4 view, side view, faces)', 30, 44, 32, 'left');
+  KEYS.forEach((k, i) => {
+    const x0 = i * 640, c = SET[k], gy = 640, S = isA ? 1.5 : 0.98;
+    if (i) rule(x0, 70, 1050);
+    label(OPT[k].name, x0 + 320, 96, 23);
+    g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0 + 30, gy + 4); g.lineTo(x0 + 610, gy + 4); g.stroke(); g.restore();
+    at(x0 + 190, gy, S, () => { c.shadow(g); c.draw(g, {}, VIEW.q); });
+    at(x0 + 470, gy, S, () => { c.shadow(g); c.draw(g, {}, VIEW.s); });
+    label('3/4', x0 + 190 + 20, gy + 40, 20); label('side', x0 + 470 + 20, gy + 40, 20);
+    FACES.forEach(([nm, st], j) => { const x = x0 + 115 + j * 205; at(x, 860, isA ? 1.05 : 1.0, () => c.drawHead(g, st, VIEW.q)); label(nm, x, 1040, 21); });
+  });
+}
+function meadow() {
+  const sky = g.createLinearGradient(0, 0, 0, 700); sky.addColorStop(0, 'rgba(196,214,222,0.55)'); sky.addColorStop(1, 'rgba(244,226,196,0.2)');
+  g.fillStyle = sky; g.fillRect(0, 0, 1920, 700);
+  hills(g, 620, 40, '#a8b878', { seed: 3, opacity: 0.55 });
+  hills(g, 740, 30, '#8fa860', { seed: 5, opacity: 0.6 });
+  wash(g, [[-50, 820], [600, 800], [1300, 815], [1980, 805], [1980, 1120], [-50, 1120]], { color: '#8aa45a', opacity: 0.55, seed: 9, edge: 0 });
+  for (let i = 0; i < 70; i++) grass(g, (i * 137) % 1960 - 20, 1000 + (i % 5) * 16, { seed: i + 1, h: 30, n: 7 });
+  for (let i = 0; i < 14; i++) flower(g, (i * 263 + 80) % 1900, 975 + (i % 4) * 22, { seed: i + 4, size: 7, color: i % 3 ? '#f4efe0' : '#e9a8b4' });
+}
+function pair() {
+  meadow();
+  label('same scale on the meadow: the ant about a third of the grasshopper', 960, 56, 30);
+  const S = 1.3, GY = 930;
+  KEYS.forEach((k, i) => {
+    const cx = 320 + i * 640, h = Hp[k], a = A[k], ka = S * (h.height / 3) / a.height;
+    at(cx - 80, GY, S, () => { h.shadow(g); h.draw(g, {}, VIEW.q); }, -1);
+    at(cx + 170, GY, ka, () => { a.shadow(g); a.draw(g, { carry: 1 }, VIEW.q); });
+    label(`option ${k}`, cx, GY + 105, 27);
+    if (i) rule(i * 640, 110, 1040, 0.2);
+  });
+}
+// 2x finish check: fox3 beside the new heads
+function heads() {
+  label('finish check: fox3 (approved) beside the new heads, 3/4 view, neutral', 960, 46, 28);
+  const W = 460, K = 1.25, hc = FOX.headAt(() => ST, 2.2, { x: 0, y: 0, scale: K });
+  const cx = (i) => 15 + i * (W + 16) + W / 2;
+  box(cx(0) - W / 2, 70, W, 470, () => at(cx(0) - hc.x, 330 - hc.y, K, () => FOX.draw(g, ST)));
+  label('fox3', cx(0), 570, 26);
+  KEYS.forEach((k, i) => { box(cx(i + 1) - W / 2, 70, W, 470, () => at(cx(i + 1), 330, 2.1, () => A[k].drawHead(g, {}, VIEW.q))); label('ant ' + k, cx(i + 1), 570, 26); });
+  const hh = HARE.headAt(() => ST, 2.2, { x: 0, y: 0, scale: K });
+  box(cx(0) - W / 2, 600, W, 440, () => at(cx(0) - hh.x, 830 - hh.y, K, () => HARE.draw(g, ST)));
+  label('hare3', cx(0), 1070, 24);
+  KEYS.forEach((k, i) => { box(cx(i + 1) - W / 2, 600, W, 440, () => at(cx(i + 1) - 10, 860, 2.1, () => Hp[k].drawHead(g, {}, VIEW.q))); label('grasshopper ' + k, cx(i + 1), 1070, 24); });
+}
+// eye check: fox3 / hare3 / tortoise3 beside every new head; the new heads scaled to about the fox's head size
+function eyes() {
+  label('eye check: the same small dark button eye, both eyes equal, on every head', 960, 44, 28);
+  const W = 296, K = 1.25, y = 70, h = 440, cx = (i) => 12 + i * (W + 16) + W / 2;
+  const hc = FOX.headAt(() => ST, 2.2, { x: 0, y: 0, scale: K }), hh = HARE.headAt(() => ST, 2.2, { x: 0, y: 0, scale: K }), ht = TORT.headAt(() => ST, 2.2, { x: 0, y: 0, scale: K * 1.15 });
+  box(cx(0) - W / 2, y, W, h, () => at(cx(0) - hc.x, y + 250 - hc.y, K, () => FOX.draw(g, ST)));
+  box(cx(1) - W / 2, y, W, h, () => at(cx(1) - hh.x, y + 250 - hh.y, K, () => HARE.draw(g, ST)));
+  box(cx(2) - W / 2, y, W, h, () => at(cx(2) - ht.x, y + 250 - ht.y, K * 1.15, () => TORT.draw(g, ST)));
+  KEYS.forEach((k, i) => box(cx(3 + i) - W / 2, y, W, h, () => at(cx(3 + i), y + 260, 1.75, () => A[k].drawHead(g, {}, VIEW.q))));
+  ['fox3', 'hare3', 'tortoise3', 'ant A', 'ant B', 'ant C'].forEach((s, i) => label(s, cx(i), y + h + 30, 25));
+  const y2 = 580, h2 = 420;
+  KEYS.forEach((k, i) => box(cx(i) - W / 2, y2, W, h2, () => at(cx(i) - 6, y2 + 270, 1.6, () => Hp[k].drawHead(g, {}, VIEW.q))));
+  box(cx(3) - W / 2, y2, W, h2, () => at(cx(3) + 10, y2 + 250, 1.75, () => A.A.drawHead(g, {}, VIEW.s)));
+  box(cx(4) - W / 2, y2, W, h2, () => at(cx(4) + 10, y2 + 270, 1.6, () => Hp.A.drawHead(g, {}, VIEW.s)));
+  box(cx(5) - W / 2, y2, W, h2, () => at(cx(5), y2 + 250, 1.75, () => A.B.drawHead(g, { surprise: 1 }, VIEW.q)));
+  ['grasshopper A', 'grasshopper B', 'grasshopper C', 'ant A, side', 'grasshopper A, side', 'ant B, surprised'].forEach((s, i) => label(s, cx(i), y2 + h2 + 30, 23));
+}
+window.FABLE = { setup: async () => { P = paper(); if (SHEET === 'heads' || SHEET === 'eyes') { FOX = makeFox3(2); HARE = makeHare3(2); TORT = makeTortoise3(2); }
+    for (const k of KEYS) { A[k] = makeAnt(ANT[k], 2); Hp[k] = makeHopper(HOP[k], 2); } },
+  frame: () => { g.drawImage(P, 0, 0); ({ ant: () => sheet('ant'), hopper: () => sheet('hopper'), pair, heads, eyes })[SHEET](); } };
+</script></body></html>
