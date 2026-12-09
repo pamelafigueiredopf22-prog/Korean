@@ -322,6 +322,8 @@ function frameOf(P) {
   return { B, th, sx, cz, sz, T: W(T), G, pivot, ang, W, S, Hc, gs };
 }
 
+// the seed as a free drawing (rig units, at the caller's transform): set down on the ground beside her
+export { drawSeed as drawAntSeed };
 export function makeAnt3(res = 2, seed = 11, opts = {}) {
   const sib = !!opts.sibling, KS = opts.scale ?? (sib ? 0.78 : 1);
   const h = (n) => hash(seed * 7 + n, 3);

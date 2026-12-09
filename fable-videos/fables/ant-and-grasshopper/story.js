@@ -11,8 +11,8 @@
 // Phrase times were measured from the voice envelopes (build/ant-and-grasshopper/timeline.json, 24 Hz speech runs).
 import { W, H, canvas, clamp, lerp, span, ease } from '../../engine/watercolor.js';
 import { cam, zzz, makeStage } from '../../engine/stage.js';
-import { makeHopper3, HOP_STRIDE, STRIDE as HWALK } from '../../engine/characters/hopper3.js';
-import { makeAnt3, STRIDE as AWALK } from '../../engine/characters/ant3.js';
+import { makeHopper3, HOP_STRIDE, STRIDE as HWALK, drawHopperFiddle, drawHopperBowl } from '../../engine/characters/hopper3.js';
+import { makeAnt3, STRIDE as AWALK, drawAntSeed } from '../../engine/characters/ant3.js';
 import { view, MEADOW, drawMeadow, ROOTS, drawRoots, HOME, drawHome, bees, butterflies } from './scene.js';
 
 let S;
@@ -83,6 +83,13 @@ const item = (rig, A, t, since, on = true, o = {}) => ({ on, y: on ? A.root(t).y
 function drawCast(g, list) { list.filter((a) => a && a.on).sort((a, b) => a.y - b.y).forEach((a) => a.draw(g)); }
 const oOf = (A, t, since) => { const r = A.root(t); return { x: r.x, y: r.y, scale: r.s, face: r.face, since }; };
 
+// free props (rig drawings placed in the world): the seed set down, the fiddle laid on the floor, the bowl handed over
+function propAt(g, x, y, k, fn) { g.save(); g.translate(x, y); g.scale(k, k); fn(g); g.restore(); }
+const seedProp = (g, p, r) => propAt(g, p.x, p.y, AS, (h) => drawAntSeed(h, 0, 0, r / AS, -0.12));
+const fiddleProp = (g, p) => propAt(g, p.x, p.y, HS, (h) => drawHopperFiddle(h, 0, 0, p.ang || 0, 1, 1));
+const bowlProp = (g, p, w) => propAt(g, p.x, p.y, 1, (h) => drawHopperBowl(h, 0, -8 * w / 50, w));
+const arcLerp = (a, b, u, lift = 30) => ({ x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) - lift * Math.sin(Math.PI * u), ang: lerp(a.ang || 0, b.ang || 0, u) });
+const propItem = (y, draw) => ({ on: true, y, draw });
 // a single snowflake (the one that lands on his nose)
 function flake(g, x, y, r, a, rot = 0) {
   if (a <= 0.01) return;
@@ -157,9 +164,14 @@ const amD = (t) => travel(t, AM.m1[0], AM.m1[1], AM.m1[2] * ASP, 0.08, 0.2) + tr
 const amOff = (t) => travel(t, AM.m3[0], AM.m3[1], AM.m3[2] * ASP, 0.2, 0);
 const AM_X0 = AM.stop + (AM.m1[2] + AM.m2[2]) * ASP;
 const amX = (t) => AM_X0 - amD(t) - amOff(t);
+const SEED_DOWN = [58.6, 59.35], SEED_UP = [93.15, 93.85];     // she sets the seed down beside her to talk; picks it up to go
+let SEED_HI = null, SEED_HI2 = null, SEED_GND = null, SEED_R = 40;
 function antMeadowPose(t) {
   return {
-    t, carry: 1, smile: 0.85,
+    t, carry: 1 - sm(t, SEED_DOWN[0], SEED_DOWN[1]) + sm(t, SEED_UP[0], SEED_UP[1]), noSeed: t > SEED_DOWN[0] && t < SEED_UP[1],
+    lean: 0.35 * bump(t, SEED_DOWN[0], SEED_DOWN[0] + 0.35, SEED_DOWN[1] - 0.1, SEED_DOWN[1] + 0.3) + 0.35 * bump(t, SEED_UP[0] - 0.3, SEED_UP[0] + 0.1, SEED_UP[1] - 0.35, SEED_UP[1]),
+    lookDown: 0.5 * bump(t, SEED_DOWN[0], SEED_DOWN[0] + 0.3, SEED_DOWN[1] - 0.1, SEED_DOWN[1] + 0.3) + 0.5 * bump(t, SEED_UP[0] - 0.3, SEED_UP[0], SEED_UP[1] - 0.3, SEED_UP[1]),
+    point: hold(t, 72.3, 73.6, 0.3), smile: 0.85,
     walk: 0.05 + (amD(t) + amOff(t)) / ASP, walkAmt: gaitAmt(t, AM.m1[0], AM.m1[1]) + gaitAmt(t, AM.m2[0], AM.m2[1]) + gaitAmt(t, AM.m3[0], AM.m3[1], 0.3),
     happy: 0.6 * hold(t, 48.4, 51.6, 0.3) + hold(t, 72.3, 73.8, 0.3),
     puff: hold(t, 52.0, 53.4, 0.25), look: 0.5 * hold(t, 52.5, 53.6, 0.2),
@@ -169,16 +181,25 @@ function antMeadowPose(t) {
     kind: 0.9 * hold(t, 64.2, 66.2, 0.3) + 0.5 * hold(t, 57.4, 63.8, 0.5), nod: phase(t, 66.4, 0.8) || phase(t, 72.3, 0.8),
     worry: 0.85 * hold(t, 68.6, 71.4, 0.4) + 0.35 * hold(t, 74.4, 78.8, 0.5), headTurn: 0.35 * wig(t, 70.0, 71.3, 8),
     hop: phase(t, 72.6, 0.5) || phase(t, 93.2, 0.5),
-    giggle: hold(t, 87.4, 93.7, 0.4), mouth: antTalk(t),
+    giggle: hold(t, 87.4, 90.4, 0.4), laugh: 0.85 * hold(t, 90.5, 92.9, 0.3), mouth: antTalk(t),
   };
 }
 const antMeadow = { pose: antMeadowPose, root: (t) => { const x = amX(t); return { x, y: MEADOW.groundAt(x), s: AS, face: 1 }; } };
+const withSeed = (t) => ({ ...antMeadowPose(t), noSeed: false, carry: 1 });
+function seedMeadowItem(t) {   // the seed while it is out of the rig's hands: lowered, resting beside her, lifted again
+  if (t <= SEED_DOWN[0] || t >= SEED_UP[1]) return null;
+  let p, moving = true;
+  if (t < SEED_DOWN[1]) p = arcLerp(SEED_HI, SEED_GND, ease((t - SEED_DOWN[0]) / (SEED_DOWN[1] - SEED_DOWN[0])), 10);
+  else if (t > SEED_UP[0]) p = arcLerp(SEED_GND, SEED_HI2, ease((t - SEED_UP[0]) / (SEED_UP[1] - SEED_UP[0])), 10);
+  else { p = SEED_GND; moving = false; }
+  return propItem(moving ? 1e4 : SEED_GND.y + SEED_R * 0.62, (g) => seedProp(g, p, SEED_R));
+}
 function meadowSummerShot(cams) {
   return (g, t) => {
     S.paperBg(g);
     drawMeadow(g, t, cams(t), 'morning', {
       butterflies: 2,
-      actors: (h) => drawCast(h, [item(R.hop, hopMeadow, t, 6, true, { shadow: t > J1 }), item(R.ant, antMeadow, t, 36, t > 38.5 && amX(t) > -80)]),
+      actors: (h) => drawCast(h, [item(R.hop, hopMeadow, t, 6, true, { shadow: t > J1 }), item(R.ant, antMeadow, t, 36, t > 38.5 && amX(t) > -80), seedMeadowItem(t)]),
       after: (h) => {
         // a bee comes to say good morning past his face; two more hum about the flowers through the opening
         if (t > 31.5 && t < 35.5) { const k = bump(t, 31.8, 32.6, 34.6, 35.4); bees(h, t, [[860, 230]], 45, 21, k, 2.6); }
@@ -238,7 +259,8 @@ function trailItems(t) {
 const FID = { x: 1300, y: 812 };
 const hopFiddle = { pose: (t) => ({ t, hold: 1, fiddle: 1, play: 1, playBliss: 0.6, happy: 0.4, delighted: 0.4 * hold(t, 113.6, 115.3, 0.4), dance: (t - 110) * 1.2, danceAmt: 1, headRoll: 0.08 * Math.sin(t * 2.4), mouth: 0 }),
   root: () => ({ x: FID.x, y: FID.y, s: HS, face: 1 }) };
-const hopCup = { pose: (t) => ({ t, lie: 1, sleep: 1, smile: 0.9 }), root: () => ({ x: ROOTS.cup.x, y: ROOTS.cup.y, s: ROOTS.cup.s, face: 1 }) };
+const hopCup = { pose: (t) => ({ t, lie: 1, sleep: 1, smile: 0.9, walk: (t - 119.2) * 1.6, walkAmt: 0.3 * hold(t, 119.3, 121.4, 0.3) }),
+  root: () => ({ x: ROOTS.cup.x - 95, y: ROOTS.cup.y - 46, s: ROOTS.cup.s, face: 1 }) };   // lifted: his feet stick up over the rim
 const drawTrail = (cams) => (g, t) => {
   S.paperBg(g);
   drawRoots(g, t, cams(t), 'late', { door: 0.85, actors: (h) => drawCast(h, [...trailItems(t), item(R.hop, hopFiddle, t, 108, t > 109.5 && t < 116.5)]) });
@@ -359,8 +381,14 @@ const camSnow = (t) => camPath(t, V(1170, 824, 2.2, 770), [
 const KN = ROOTS.knock, DW = ROOTS.doorway;
 const DH = { hop: [192.1, 195.9, 6] };
 const dhD = (t) => travel(t, DH.hop[0], DH.hop[1], DH.hop[2] * HSP, 0.08, 0.3);
-const DH_X0 = KN.x + DH.hop[2] * HSP;
-const KNOCK = [201.36, 0.86];                            // three taps, on "knock, knock, knock"
+// he hops right up to the door so his knuckles land ON the panel (KX: setup), knocks, then takes two little steps back
+// (feet planted) to a spot clear of the door's swing before it opens (the door swings in on its left hinge: x <= DOOR_R)
+const DOORFACE = ROOTS.door.x + ROOTS.door.rx * 0.62;    // where his knuckles land on the door's face
+let KX = 760, DH_X0 = KX + DH.hop[2] * HSP, KNOCK_HAND = { x: DOORFACE, y: 640 };
+const KNOCK = [201.15, 0.86];                            // the hand lifts and lands three times, on "knock, knock, knock"
+const HITS = [0.15, 0.3, 0.45].map((q) => KNOCK[0] + q / 0.45 * KNOCK[1]);
+const BACK = [202.45, 203.45, 2];                        // two steps back (walk cycles), done before the door moves
+const backD = (t) => travel(t, BACK[0], BACK[1], BACK[2] * HWALK * HS, 0.3, 0.3);
 const DOOR = [203.55, 204.9], WALKIN = [234.3, 236.6, 3];
 const knockQ = (t) => t < KNOCK[0] ? 0.7 : 1 + Math.min(0.5, (t - KNOCK[0]) / KNOCK[1] * 0.45);
 function hopDoorPose(t) {
@@ -368,10 +396,10 @@ function hopDoorPose(t) {
   return {
     t, scarf: 1, smile: 0.7, pinkNose: 1,
     hop: HOP_D / 2 + dhD(t) / HSP, hopAmt: gaitAmt(t, DH.hop[0], DH.hop[1], 0.3),
-    walk: 0.05 + wD / (HWALK * HS), walkAmt: gaitAmt(t, WALKIN[0], WALKIN[1]),
+    walk: 0.05 + (wD - backD(t)) / (HWALK * HS), walkAmt: gaitAmt(t, WALKIN[0], WALKIN[1]) + gaitAmt(t, BACK[0], BACK[1], 0.35),
     shiver: 0.4 * (1 - sm(t, 205.5, 208)) + 0.15,
     lookUp: 0.35 * bump(t, 196.9, 197.4, 197.9, 198.4), lean: -0.08 * bump(t, 196.9, 197.4, 197.9, 198.4) + 0.2 * hold(t, 219.6, 228.6, 0.6),
-    knock: sm(t, 198.2, 199.0) * (1 - sm(t, 202.5, 203.1)), knockRate: knockQ(t) / Math.max(t, 1),
+    knock: (0.8 * sm(t, 198.2, 199.0) + 0.2 * sm(t, 200.8, 201.12)) * (1 - sm(t, 202.25, 202.6)), knockRate: knockQ(t) / Math.max(t, 1),
     sheepish: 0.35 * hold(t, 199.6, 201.3, 0.3) + 0.5 * hold(t, 214.0, 216.2, 0.3) + hold(t, 219.6, 228.7, 0.5),
     surprise: hold(t, 203.6, 205.0, 0.25),
     bliss: hold(t, 206.0, 210.9, 0.5), happy: 0.4 * hold(t, 211.8, 213.8, 0.3) + hold(t, 231.2, 234.2, 0.4),
@@ -381,8 +409,24 @@ function hopDoorPose(t) {
     delighted: hold(t, 232.9, 234.4, 0.3), mouth: hopTalk(t),
   };
 }
-const hopDoor = { pose: hopDoorPose, root: (t) => { const x = DH_X0 - dhD(t) - travel(t, WALKIN[0], WALKIN[1], WALKIN[2] * HWALK * HS, 0.3, 0.3);
-  return { x, y: t < 196 ? lerp(ROOTS.groundAt(x), KN.y, sm(x, KN.x + 200, KN.x)) : KN.y, s: HS, face: 1 }; } };
+const hopDoor = { pose: hopDoorPose, root: (t) => { const x = DH_X0 - dhD(t) + backD(t) - travel(t, WALKIN[0], WALKIN[1], WALKIN[2] * HWALK * HS, 0.3, 0.3);
+  return { x, y: t < 196 ? lerp(ROOTS.groundAt(x), KN.y, sm(x, KX + 200, KX)) : KN.y, s: HS, face: 1 }; } };
+// each knock lands: a soft ring off the panel and a little snow shaken down off the top of the door
+function knockHits(g, t) {
+  const P = KNOCK_HAND;
+  for (const h of HITS) {
+    const u = (t - h) / 0.55; if (u <= 0 || u >= 1) continue;
+    g.save(); g.lineCap = 'round';
+    for (let i = 0; i < 2; i++) { const v = u - i * 0.18; if (v <= 0) continue;
+      const r = 8 + 34 * ease(v), a = 0.6 * Math.sin(Math.PI * Math.min(1, v));
+      g.strokeStyle = `rgba(74,50,38,${a})`; g.lineWidth = 2.4 - 1.2 * v; g.beginPath(); g.arc(P.x - 4, P.y, r, -0.8, 0.8); g.stroke();
+      g.beginPath(); g.arc(P.x - 4, P.y, r, Math.PI - 0.6, Math.PI + 0.6); g.stroke(); }
+    g.restore();
+    const top = ROOTS.door.y - ROOTS.door.ry * 0.97;
+    for (let k = 0; k < 5; k++) { const ph = clamp(u * 1.3 - k * 0.05), x = ROOTS.door.x - 50 + k * 26 + 6 * Math.sin(k * 3 + ph * 4), y = top + 4 + ph * ph * 140;
+      flake(g, x, y, 2.2 + (k % 2), 0.8 * Math.sin(Math.PI * ph), ph * 2); }
+  }
+}
 const DA = { out: [229.3, 230.9, 3] };
 const daD = (t) => travel(t, DA.out[0], DA.out[1], DA.out[2] * ASP, 0.3, 0.3);
 const antDoor = {
@@ -399,13 +443,14 @@ const drawDoor = (cams) => (g, t) => {
   S.paperBg(g);
   const door = sm(t, DOOR[0], DOOR[1]), puff = bump(t, 205.1, 206.2, 208.0, 210.4);
   drawRoots(g, t, cams(t), 'snow', { door, puff,
-    actors: (h) => drawCast(h, [item(R.hop, hopDoor, t, 191, true), item(R.ant, antDoor, t, 202, t > 204.3, { alpha: sm(t, 204.4, 205.1) })]) });
+    actors: (h) => drawCast(h, [item(R.hop, hopDoor, t, 191, true), item(R.ant, antDoor, t, 202, t > 204.3, { alpha: sm(t, 204.4, 205.1) })]),
+    after: (h) => knockHits(h, t) });
 };
 const TWO_DOOR = (z = 2.2) => V(690, 806, z, 800);
 const HIM_DOOR = (z = 2.2) => view(770, 650, z);
 const camDoor = (t) => camPath(t, V(1200, 830, 1.4, 790), [
   [192.6, 195.8, V(760, 808, 1.55, 790)],                  // ...to a little round door under the old oak tree
-  [196.8, 202.6, V(740, 810, 2.0, 790)],                   // a deep breath... knock, knock, knock!
+  [196.8, 202.6, V(700, 810, 2.0, 790)],                   // a deep breath... knock, knock, knock!
   [203.3, 205.4, V(700, 806, 1.7, 790)],                   // the door swung open, and out puffed warm air
   [207.6, 211.4, V(680, 806, 1.85, 795)],                  // that smelled of toasted seeds and honey
   { cut: 211.7, v: TWO_DOOR(2.2) },                        // Why, Grasshopper!
@@ -420,18 +465,36 @@ const HB = HOME.blanket, HA = HOME.ant;
 const RING = { x: 900, y: 862, rx: 150, ry: 28, w: 0.55, t0: 275.6 };
 const SEAT = [[930, 870], [1000, 862], [1070, 874], [1140, 866]];   // the siblings watching, sitting in a row
 const STANDUP = [270.9, 271.9];
+// the props in the room: the soup bowl waits by the hearth (she fetches it, hands it to him, he sets it down when he
+// gets up), his fiddle lies by his cushion until he picks it up to play
+const BOWL_FLOOR = { x: 508, y: 850 }, BOWL_DOWN = { x: 712, y: 862 }, FID_FLOOR = { x: 752, y: 852, ang: 0.08 };
+const AW = 50 * 0.5, HW = 56 * 0.85;                      // the bowl's width in her hands / in his
+const BW = { lift: [249.6, 249.95], hand: [250.6, 250.93], down: [270.0, 270.45] }, FID_UP = [271.95, 272.45];
+const KF = {};                                           // keyframes from the rigs (setup)
+function homeProps(t) {
+  const out = [];
+  if (t < BW.lift[1]) { const u = ease((t - BW.lift[0]) / (BW.lift[1] - BW.lift[0])), p = t < BW.lift[0] ? BOWL_FLOOR : arcLerp(BOWL_FLOOR, KF.bHer, u, 10);
+    out.push(propItem(t < BW.lift[0] ? BOWL_FLOOR.y : 1e4, (g) => bowlProp(g, p, AW))); }
+  else if (t > BW.hand[0] && t < BW.hand[1]) { const u = ease((t - BW.hand[0]) / (BW.hand[1] - BW.hand[0]));
+    out.push(propItem(1e4, (g) => bowlProp(g, arcLerp(KF.bHer2, KF.bHim, u, 8), lerp(AW, HW, u)))); }
+  else if (t > BW.down[0]) { const u = ease((t - BW.down[0]) / (BW.down[1] - BW.down[0])), p = t < BW.down[1] ? arcLerp(KF.bHim2, BOWL_DOWN, u, 0) : BOWL_DOWN;
+    out.push(propItem(t < BW.down[1] ? 1e4 : BOWL_DOWN.y, (g) => bowlProp(g, p, HW))); }
+  if (t < FID_UP[1]) { const u = ease((t - FID_UP[0]) / (FID_UP[1] - FID_UP[0])), p = t < FID_UP[0] ? FID_FLOOR : arcLerp(FID_FLOOR, KF.fUp, u, 20);
+    out.push(propItem(t < FID_UP[0] ? FID_FLOOR.y : 1e4, (g) => fiddleProp(g, p))); }
+  return out;
+}
 function hopHomePose(t) {
-  const play = sm(t, 271.9, 272.6);
+  const play = sm(t, 272.5, 273.0), fid = sm(t, 272.35, 272.55);
   return {
     t, scarf: 1, sit: 1 - sm(t, STANDUP[0], STANDUP[1]), pinkNose: 1 - 0.75 * sm(t, 238, 252), smile: 0.8,
     delighted: 0.7 * hold(t, 236.2, 239.0, 0.5) + hold(t, 257.6, 261.6, 0.4) + 0.8 * hold(t, 269.8, 271.8, 0.3) + 0.6 * hold(t, 272.6, 282.0, 0.5),
     headTurn: 0.3 * Math.sin((t - 236) * 1.1) * hold(t, 236.2, 239.0, 0.5),
     turn: 0.55 * hold(t, 242.2, 246.6, 0.5), wave: hold(t, 243.2, 245.8, 0.3), sheepish: 0.5 * hold(t, 242.4, 246.4, 0.4),
     blanket: sm(t, 247.7, 249.5) * (1 - sm(t, 270.2, 270.9)),
-    bowl: sm(t, 250.6, 251.4) * (1 - sm(t, 269.8, 270.3)), slurp: bump(t, 252.7, 253.1, 254.3, 254.8) * (0.85 + 0.15 * Math.sin(t * 9)),
+    bowl: sm(t, 250.6, 251.0) * (1 - sm(t, 269.95, 270.05)), slurp: bump(t, 252.7, 253.1, 254.3, 254.8) * (0.85 + 0.15 * Math.sin(t * 9)),
     moustache: sm(t, 254.6, 254.95), happy: hold(t, 255.0, 257.0, 0.3) + 0.6 * hold(t, 263.0, 266.4, 0.4), nod: phase(t, 263.2, 0.8) || phase(t, 265.6, 0.8),
     lookDown: 0.35 * hold(t, 247.3, 251.4, 0.4) + 0.3 * hold(t, 267.2, 269.6, 0.4),
-    hold: play, fiddle: play, play, playBliss: 0.8, dance: (t - 270) * 1.2, danceAmt: hold(t, 273.0, 281.6, 0.5),
+    hold: fid, fiddle: fid, play, playBliss: 0.8, dance: (t - 270) * 1.2, danceAmt: hold(t, 273.0, 281.6, 0.5),
     mouth: hopTalk(t),
   };
 }
@@ -451,8 +514,9 @@ function antHomePose(t) {
   return {
     t, smile: 0.85, lookUp: 0.6 * (1 - dance), kind: 0.7 * hold(t, 236.0, 246.0, 0.5) + 0.6 * hold(t, 257.6, 266.6, 0.5),
     walk: 0.05 + (ahD1(t) + d2 * AH.toRing[2] * ASP) / ASP, walkAmt: gaitAmt(t, AH.walk[0], AH.walk[1]) + gaitAmt(t, AH.toRing[0], AH.toRing[1]),
-    reach: hold(t, 247.4, 249.6, 0.3) + hold(t, 250.3, 251.2, 0.3), reachY: 0.2, turn: hold(t, 249.4, 250.0, 0.3) + (0.5 - 0.5 * Math.sin(th)) * dance,
-    bowl: hold(t, 249.75, 251.0, 0.05), giggle: hold(t, 255.2, 257.0, 0.3), happy: hold(t, 265.4, 266.8, 0.3) + hold(t, 269.7, 271.6, 0.3), hop: phase(t, 265.6, 0.5),
+    reach: hold(t, 247.4, 249.2, 0.3) + hold(t, 249.45, 249.95, 0.15) + hold(t, 250.3, 251.2, 0.3), reachY: 0.2 - 1.2 * hold(t, 249.45, 249.95, 0.15),
+    lean: 0.3 * hold(t, 249.45, 249.95, 0.2), turn: hold(t, 249.1, 250.0, 0.3) + (0.5 - 0.5 * Math.sin(th)) * dance,
+    bowl: sm(t, 249.9, 250.0) * (1 - sm(t, 250.55, 250.65)), giggle: hold(t, 255.2, 257.0, 0.3), happy: hold(t, 265.4, 266.8, 0.3) + hold(t, 269.7, 271.6, 0.3), hop: phase(t, 265.6, 0.5),
     shy: hold(t, 267.2, 269.6, 0.4),
     dance: (t - 270) * 2.0, danceAmt: dance, spin: ease((t - 277.2) / 2.0), spinAmt: hold(t, 277.2, 279.2, 0.2),
     ...heapPose(t, 279.55), sit: sm(t, 286.2, 287.4),
@@ -499,7 +563,7 @@ const drawHomeShot = (cams) => (g, t) => {
   drawHome(g, t, cams(t), 'hearth', {
     peep: (h) => { if (t < 247) SIBS_HOME.forEach((A, i) => drawRig(h, R.sibs[i], A, t, 238, false)); },
     actors: (h) => drawCast(h, [item(R.hop, hopHome, t, 234, true, { shadow: false }), item(R.ant, antHome, t, 234),
-      ...SIBS_HOME.map((A, i) => item(R.sibs[i], A, t, 246, t >= 247))]),
+      ...SIBS_HOME.map((A, i) => item(R.sibs[i], A, t, 246, t >= 247)), ...homeProps(t)]),
   });
 };
 const camHome = (t) => camPath(t, view(960, 540, 1.0), [
@@ -520,8 +584,9 @@ const camHome = (t) => camPath(t, view(960, 540, 1.0), [
 // ================================================================ GOODNIGHT (s8) and the night tail
 const SL_H = HOME.sleepers;
 const SLEEP_SIB = [SL_H[2], SL_H[3], SL_H[4], { who: 'sib', x: 640, y: 884, s: HOME.antS }];
+const NFID = { x: 872, y: 866, ang: -0.12 }, NF = [313.2, 313.75];   // he lays the fiddle down beside his cushion
 const hopNight = { pose: (t) => { const c = sm(t, 313.6, 315.4);
-  return { t, sit: 1 - c, curl: c, sleepy: 0.7 * (1 - sm(t, 314.6, 316)), sleep: sm(t, 314.8, 316.4), smile: 0.95, hold: (1 - sm(t, 313.0, 313.6)) * (t < 315 ? 1 : 0),
+  return { t, sit: 1 - c, curl: c, sleepy: 0.7 * (1 - sm(t, 314.6, 316)), sleep: sm(t, 314.8, 316.4), smile: 0.95, hold: 1 - sm(t, NF[0] - 0.05, NF[0] + 0.05),
     fiddle: 1 - sm(t, 312.4, 313.2), play: 1 - sm(t, 312.0, 312.8), playBliss: 1, playRate: 0.7 }; },
   root: () => ({ x: SL_H[0].x, y: SL_H[0].y, s: SL_H[0].s, face: 1 }) };
 const antNight = { pose: (t) => ({ t, sit: 1 - sm(t, 313.3, 314.9), curl: sm(t, 313.3, 314.9), sleepy: 0.6 * (1 - sm(t, 314.0, 315.5)), sleep: sm(t, 314.0, 315.6), smile: 0.95, lookUp: 0.3 * (1 - sm(t, 312.8, 313.6)) }),
@@ -533,7 +598,8 @@ const roomNight = (cams) => (g, t) => {
   S.paperBg(g);
   drawHome(g, t, cams(t), 'night', {
     actors: (h) => drawCast(h, [item(R.hop, hopNight, t, 306, true, { shadow: false }), item(R.ant, antNight, t, 306, true, { shadow: false }),
-      ...SIBS_NIGHT.map((A, i) => item(R.sibs[i], A, t, 306, true, { shadow: false }))]),
+      ...SIBS_NIGHT.map((A, i) => item(R.sibs[i], A, t, 306, true, { shadow: false })),
+      t > NF[0] ? propItem(t < NF[1] ? 1e4 : NFID.y, (g) => fiddleProp(g, t < NF[1] ? arcLerp(KF.fNight, NFID, ease((t - NF[0]) / (NF[1] - NF[0])), 14) : NFID)) : null]),
     after: (h) => { if (t > 317) { const m = R.hop.mouthAt(hopNight.pose, t, oOf(hopNight, t, 306)); zzz(h, t, m.x + 6, m.y - 50, 317.5, 1e9); } },
   });
 };
@@ -590,7 +656,20 @@ window.FABLE = {
     AH_RING0 = ringAt(RING_A, 1);
     SIBS_HOME = SIB_TH.map((_, i) => ({ pose: sibPose(i), root: sibRoot(i) }));
     SIBS_NIGHT = SLEEP_SIB.map((_, i) => sibNight(i));
-    console.warn('[story] spots', JSON.stringify({ PJ0: [P_J0.x | 0, P_J0.y | 0], HG: [HG.x, HG.y | 0], AM_X0: AM_X0 | 0, trail: TRAIL.len | 0, sled: SLED.len | 0, DH_X0: DH_X0 | 0, AU_X0: AU_X0 | 0 }));
+    // the free props' keyframes, taken from the rigs
+    { const S0 = R.ant.seedAt(withSeed, SEED_DOWN[0], oOf(antMeadow, SEED_DOWN[0], 36)), S1 = R.ant.seedAt(withSeed, SEED_UP[1], oOf(antMeadow, SEED_UP[1], 36));
+      SEED_R = S0.r; SEED_HI = S0; SEED_HI2 = S1; const gx = AM.stop - 100; SEED_GND = { x: gx, y: MEADOW.groundAt(gx) - SEED_R * 0.6 }; }
+    const mid = (H) => ({ x: (H[0].x + H[1].x) / 2, y: (H[0].y + H[1].y) / 2 });
+    KF.bHer = mid(R.ant.handsAt(antHome.pose, BW.lift[1], oOf(antHome, BW.lift[1], 234)));
+    KF.bHer2 = mid(R.ant.handsAt(antHome.pose, BW.hand[0], oOf(antHome, BW.hand[0], 234)));
+    KF.bHim = mid(R.hop.handsAt(hopHome.pose, BW.hand[1], oOf(hopHome, BW.hand[1], 234)));
+    KF.bHim2 = mid(R.hop.handsAt(hopHome.pose, BW.down[0], oOf(hopHome, BW.down[0], 234)));
+    KF.fUp = R.hop.fiddleAt(hopHome.pose, 272.6, oOf(hopHome, 272.6, 234)) || { x: 640, y: 640, ang: 0 };
+    KF.fNight = R.hop.fiddleAt(hopNight.pose, NF[0] - 0.1, oOf(hopNight, NF[0] - 0.1, 306)) || { x: 760, y: 800, ang: 0 };
+    // the knock: his knuckles (near hand, resting at the door between taps) land on the door's face
+    { const H = R.hop.handsAt(hopDoorPose, HITS[2] + 0.05, { x: 0, y: 0, scale: HS, face: 1, since: 191 }); KX = DOORFACE - H[1].x; DH_X0 = KX + DH.hop[2] * HSP;
+      KNOCK_HAND = { x: DOORFACE, y: KN.y + H[1].y }; }
+    console.warn('[story] spots', JSON.stringify({ PJ0: [P_J0.x | 0, P_J0.y | 0], HG: [HG.x, HG.y | 0], AM_X0: AM_X0 | 0, trail: TRAIL.len | 0, sled: SLED.len | 0, KX: KX | 0, KH: [KNOCK_HAND.x | 0, KNOCK_HAND.y | 0], back: (KX + BACK[2] * HWALK * HS) | 0, door: [ROOTS.door.x - ROOTS.door.rx, ROOTS.door.x + ROOTS.door.rx], seed: SEED_GND, KF, AU_X0: AU_X0 | 0 }));
     const drawMeadowA = meadowSummerShot((t) => (t < 40.8 ? camMeadowA(t) : TRACK_A(t)));
     const drawMeadowB = meadowSummerShot(camMeadowB);
     const night = (v0, moves) => (t) => camPath(t, v0, moves);

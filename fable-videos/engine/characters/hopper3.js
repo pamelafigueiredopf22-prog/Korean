@@ -399,6 +399,8 @@ function frameOf(P) {
   return { B, th, sx, cz, sz, pv, ang, W, U, V, J, Hc };
 }
 
+// the props as free drawings (rig units, at the caller's transform): a fiddle set down on the floor, a bowl being handed over
+export { drawFiddle as drawHopperFiddle, drawBowl as drawHopperBowl };
 export function makeHopper3(res = 2, seed = 21) {
   const o = { ...COL };
   const F = field(res, o.body, seed * 3 + 1, { R: 300 }), WF = field(res, o.wing, seed * 3 + 6, { R: 300 }), JF = field(res, o.jacket, seed * 3 + 10, { R: 300 });
