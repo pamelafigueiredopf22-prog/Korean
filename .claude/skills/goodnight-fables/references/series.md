@@ -68,18 +68,17 @@ and timeline as soon as they're made**: `fables/<name>/audio/voice.flac` + `time
 
 ## Status
 
-**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail); The Fox and the Crow (8:30, Short, thumbnail); The Tortoise and the Hare (8:30, Short, thumbnail; new rigs hare3/tortoise3).
+**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail); The Fox and the Crow (8:30, Short, thumbnail); The Tortoise and the Hare (8:30, Short, thumbnail; new rigs hare3/tortoise3); The Ant and the Grasshopper (8:30, Short, thumbnail; new rigs ant3/hopper3, sets MEADOW/ROOTS/HOME).
 
 **In progress:** none.
 
 **Next, one at a time:**
-1. Ant & Grasshopper
-2. Town & Country Mouse
-3. North Wind & Sun
-4. Dove & Ant
+1. Town & Country Mouse
+2. North Wind & Sun
+3. Dove & Ant
 
 **Then:** re-narrate Crow & Pitcher, Belling the Cat and Milkmaid with Peter, and give them the music tail.
 
 Update this section as work completes.
 
-Render note: a full 8:30 film takes about 2.5 h with 4 workers, longer than one background job may run (30 min default, 2 h max). Run it with the 2 h timeout and, if it is stopped, keep the finished `seg*.mp4` parts (each is a clean time range), re-render only the missing range with `--from/--to --out`, and concat.
+Render note: a full 8:30 film takes about 2.5 h with 4 workers, longer than one background job may run (30 min default, 2 h max). Run it with the 2 h timeout and, if it is stopped, keep the finished `seg*.mp4` parts (each is a clean time range), re-render only the missing range with `--from/--to --out`, and concat. Simplest: plan it as two halves from the start (`--from 0 --to 255` and `--from 255 --to <end>`, each about 1¼ h), then concat with the ffmpeg concat demuxer.
