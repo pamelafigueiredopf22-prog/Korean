@@ -70,6 +70,11 @@ Check for it explicitly.
   sheet's crude stand-ins hid bad contact (the grasshopper hovered beside his stalk with legs dangling in the air; he
   stood on a tiny sledge leaf). Render these poses in the actual scenery before showing the owner, and make limbs
   touch what they sit on. Legs grow from the hip as one soft limb, tucked close; never a thigh bolted on sideways.
+- **Sleep poses for upright storybook characters.** Insects and other upright characters sleep like little people
+  (on the back or snuggled on the side, head on a pillow or arm, hands under the cheek, knees bent), never tummy-down
+  on all fours "like a cow" (owner's words).
+- **Upright storybook bodies for insects.** For the grasshopper the owner chose a chubby upright pear body with short
+  sturdy legs over lankier and more realistic builds.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
