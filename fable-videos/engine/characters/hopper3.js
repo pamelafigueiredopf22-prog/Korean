@@ -93,7 +93,7 @@ export const HOPPER3_COLORS = COL;
 const RX = 58, RY = 52, CH = 1.14;                  // head radii (a touch rounder than the design's 56 / 50); chub
 const JP = [-32, -114];                             // the jacket (pronotum) centre rel. the pivot
 const HD = [-16, -95];                              // the head centre rel. the jacket
-const L1 = 85, L2 = 121;                            // thigh, shin (SHORT: the design gate's shin was ~245)
+const L1 = 56, L2 = 84;                             // thigh, shin: one short, soft, tucked limb (the design gate's shin was ~245)
 const ARM_A = 44, ARM_B = 42;
 export const STRIDE = 50;                           // caller units per walk cycle (two little steps)
 export const HOP_STRIDE = 110;                      // caller units per hop
@@ -224,15 +224,28 @@ function drawSnowflake(g, x, y, r, a = 0, al = 1) {
   g.restore();
 }
 // the leaf sledge: a big crinkly autumn leaf lying under him, its front tip curled up (facing left: the front is -x)
-function drawLeaf(g, cx, y, w, mx) {
+function drawLeaf(g, cx, y, w, mx, part = 'back') {
   g.save(); g.translate(cx, y); g.scale(mx, 1);
-  const P = [[-w * 0.62, -w * 0.26], [-w * 0.5, -w * 0.1], [-w * 0.3, -w * 0.02], [0, 0], [w * 0.3, -w * 0.02], [w * 0.5, -w * 0.06], [w * 0.56, -w * 0.12],
-    [w * 0.4, -w * 0.15], [w * 0.1, -w * 0.13], [-w * 0.2, -w * 0.13], [-w * 0.42, -w * 0.2], [-w * 0.55, -w * 0.32]];
-  const L = smooth(P, true, 5);
-  g.save(); path(g, L); g.fillStyle = '#d98a3a'; g.fill(); g.clip(); pool(g, -w * 0.1, -w * 0.08, w * 0.4, w * 0.06, '#f4c070', 0.6); pool(g, w * 0.3, -w * 0.05, w * 0.3, w * 0.05, '#a8501e', 0.4); g.restore();
-  shadeEdge(g, L, { color: '#6a3010', alpha: 0.35, width: 10, dx: -3, dy: -4 });
-  pen(g, L, { closed: true, w: 2.1, a: 0.8 });
-  pen(g, smooth([[w * 0.62, -w * 0.08], [w * 0.2, -w * 0.07], [-w * 0.2, -w * 0.06], [-w * 0.5, -w * 0.2]], false, 5), { w: 1.6, a: 0.55, weight: (t) => Math.sin(Math.PI * t) });
+  // a big crinkly autumn leaf, a shallow boat with the front (-x) curled right up like a toboggan
+  const col = '#d98a3a', sh = '#6a3010';
+  if (part === 'back') {
+    const L = smooth([[w * 0.5, -w * 0.05], [w * 0.36, -w * 0.12], [0, -w * 0.13], [-w * 0.3, -w * 0.12], [-w * 0.44, -w * 0.18], [-w * 0.5, -w * 0.3], [-w * 0.42, -w * 0.36], [-w * 0.56, -w * 0.34],
+      [-w * 0.6, -w * 0.2], [-w * 0.48, -w * 0.04], [-w * 0.3, 0.01 * w], [0, 0.02 * w], [w * 0.3, 0], [w * 0.46, -w * 0.01]], true, 5);
+    g.save(); path(g, L); g.fillStyle = mix(col, '#7a3a10', 0.25); g.fill(); g.clip(); pool(g, 0, -w * 0.08, w * 0.4, w * 0.05, '#f0b060', 0.4); g.restore();
+    shadeEdge(g, L, { color: sh, alpha: 0.35, width: 10, dx: -3, dy: -4 }); pen(g, L, { closed: true, w: 2.1, a: 0.8 });
+    // the midrib and veins inside
+    pen(g, smooth([[w * 0.48, -w * 0.06], [0, -w * 0.08], [-w * 0.4, -w * 0.12], [-w * 0.5, -w * 0.28]], false, 5), { w: 1.6, a: 0.5, weight: (t) => Math.sin(Math.PI * t) });
+  } else {
+    // the near rim (over his bottom and feet) and the curled front lip
+    const rim = smooth([[w * 0.52, -w * 0.06], [w * 0.3, -w * 0.035], [0, -w * 0.03], [-w * 0.3, -w * 0.04], [-w * 0.46, -w * 0.12], [-w * 0.56, -w * 0.3], [-w * 0.5, -w * 0.38], [-w * 0.44, -w * 0.36],
+      [-w * 0.5, -w * 0.3], [-w * 0.44, -w * 0.16], [-w * 0.3, -w * 0.08], [0, -w * 0.05] , [w * 0.3, -w * 0.02], [w * 0.5, w * 0.02], [w * 0.3, w * 0.035], [0, w * 0.04], [-w * 0.3, w * 0.03], [-w * 0.5, -w * 0.05]], true, 4);
+    const body = smooth([[w * 0.52, -w * 0.05], [w * 0.3, -w * 0.06], [0, -w * 0.07], [-w * 0.3, -w * 0.075], [-w * 0.47, -w * 0.14], [-w * 0.58, -w * 0.29], [-w * 0.52, -w * 0.4], [-w * 0.42, -w * 0.38],
+      [-w * 0.47, -w * 0.32], [-w * 0.56, -w * 0.18], [-w * 0.48, -w * 0.02], [-w * 0.3, w * 0.04], [0, w * 0.05], [w * 0.3, w * 0.035], [w * 0.5, w * 0.01]], true, 4);
+    void rim;
+    g.save(); path(g, body); g.fillStyle = col; g.fill(); g.clip(); pool(g, -w * 0.1, 0, w * 0.4, w * 0.03, '#f4c070', 0.6); pool(g, -w * 0.52, -w * 0.22, w * 0.06, w * 0.12, '#f4c070', 0.5); pool(g, w * 0.3, w * 0.02, w * 0.3, w * 0.03, '#a8501e', 0.4); g.restore();
+    shadeEdge(g, body, { color: sh, alpha: 0.35, width: 8, dx: -2, dy: -3 }); pen(g, body, { closed: true, w: 2.1, a: 0.8 });
+    for (const x of [0.32, 0.1, -0.14, -0.34]) pen(g, [[w * x, w * 0.035], [w * (x - 0.05), -w * 0.02]], { w: 1.3, a: 0.45 });
+  }
   g.restore();
 }
 
@@ -241,12 +254,12 @@ function drawLeaf(g, cx, y, w, mx) {
 //   fN / fF: feet [X, Y], kh: knee hint [X, Y] in the side plane, fz: feet spread (Z), roll / pitch: the head,
 //   hh: head offset rel. the jacket [X, Y] added to HD, planted: the feet are on the ground
 const POSE = {
-  STAND: { pv: [40, -62], lean: 0, ab: 0, fN: [40, -14], fF: [40, -14], kh: [1, -0.9], fz: 26, roll: 0, pitch: 0, hh: [0, 0] },
-  PERCH: { pv: [40, -62], lean: -0.04, ab: 0.5, fN: [80, 26], fF: [92, 22], kh: [1, -1], fz: 6, roll: 0, pitch: 0.02, hh: [0, 0] },
-  SIT: { pv: [36, -40], lean: -0.06, ab: 0.55, fN: [2, -14], fF: [-8, -14], kh: [1, -1], fz: 26, roll: 0, pitch: 0, hh: [0, 0] },
-  LIE: { pv: [14, -44], lean: -0.95, ab: 0.3, fN: [-86, -168], fF: [-100, -158], kh: [-1, 0.6], fz: 8, roll: -0.1, pitch: 0.3, hh: [6, 4] },
-  SLED: { pv: [34, -40], lean: -0.12, ab: 0.6, fN: [-2, -16], fF: [-12, -18], kh: [1, -1], fz: 24, roll: 0, pitch: 0.06, hh: [0, 0] },
-  CURL: { pv: [58, -46], lean: 1.05, ab: 0.2, fN: [70, -14], fF: [60, -14], kh: [1, -1], fz: 22, roll: 0, pitch: -0.05, hh: [-22, 30], headRot: 0.5 },
+  STAND: { pv: [40, -62], lean: 0, ab: 0, fN: [44, -14], fF: [44, -14], kh: [1, -0.9], fz: 12, roll: 0, pitch: 0, hh: [0, 0] },
+  PERCH: { pv: [40, -62], lean: -0.03, ab: 0.28, fN: [34, 36], fF: [44, 26], kh: [-1, 0.15], fz: 3, roll: 0, pitch: 0.02, hh: [0, 0] },
+  SIT: { pv: [36, -40], lean: -0.06, ab: 0.55, fN: [-34, -14], fF: [-24, -14], kh: [-0.4, -1], fz: 14, roll: 0, pitch: 0, hh: [0, 0] },
+  LIE: { pv: [14, -44], lean: -0.95, ab: 0.3, fN: [-58, -138], fF: [-72, -128], kh: [-1, 0.6], fz: 6, roll: -0.1, pitch: 0.3, hh: [6, 4] },
+  SLED: { pv: [30, -16], lean: -0.62, ab: 0.4, fN: [-72, -18], fF: [-62, -20], kh: [-0.3, -1], fz: 12, roll: 0, pitch: 0.1, hh: [0, 0] },
+  CURL: { pv: [58, -46], lean: 1.05, ab: 0.2, fN: [80, -14], fF: [72, -14], kh: [1, -1], fz: 12, roll: 0, pitch: -0.05, hh: [-22, 30], headRot: 0.5 },
 };
 const PK = ['lean', 'ab', 'fz', 'roll', 'pitch', 'headRot'];
 function lerpPose(A, B, k) { const o = {}; for (const n of PK) o[n] = lerp(A[n] || 0, B[n] || 0, k); for (const n of ['pv', 'fN', 'fF', 'kh', 'hh']) o[n] = L2p(A[n], B[n], k); return o; }
@@ -273,7 +286,7 @@ function solve(st, dl = 0) {
   const laugh = clamp(v('laugh')), sur = clamp(v('surprise')), del = clamp(v('delighted')), shy = clamp(v('sheepish')), slp = clamp(v('sleepy')),
     bliss0 = clamp(v('bliss')), shiv = clamp(v('shiver'));
   const nod = v('nod'), wake = v('wake'), achoo = P.achoo;
-  P.wheee = Math.max(P.wheee, P.sledK * (st.wheee ?? 1));
+  P.wheee = Math.max(P.wheee, P.sledK * (st.wheee ?? 1)); P.stream = P.sledK * clamp(st.stream ?? 1);
   const moving = clamp(Math.max(P.walkAmt, P.hopAmt, P.danceAmt));
   const busy = clamp(Math.max(moving, P.sleep, laugh, P.lieK, P.curlK, P.play * 0.7));
   const life = clamp(v('life')) * (1 - busy);
@@ -431,7 +444,7 @@ export function makeHopper3(res = 2, seed = 21) {
       if (raw.danceAmt > 0) { const q = fr(raw.dance + (side > 0 ? 0 : 0.5)), sn = Math.max(0, Math.sin(TAU * q));
         mixT({ p: [p[0] - 5 * side * sn, p[1] - 16 * sn], planted: sn < 0.02 }, raw.danceAmt); }
       const kh = B.kh, ik = ik2(hipS, p, L1, L2, kh, 1.02);
-      const Zh = side * 12, Zk = side * (30 - 22 * raw.perchK + 10 * raw.sitK + 10 * raw.sledK + 20 * (1 - Math.abs(sx))), Za = side * B.fz;
+      const Zh = side * 6, Zk = side * (10 + 8 * raw.sitK + 8 * raw.sledK - 6 * raw.perchK), Za = side * B.fz;
       const P3 = (q, Z) => [q[0] * sx + Z * cz, q[1]];
       legs[nm] = { side, hip: P3(hipS, Zh), K: P3(ik.E, Zk), p: P3(ik.T, Za), planted, depth: side * sz, lift, knS: ik.E };
     }
@@ -449,7 +462,7 @@ export function makeHopper3(res = 2, seed = 21) {
       fidPlay = { c: fcPlay, ang: angPlay, neck: FP(fcPlay, angPlay, -50, 2) };
     }
     // ---- arms: shoulder -> elbow -> hand, to targets blended from the actions
-    const arms = {};
+    const arms = {}, onLapG = Math.max(raw.perchK, raw.sitK) > 0.5;
     for (const [nm, side] of [['near', 1], ['far', -1]]) {
       const sh = U(-16, -16, side * 25);
       const rel = (X, Y, Z) => { const q = rot([X * sx + side * Z * cz, Y], Fr.ang); return [sh[0] + q[0], sh[1] + q[1]]; };
@@ -460,8 +473,8 @@ export function makeHopper3(res = 2, seed = 21) {
       let tg = L2p(up[0], dn[0], sw0), hn = L2p(up[1], dn[1], sw0);
       const to = (p, hh, k) => { if (k > 1e-4) { tg = L2p(tg, p, Math.min(1, k)); hn = L2p(hn, hh, Math.min(1, k)); } };
       to(rel(side > 0 ? 4 : -4, 84, 6), hint(0.6, 0.3), raw.relax);
-      const holder = sx >= 0 ? side > 0 : side < 0;
-      if (raw.hold > 0 && holder) to(rel(6, 84, 4), hint(1, 0.2), raw.hold);
+      const lapK = Math.max(raw.perchK, raw.sitK), onLap = lapK > 0.5, holder = (sx >= 0) !== onLap ? side > 0 : side < 0;
+      if (raw.hold > 0 && holder) { if (onLap) to(rel(-34, 74, 12), hint(0.6, 0.6), raw.hold); else to(rel(6, 84, 4), hint(1, 0.2), raw.hold); }
       if (raw.walkAmt > 0) { const sw = Math.sin(TAU * (raw.walk + (side > 0 ? 0.5 : 0)) + 0.4); to(rel(20 * sw, 74 - 6 * Math.abs(sw), 8), hint(1, 0.4), raw.walkAmt * (1 - raw.fid)); }
       if (raw.hopAmt > 0) { const q = fr(raw.hop), up2 = q < HOP_D ? 0.3 * Math.sin(Math.PI * q / HOP_D) : Math.sin(Math.PI * (q - HOP_D) / (1 - HOP_D));
         to(rel(side > 0 ? 34 : -44, 40 - 70 * up2, 16), hint(side > 0 ? 1 : -0.3, 0.6), raw.hopAmt * (1 - raw.fid)); }
@@ -470,7 +483,7 @@ export function makeHopper3(res = 2, seed = 21) {
       if (raw.wave > 0 && side < 0) { const q = Math.sin(raw.waveQ); to(rel(-58 + 12 * q, -82 - 6 * Math.abs(q), 22), hint(0.2, 1), raw.wave); }
       if (raw.balance > 0) { const w = Math.sin(raw.t * TAU * 0.9 + (side > 0 ? 0 : 1.5)) * 10; to(rel(side > 0 ? 70 : -72, -6 + w, 34), hint(0, 1), raw.balance); }
       if (raw.hug > 0) to(rel(side > 0 ? -34 : -10, 34, -8), hint(1, 0.7), raw.hug);
-      if (raw.callDown > 0) { if (side > 0) to([MZ.mouth[0] + sg * 16, MZ.mouth[1] + 10], hint(1, 1), raw.callDown); else to(rel(-40, 48, 6), hint(-0.2, 1), raw.callDown); }
+      if (raw.callDown > 0) { if (side > 0) to([MZ.mouth[0] - sg * 14, MZ.mouth[1] - 2], hint(1, 1), raw.callDown); else if (!(raw.hold > 0.5 && onLapG)) to(rel(-40, 48, 6), hint(-0.2, 1), raw.callDown); }
       if (raw.knock > 0 && side > 0) { const q = fr(raw.knockQ), tap = q < 0.45 ? Math.abs(Math.sin(q / 0.45 * Math.PI * 3)) : 0; to(rel(-94 + 10 * tap, -22 - 4 * tap, 6), hint(0.6, 1), raw.knock); }
       if (raw.knock > 0 && side < 0) to(rel(-6, 82, 6), hint(0.6, 0.3), raw.knock);
       if (raw.scratch > 0 && side > 0) { const sc = Math.sin(raw.t * TAU * 3.2) * 4; const hb = headPt(Hd, -1.95 * sg, 0.5); to([hb[0] + sg * 10, hb[1] + sc], hint(1, -0.6), raw.scratch); }
@@ -485,10 +498,11 @@ export function makeHopper3(res = 2, seed = 21) {
     }
     // ---- props
     const props = { fidPlay, bowL };
-    if (!raw.noFiddle && raw.hold > 0.5 && fidK < 0.5) { const h = (sx >= 0 ? arms.near : arms.far).H; props.fidHold = { c: [h[0] + 3 * sg, h[1] + 52], ang: Math.PI / 2 + 0.12, s: 0.95 }; }
+    if (!raw.noFiddle && raw.hold > 0.5 && fidK < 0.5) { if (onLapG) { const h = (sx >= 0 ? arms.far : arms.near).H; props.fidHold = { c: [h[0] + 26 * sg, h[1] + 4], ang: -0.12, s: 0.95, lap: h }; }
+      else { const h = (sx >= 0 ? arms.near : arms.far).H; props.fidHold = { c: [h[0] + 3 * sg, h[1] + 52], ang: Math.PI / 2 + 0.12, s: 0.95 }; } }
     if (raw.bowl > 0.5) props.bowl = { c: L2p(rel0(arms), rel1(arms), 0.5), w: 56 };
     // the seat: the underside of his bottom (perching on a stalk)
-    const seat = U(28, 104, 0);
+    const seat = Fr.W([pv[0] - 4 * sx, pv[1] + 8]);
     return { raw, ph, Fr, Hd, MZ, hi, legs, arms, props, seat, lag: lag || [[0, 0], [0, 0]], sg };
   }
   const rel0 = (A) => A.far.H, rel1 = (A) => A.near.H;
@@ -521,7 +535,7 @@ export function makeHopper3(res = 2, seed = 21) {
   function shinDraw(g, R, Lg, onlyFoot = false) {
     const far = Lg.depth < -0.02, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], sg = R.sg, sxa = Math.abs(R.Fr.sx);
     const kn = Lg.K, an = Lg.p, mid = add(L2p(kn, an, 0.5), [3 * sg, 0]);
-    if (!onlyFoot) { const S = limb([kn, mid, an], [24, 19, 17]);
+    if (!onlyFoot) { const S = limb([kn, mid, an], [26, 21, 19]);
     fillWith(g, S.shape, F, at); if (far) dark(g, S.shape);
     pen(g, S.shape, { closed: true, w: 2, a: far ? 0.6 : 0.76, f: 2 }); }
     // a big friendly round foot, its toe forward (it turns with the body)
@@ -533,13 +547,13 @@ export function makeHopper3(res = 2, seed = 21) {
   function thighDraw(g, R, Lg) {
     const far = Lg.depth < -0.02, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], sg = R.sg;
     const hip = Lg.hip, knee = Lg.K, md = add(L2p(hip, knee, 0.42), [4 * sg, 2]);
-    const fem = limb([hip, md, knee], [44, 48, 24]);
+    const fem = limb([hip, md, knee], [40, 44, 32]);
     fillWith(g, fem.shape, F, at);
     g.save(); path(g, fem.shape); g.clip();
     if (far) { g.fillStyle = rgba(o.shadow, 0.32); g.fillRect(-500, -900, 1000, 1200); }
-    else { pool(g, md[0] - 6, md[1] - 4, 22, 46, o.light, 0.55);
+    else { pool(g, md[0] - 4, md[1] - 6, 18, 22, o.light, 0.55);
       g.strokeStyle = rgba(o.light, 0.7); g.lineWidth = 3; g.lineCap = 'round'; g.filter = 'blur(0.8px)';
-      const n = fem.line.length; for (const tt of [0.4, 0.58]) { const i = Math.floor(tt * (n - 1)), p = fem.line[i], q = fem.line[Math.min(n - 1, i + 2)], dx = q[0] - p[0], dy = q[1] - p[1], dd = Math.hypot(dx, dy) || 1, ww = 12;
+      const n = fem.line.length; for (const tt of [0.45]) { const i = Math.floor(tt * (n - 1)), p = fem.line[i], q = fem.line[Math.min(n - 1, i + 2)], dx = q[0] - p[0], dy = q[1] - p[1], dd = Math.hypot(dx, dy) || 1, ww = 12;
         g.beginPath(); g.moveTo(p[0] - dy / dd * ww + dx / dd * 6, p[1] + dx / dd * ww + dy / dd * 6); g.lineTo(p[0], p[1]); g.lineTo(p[0] + dy / dd * ww + dx / dd * 6, p[1] - dx / dd * ww + dy / dd * 6); g.stroke(); }
       g.filter = 'none'; }
     g.restore();
@@ -671,7 +685,7 @@ export function makeHopper3(res = 2, seed = 21) {
       const near = sd < 0, r = Pt(sd * 0.26 * sg, 0.68, 1.02), up = P.antUp, dr = P.antDroop, wig = P.antWig * (near ? 1 : -0.8) + 0.12 * Math.sin(P.t * 1.3 + sd);
       const splay = 1 - clamp(Math.abs(sideK(th))), latS = (near ? 1 : -1) * splay;
       const f1 = near ? [-4, 0.32] : [-8, 0.42], f2 = near ? [0.3, 0.66] : [0.16, 0.88], f3 = near ? [0.86, 0.74] : [0.66, 1.02];
-      const bk = (b) => b * (1 - 0.35 * up) + 0.4 * dr, uu = (u) => u * (1 + 0.15 * up - 0.45 * dr);
+      const sm2 = P.stream || 0, bk = (b) => b * (1 - 0.35 * up * (1 - sm2)) + 0.4 * dr + 0.75 * sm2, uu = (u) => u * (1 + 0.15 * up - 0.45 * dr - 0.4 * sm2);
       const p1 = headVec(Hd, r, -f1[0], L * uu(f1[1]), latS * L * 0.08);
       const p2 = headVec(Hd, r, -L * bk(f2[0]) + 4 * wig, L * uu(f2[1]) + 3 * wig, latS * L * 0.3);
       let p3 = headVec(Hd, r, -L * bk(f3[0]) + 8 * wig, L * (uu(f3[1]) - 0.5 * dr) + 5 * wig, latS * L * 0.55);
@@ -759,7 +773,8 @@ export function makeHopper3(res = 2, seed = 21) {
     const legsOrd = [L.near, L.far].sort((a, b) => a.depth - b.depth), armsOrd = [A.near, A.far].sort((a, b) => a.depth - b.depth);
     const nearLeg = legsOrd[1], farLeg = legsOrd[0], nearArm = armsOrd[1], farArm = armsOrd[0];
     const AB = abdomenShape(R);
-    if (raw.leaf > 0.01) { g.save(); g.globalAlpha *= clamp(raw.leaf * 2); drawLeaf(g, R.Fr.pv[0] - 30 * R.sg, -2, 210, R.sg); g.restore(); }
+    const leafX = R.Fr.pv[0] - 26 * R.sg, LW = 400;
+    if (raw.leaf > 0.01) { g.save(); g.globalAlpha *= clamp(raw.leaf * 2); drawLeaf(g, leafX, -4, LW, R.sg, 'back'); g.restore(); }
     const frontV = sxa < 0.4;
     if (frontV) wingDraw(g, R);
     const fidBoth = raw.fid > 0.5;
@@ -768,12 +783,15 @@ export function makeHopper3(res = 2, seed = 21) {
     if (frontV) { abdomenDraw(g, R, AB); shinDraw(g, R, farLeg); thighDraw(g, R, farLeg); shinDraw(g, R, nearLeg); thighDraw(g, R, nearLeg); }
     else { shinDraw(g, R, nearLeg); abdomenDraw(g, R, AB); thighDraw(g, R, nearLeg); wingDraw(g, R); }
     jacketDraw(g, R);
+    if (raw.sledK > 0.5 && !frontV) { thighDraw(g, R, nearLeg); shinDraw(g, R, nearLeg); }
+    if (raw.leaf > 0.01) { g.save(); g.globalAlpha *= clamp(raw.leaf * 2); drawLeaf(g, leafX, -4, LW, R.sg, 'front'); g.restore(); }
     if (raw.blanket > 0.01) { blanketDraw(g, R); if (raw.blanket > 0.5) { shinDraw(g, R, farLeg, true); shinDraw(g, R, nearLeg, true); } }
     if (raw.curlK > 0.5) for (const a of armsOrd) armDraw(g, R, a);
     if (raw.blanket > 0.5 && !(raw.curlK > 0.5)) armDraw(g, R, farArm);
     if (raw.scarf > 0.5) { scarfDraw(g, R, 'tail'); scarfDraw(g, R, 'wrap'); }
     else if (raw.bowtie > 0.5 && raw.blanket < 0.5) bowTieDraw(g, R);
-    if (P.fidHold) drawFiddle(g, P.fidHold.c[0], P.fidHold.c[1], P.fidHold.ang, P.fidHold.s, R.sg);
+    if (P.fidHold) { drawFiddle(g, P.fidHold.c[0], P.fidHold.c[1], P.fidHold.ang, P.fidHold.s, R.sg);
+      if (P.fidHold.lap) { const h = P.fidHold.lap, hs = ellipse(h[0], h[1], 10.5, 10, 18); fillWith(g, hs, F, [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180]); pen(g, hs, { closed: true, w: 1.8, a: 0.75 }); } }
     const armAfterHead = raw.wheee > 0.5 || raw.callDown > 0.5 || raw.wave > 0.5 || raw.balance > 0.5 || raw.sing > 0.5;
     if (!fidBoth && !(raw.curlK > 0.5) && !armAfterHead) armDraw(g, R, nearArm);
     headDraw(g, R);

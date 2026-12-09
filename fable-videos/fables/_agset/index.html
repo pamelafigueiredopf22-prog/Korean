@@ -52,6 +52,11 @@ seg('snug and golden: blanket and soup by the fire, the siblings peeping', 'home
   actors: (g) => { hopAt(g, t, Hm.blanket.x, Hm.blanket.y, Hm.s, { sit: 1, blanket: 1, bowl: 1, slurp: 0.3 + 0.3 * Math.sin(t), moustache: 1, noFiddle: 1 }); antAt(g, t, Hm.ant.x, Hm.ant.y, Hm.antS, { kind: 0.8 }, -1); } }));
 seg('goodnight inside: the fire low, everyone curled up asleep', 'home', 'night', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'night', { actors: (g) => Hm.sleepers.forEach((p, i) => {
   if (p.who === 'hopper') hopAt(g, t, p.x, p.y, p.s, { curl: 1, sleep: 1, noFiddle: 1 }, 1, false); else if (p.who === 'ant') antAt(g, t, p.x, p.y, p.s, { curl: 1, sleep: 1 }, -1, false); else sibAt(i, g, t, p.x, p.y, p.s, { curl: 1, sleep: 1 }, i % 2 ? 1 : -1, false); }) }));
+// (hopper-rig check, appended so the other indices keep) he stands, walks, then hops along the path past the ant
+seg('rig check: stand, walk, hop past the ant', 'meadow', 'noon', (g, t, u) => SC.drawMeadow(g, t, view(960, 540, 1), 'noon', { actors: (g) => {
+  const d = u < 1 ? 0 : u < 3 ? 60 * (u - 1) : 120 + 150 * (u - 3), s = Mw.s;
+  antAt(g, t, Mw.ant.x, Mw.ant.y, Mw.antS, { lookUp: 0.3, smile: 0.7, carry: 1 });
+  hopAt(g, t, Mw.hopper.x - s * d, Mw.hopper.y, s, { walk: Math.min(d, 120) / 50, walkAmt: u >= 1 && u < 3 ? 1 : 0, hop: Math.max(0, d - 120) / 110, hopAmt: u >= 3 ? 1 : 0, smile: 0.8, fiddle: 0, hold: 1 }); } }));
 function clamp(v, a = 0, b = 1) { return Math.max(a, Math.min(b, v)); }
 window.SEGS = SEGS;
 function draw(g, t) {
