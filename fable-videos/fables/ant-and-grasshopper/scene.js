@@ -522,7 +522,7 @@ export function warmPuff(g, t, x, y, k = 1) {
 // ================================================================ THE MEADOW (s1, s2, s4, s5)
 const MPATH = smooth([[2040, 890], [1720, 858], [1420, 836], [1140, 822], [880, 814], [640, 800], [440, 780], [280, 756], [150, 732], [40, 712], [-110, 694]], false, 6);
 const mpathW = (y) => 22 + clamp((y - 690) / 200) * 120;
-const STALK = { base: [978, 740], top: [1004, 392] };   // top lowered 20 (hopper-rig: he now sits ON it, legs down the stalk)
+const STALK = { base: [978, 740], top: [1004, 416] };   // top lowered 44 (hopper-rig: he sits ON it; keeps his head in the meet view)
 const SLOPE = smooth([[2030, 520], [1820, 566], [1620, 636], [1440, 710], [1300, 768], [1190, 806]], false, 6);
 const bankTop = (x) => (x < 1190 ? 806 : x > 2030 ? 520 : (() => { for (let i = 1; i < SLOPE.length; i++) if (SLOPE[i][0] <= x) { const a = SLOPE[i - 1], b = SLOPE[i]; return lerp(a[1], b[1], (a[0] - x) / ((a[0] - b[0]) || 1)); } return 806; })());
 export const MEADOW = {
