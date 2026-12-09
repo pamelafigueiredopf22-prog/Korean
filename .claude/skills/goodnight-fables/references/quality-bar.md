@@ -66,6 +66,10 @@ Check for it explicitly.
 - **Insects and other creepy-prone animals.** Short, chunky legs and rounder, chubbier proportions. Long, thin,
   spindly legs read as creepy (the owner picked the short-legged grasshopper over lankier ones for that reason). No
   mandibles, spiky legs or bulging compound eyes; simplify to two arms and two or four short legs.
+- **Check props-and-perch poses in the real set.** Sitting on a stalk, riding a sledge, lying in a flower: the rig
+  sheet's crude stand-ins hid bad contact (the grasshopper hovered beside his stalk with legs dangling in the air; he
+  stood on a tiny sledge leaf). Render these poses in the actual scenery before showing the owner, and make limbs
+  touch what they sit on. Legs grow from the hip as one soft limb, tucked close; never a thigh bolted on sideways.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
