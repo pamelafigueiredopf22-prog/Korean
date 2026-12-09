@@ -1,10 +1,11 @@
 // hopper3: the merry, music-loving Grasshopper of "The Ant and the Grasshopper", in the approved DESIGN C "Little Sprout"
 // (fables/_ag/design.js, HOP.C: bright lime, a round head with the forward-and-down sloping face and the pale muzzle, a
 // cheek-plate line, two separate antennae with soft round tips, the saddle "jacket" over the shoulders, the folded wings
-// lying back as coat tails, a soft short abdomen with a pale yellow belly, a red bow tie and a little fiddle). The owner
-// chose C because its legs are SHORTER and it is cuter ("I don't want it to look a bit creepy"), so the rig keeps them
-// short and chunky: the body sits LOWER than in the design gate, each hind leg is ONE plump drumstick thigh with the knee
-// up behind the back and a short, thick shin (mostly tucked behind the thigh and the coat tails) to a big round foot.
+// lying back as coat tails, a red bow tie and a little fiddle): the HEAD, face and props are design C's.
+// BODY (owner's body gate, fables/_hopbody, option B "Little Gentleman"): an upright chubby pear body with a pale belly,
+// the saddle collar over the shoulders, the folded wings as two short tailcoat tails, two short sturdy person-like legs
+// (thigh + shin + a round foot, a little knee bump), soft tapered arms with round hands. He sleeps like a little person
+// (curl: lying back on a soft cushion, hands folded on his tummy, knees bent), never tummy-down.
 // Same picture book as fox3 / hare3 / ant3: small solid button eyes (both the same size, always, one highlight, no lids,
 // lashes or brows), rosy cheeks, a one-piece mouth (no teeth, no mandibles), no spikes or hairs, two arms with soft round
 // hands, two legs.
@@ -14,7 +15,7 @@
 //    `turn` swings him through the FRONT view (0.5) to facing right (1).
 //  - the head is the design's head on a sphere: eyes, muzzle, mouth, cheeks, the cheek-plate line and the antenna roots are
 //    points on it, projected with the head yaw; pitch slides them over the sphere; roll tilts it.
-//  - hind legs: hip -> knee -> ankle solved by 2-bone IK in the SIDE plane (so the knee stays up behind the back and is
+//  - legs: hip -> knee -> ankle solved by 2-bone IK in the SIDE plane (the knee bends forward like a person's, and is
 //    foreshortened properly in the turn), then projected. Gaits are distance-driven (feet planted in the world: no
 //    sliding); a little lifted step home when a gait eases in or out.
 //  - arms: shoulder -> elbow -> soft round hand (2-bone IK) to targets blended from the action weights; the fiddle and the
@@ -72,7 +73,7 @@
 //   POSTURES: perch 0..1 (sitting on top of a tall grass stalk: the seat is seatAt; legs folded grasshopper-style, feet swinging a little),
 //          sit 0..1 (sitting on the ground, knees up), lie 0..1 (lying back, snoozing in a buttercup with his feet sticking
 //          up; hands behind his head), sled 0..1 (crouched on the leaf sledge, arms up "Wheee!" (wheee default 1 there);
-//          leaf draws the leaf), curl 0..1 (curled up asleep on his tummy, head on his folded arms), sleep 0..1 (eyes
+//          leaf draws the leaf), curl 0..1 (asleep like a little person: lying back on a cushion (drawn by the rig), hands on his tummy), sleep 0..1 (eyes
 //          closed, slow deep breathing; use with curl / lie)
 //   PROPS / OPTIONS: scarf (red-and-cream striped scarf, the bow tie hidden), bowtie (default 1), noFiddle, blanket 0..1
 //          (wrapped in a thistledown blanket; use with sit + bowl), moustache (a soup moustache), leaf (the leaf sledge),
@@ -91,10 +92,19 @@ const COL = { body: '#86b934', light: '#cfe67e', shadow: '#3c6318', belly: '#f2d
   scarf: '#d0604a', scarf2: '#f3e7cc', scarfSh: '#5a1a12', fluff: '#f3e3c2', fluffSh: '#b09670' };
 export const HOPPER3_COLORS = COL;
 const RX = 58, RY = 52, CH = 1.14;                  // head radii (a touch rounder than the design's 56 / 50); chub
-const JP = [-32, -114];                             // the jacket (pronotum) centre rel. the pivot
-const HD = [-16, -95];                              // the head centre rel. the jacket
-const L1 = 56, L2 = 84;                             // thigh, shin: one short, soft, tucked limb (the design gate's shin was ~245)
-const ARM_A = 44, ARM_B = 42;
+// BODY: design B "Little Gentleman" (fables/_hopbody/design.js BUILDS.b): an upright pear body, a saddle collar over the
+// shoulders, short tailcoat wings, two short sturdy person-like legs with a little knee bump. Side coords rel. the pivot
+// pv (the design's root, the middle of his hips; X back +, Y down).
+const JP = [2, -112];                               // the collar centre rel. the pivot
+const HD = [-26, -72];                              // the head centre rel. the collar
+const SPINE = [[-8, -120], [-6, -98], [-2, -64], [2, -30], [4, -6]], SPW = [46, 70, 112, 126, 88];   // the pear (top -> bottom), widths
+const SPW_S = (() => { const o = [], n = SPW.length - 1; for (let k = 0; k <= 16; k++) { const x = k / 16 * n, i = Math.min(n - 1, Math.floor(x)), u = x - i;
+  const p0 = SPW[Math.max(0, i - 1)], p1 = SPW[i], p2 = SPW[i + 1], p3 = SPW[Math.min(n, i + 2)];
+  o.push(0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u)); } return o; })();
+const TAILS = [[22, -96], [44, -64], [56, -26], [58, 10], [52, 40]], TAILW = [14, 22, 26, 20, 6];
+const HIP = [2, -10];                               // the hip joints rel. the pivot (inside the round bottom)
+const L1 = 36, L2 = 40;                             // thigh, shin: short and sturdy
+const ARM_A = 36, ARM_B = 34, KA = 0.81;            // upper arm, forearm; KA scales the action targets (they were set for longer arms)
 export const STRIDE = 50;                           // caller units per walk cycle (two little steps)
 export const HOP_STRIDE = 110;                      // caller units per hop
 const WALK_D = 0.6, HOP_D = 0.36;                   // stance fractions
@@ -254,14 +264,18 @@ function drawLeaf(g, cx, y, w, mx, part = 'back') {
 //   fN / fF: feet [X, Y], kh: knee hint [X, Y] in the side plane, fz: feet spread (Z), roll / pitch: the head,
 //   hh: head offset rel. the jacket [X, Y] added to HD, planted: the feet are on the ground
 const POSE = {
-  STAND: { pv: [40, -62], lean: 0, ab: 0, fN: [44, -14], fF: [44, -14], kh: [1, -0.9], fz: 12, roll: 0, pitch: 0, hh: [0, 0] },
-  PERCH: { pv: [40, -62], lean: -0.03, ab: 0.28, fN: [34, 36], fF: [44, 26], kh: [-1, 0.15], fz: 3, roll: 0, pitch: 0.02, hh: [0, 0] },
-  SIT: { pv: [36, -40], lean: -0.06, ab: 0.55, fN: [-34, -14], fF: [-24, -14], kh: [-0.4, -1], fz: 14, roll: 0, pitch: 0, hh: [0, 0] },
-  LIE: { pv: [14, -44], lean: -0.95, ab: 0.3, fN: [-58, -138], fF: [-72, -128], kh: [-1, 0.6], fz: 6, roll: -0.1, pitch: 0.3, hh: [6, 4] },
-  SLED: { pv: [30, -16], lean: -0.62, ab: 0.4, fN: [-72, -18], fF: [-62, -20], kh: [-0.3, -1], fz: 12, roll: 0, pitch: 0.1, hh: [0, 0] },
-  CURL: { pv: [58, -46], lean: 1.05, ab: 0.2, fN: [80, -14], fF: [72, -14], kh: [1, -1], fz: 12, roll: 0, pitch: -0.05, hh: [-22, 30], headRot: 0.5 },
+  STAND: { pv: [4, -74], lean: 0, fN: [-4, -12], fF: [10, -12], kh: [-1, -0.2], roll: 0, pitch: 0, hh: [0, 0] },
+  // on the stalk top like a stool: his round bottom on the seat, knees forward, feet tucked round the stalk just below
+  PERCH: { pv: [4, -74], lean: -0.03, fN: [-10, -8], fF: [22, -12], kh: [-1, -0.3], roll: 0, pitch: 0.02, hh: [0, 0] },
+  SIT: { pv: [8, -40], lean: -0.06, fN: [-58, -12], fF: [-46, -12], kh: [-0.2, -1], roll: 0, pitch: 0, hh: [0, 0] },
+  // lying back in the buttercup, hands behind his head, feet up over the rim
+  LIE: { pv: [28, -50], lean: -1.05, fN: [-82, -140], fF: [-66, -150], kh: [1, -1], roll: -0.05, pitch: 0.2, hh: [0, 6] },
+  // sitting in the leaf toboggan, knees up, leaning back
+  SLED: { pv: [24, -44], lean: -0.4, fN: [-92, -50], fF: [-80, -54], kh: [0, -1], roll: 0, pitch: 0.1, hh: [0, 0] },
+  // asleep like a little person: lying back on a soft cushion, hands folded on his tummy, knees gently bent
+  CURL: { pv: [20, -52], lean: -1.25, fN: [-4, -12], fF: [-30, -12], kh: [-0.3, -1], roll: 0, pitch: 0.1, hh: [0, 0], headRot: 0.15 },
 };
-const PK = ['lean', 'ab', 'fz', 'roll', 'pitch', 'headRot'];
+const PK = ['lean', 'roll', 'pitch', 'headRot'];
 function lerpPose(A, B, k) { const o = {}; for (const n of PK) o[n] = lerp(A[n] || 0, B[n] || 0, k); for (const n of ['pv', 'fN', 'fF', 'kh', 'hh']) o[n] = L2p(A[n], B[n], k); return o; }
 
 // ---------------------------------------------------------------- the pose solver (scalars)
@@ -380,7 +394,9 @@ function frameOf(P) {
   const U = (X, Y, Z = 0) => W([pv[0] + (JP[0] + X) * sx + Z * cz, pv[1] + JP[1] + Y]);
   const J = U(0, -P.breath * 0.3 + 4 * P.hug);
   const Hc = U(HD[0] + B.hh[0], HD[1] + B.hh[1] + 6 * P.hug); Hc[0] += -P.hx * sx + P.shake * 1.2; Hc[1] += P.hy - P.breath * 0.3;
-  return { B, th, sx, cz, sz, pv, ang, W, U, J, Hc };
+  // body side coords rel. the pivot -> local (lean applied)
+  const V = (X, Y, Z = 0) => W([pv[0] + X * sx + Z * cz, pv[1] + Y]);
+  return { B, th, sx, cz, sz, pv, ang, W, U, V, J, Hc };
 }
 
 export function makeHopper3(res = 2, seed = 21) {
@@ -421,7 +437,7 @@ export function makeHopper3(res = 2, seed = 21) {
     const legs = {};
     const pvS = [B.pv[0] + raw.bx, pv[1]];                                   // the pivot in side coords
     for (const [nm, side] of [['near', 1], ['far', -1]]) {
-      const hipS = [pvS[0], pvS[1] + 2];
+      const hq = rot(HIP, -(B.lean + raw.lean)), hipS = [pvS[0] + hq[0], pvS[1] + hq[1]];
       const home = B[side > 0 ? 'fN' : 'fF'];
       let p = [home[0], home[1]], planted = POSE_PLANTED(raw), lift = 0;
       if (raw.kick && raw.perchK > 0) p = [p[0] - 6 * raw.kick * side * raw.perchK, p[1] - 3 * raw.kick * side * raw.perchK];
@@ -429,7 +445,7 @@ export function makeHopper3(res = 2, seed = 21) {
         if (k < 0.999 && k > 0.001 && d > 1.5) { np = [np[0], np[1] - 12 * Math.sin(Math.PI * k) * clamp(d / 8)]; planted = false; }
         else planted = k >= 0.999 ? q.planted : planted && (q.planted || k <= 0.001);
         p = np; };
-      const wh = [B.pv[0], -14];
+      const wh = [B.pv[0] + 3, -12];
       if (raw.walkAmt > 0) { const D = WALK_D, q = fr(raw.walk + (side > 0 ? 0 : 0.5));
         let x, y = wh[1], pl = true;
         if (q < D) x = wh[0] + STRIDE * (q - D / 2);
@@ -443,8 +459,8 @@ export function makeHopper3(res = 2, seed = 21) {
         mixT({ p: [x, y], planted: pl }, raw.hopAmt); }
       if (raw.danceAmt > 0) { const q = fr(raw.dance + (side > 0 ? 0 : 0.5)), sn = Math.max(0, Math.sin(TAU * q));
         mixT({ p: [p[0] - 5 * side * sn, p[1] - 16 * sn], planted: sn < 0.02 }, raw.danceAmt); }
-      const kh = B.kh, ik = ik2(hipS, p, L1, L2, kh, 1.02);
-      const Zh = side * 6, Zk = side * (10 + 8 * raw.sitK + 8 * raw.sledK - 6 * raw.perchK), Za = side * B.fz;
+      const kh = B.kh, ik = ik2(hipS, p, L1, L2, kh, 1.04);
+      const sxa0 = Math.abs(sx), Zl = side * (11 + 20 * (1 - sxa0)), Zh = Zl, Zk = Zl * (1 + 0.3 * raw.sitK + 0.3 * raw.sledK), Za = Zl;
       const P3 = (q, Z) => [q[0] * sx + Z * cz, q[1]];
       legs[nm] = { side, hip: P3(hipS, Zh), K: P3(ik.E, Zk), p: P3(ik.T, Za), planted, depth: side * sz, lift, knS: ik.E };
     }
@@ -464,8 +480,8 @@ export function makeHopper3(res = 2, seed = 21) {
     // ---- arms: shoulder -> elbow -> hand, to targets blended from the actions
     const arms = {}, onLapG = Math.max(raw.perchK, raw.sitK) > 0.5;
     for (const [nm, side] of [['near', 1], ['far', -1]]) {
-      const sh = U(-16, -16, side * 25);
-      const rel = (X, Y, Z) => { const q = rot([X * sx + side * Z * cz, Y], Fr.ang); return [sh[0] + q[0], sh[1] + q[1]]; };
+      const sh = U(-14, 4, side * 28);
+      const rel = (X, Y, Z) => { const q = rot([KA * (X * sx + side * Z * cz), KA * Y], Fr.ang); return [sh[0] + q[0], sh[1] + q[1]]; };
       const hint = (X, Y) => [X * sx + side * 0.6 * cz, Y];
       // the design's rest pose is asymmetric (near hand down, far hand forward): facing the other way the two arms swap roles
       const sw0 = clamp((1 - sx) / 2), A0 = [rel(6, 84, 4), hint(1, 0.2)], B0 = [rel(-48, 22, 8), hint(-0.2, 1)];
@@ -489,20 +505,23 @@ export function makeHopper3(res = 2, seed = 21) {
       if (raw.scratch > 0 && side > 0) { const sc = Math.sin(raw.t * TAU * 3.2) * 4; const hb = headPt(Hd, -1.95 * sg, 0.5); to([hb[0] + sg * 10, hb[1] + sc], hint(1, -0.6), raw.scratch); }
       if (raw.wheee > 0) to(rel(side > 0 ? 34 : -40, -104, 28), hint(side > 0 ? 1 : -1, 0), raw.wheee);
       if (raw.lieK > 0) { const hb = headPt(Hd, (side > 0 ? -1.7 : 1.7) * sg, 0.25, 0.8); to([hb[0], hb[1]], hint(side > 0 ? 1 : -1, -1), raw.lieK); }
-      if (raw.curlK > 0) { const hc = Hd.c; to([hc[0] + (side > 0 ? 18 : -14) * sx + side * 10 * cz, hc[1] + RY * 0.86], hint(-0.2, -1), raw.curlK); }
+      if (raw.curlK > 0) to(Fr.V(side > 0 ? -46 : -40, side > 0 ? -58 : -40, side * 6), hint(0.4, -1), raw.curlK);   // folded on his tummy
       const bowlC = L2p(rel(-46, 20, 0), [MZ.mouth[0] - sg * 4, MZ.mouth[1] + 22], raw.slurp);
       if (raw.bowl > 0) to([bowlC[0] + sg * (side > 0 ? 24 : -24) * Math.max(0.4, Math.abs(sx)) + side * 18 * cz * (1 - Math.abs(sx)), bowlC[1] + 6], hint(0.5, 1), raw.bowl);
       if (fidK > 0.01) { if (side > 0) to(bowL[0], hint(1, 1), fidK); else to(fidPlay.neck, hint(-0.2, 1), fidK); }
-      const ik = ik2(sh, tg, ARM_A, ARM_B, hn, 1.18);
+      const ik = ik2(sh, tg, ARM_A, ARM_B, hn, 1.12);
       arms[nm] = { side, sh, E: ik.E, H: ik.T, depth: side * sz, up: sh[1] - ik.T[1] };
     }
+    // the bow follows the near hand: from the hand through the bridge (it always crosses the strings there)
+    if (bowL && fidK > 0.5) { const h = arms.near.H, ct = FP(fcPlay, angPlay, 8, -1), dx = ct[0] - h[0], dy = ct[1] - h[1], d = Math.hypot(dx, dy) || 1;
+      bowL = [h, [h[0] + dx / d * 124, h[1] + dy / d * 124]]; }
     // ---- props
     const props = { fidPlay, bowL };
     if (!raw.noFiddle && raw.hold > 0.5 && fidK < 0.5) { if (onLapG) { const h = (sx >= 0 ? arms.far : arms.near).H; props.fidHold = { c: [h[0] + 26 * sg, h[1] + 4], ang: -0.12, s: 0.95, lap: h }; }
       else { const h = (sx >= 0 ? arms.near : arms.far).H; props.fidHold = { c: [h[0] + 3 * sg, h[1] + 52], ang: Math.PI / 2 + 0.12, s: 0.95 }; } }
     if (raw.bowl > 0.5) props.bowl = { c: L2p(rel0(arms), rel1(arms), 0.5), w: 56 };
     // the seat: the underside of his bottom (perching on a stalk)
-    const seat = Fr.W([pv[0] - 4 * sx, pv[1] + 8]);
+    const seat = Fr.V(3, 36);
     return { raw, ph, Fr, Hd, MZ, hi, legs, arms, props, seat, lag: lag || [[0, 0], [0, 0]], sg };
   }
   const rel0 = (A) => A.far.H, rel1 = (A) => A.near.H;
@@ -525,113 +544,112 @@ export function makeHopper3(res = 2, seed = 21) {
   const dark = (g, sh, a = 0.32) => { g.save(); path(g, sh); g.fillStyle = rgba(o.shadow, a); g.fill(); g.restore(); };
   function armDraw(g, R, A) {
     const far = A.depth < -0.02, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180];
-    const L = limb([A.sh, A.E, A.H], [15, 13, 12]);
+    const L = limb([A.sh, A.E, A.H], [18, 14, 11.5]);
     fillWith(g, L.shape, F, at); if (far) dark(g, L.shape, 0.3);
     pen(g, L.open(0.25), { w: 2, a: far ? 0.6 : 0.78, f: 2 });
-    const hs = ellipse(A.H[0], A.H[1], 10.5, 10, 18);
+    const hs = ellipse(A.H[0], A.H[1], 11.5, 11, 18);
     fillWith(g, hs, F, at); if (far) dark(g, hs, 0.3);
     pool(g, A.H[0] - 3, A.H[1] - 3, 4, 3, '#ffffff', 0.3); pen(g, hs, { closed: true, w: 1.8, a: far ? 0.6 : 0.78 });
   }
   function shinDraw(g, R, Lg, onlyFoot = false) {
     const far = Lg.depth < -0.02, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], sg = R.sg, sxa = Math.abs(R.Fr.sx);
     const kn = Lg.K, an = Lg.p, mid = add(L2p(kn, an, 0.5), [3 * sg, 0]);
-    if (!onlyFoot) { const S = limb([kn, mid, an], [26, 21, 19]);
+    if (!onlyFoot) { const S = limb([kn, mid, an], [25, 22, 21]);
     fillWith(g, S.shape, F, at); if (far) dark(g, S.shape);
     pen(g, S.shape, { closed: true, w: 2, a: far ? 0.6 : 0.76, f: 2 }); }
     // a big friendly round foot, its toe forward (it turns with the body)
-    const raw = R.raw, tip = raw.lieK * -0.9 + raw.sitK * -0.15 + raw.sledK * -0.15 + raw.perchK * 0.5 + raw.curlK * 0.2;
-    const fx = (0.5 + 0.5 * sxa) * sg, ft = smooth([[8, -3], [-4, -11], [-24, -9], [-34, 1], [-30, 11], [-6, 13], [8, 8]].map(([x, y]) => { const q = rot([x * fx, y], tip * sg); return [an[0] + q[0], an[1] + q[1]]; }), true, 4);
+    const raw = R.raw, tip = raw.lieK * -1.1 + raw.sitK * -0.3 + raw.sledK * -0.5 + raw.perchK * -0.55 + raw.curlK * -0.1;
+    const fx = (0.55 + 0.45 * sxa) * sg * 1.1, ft = smooth([[10, -4], [-2, -12], [-24, -10], [-36, 0], [-32, 11], [-8, 13], [10, 8]].map(([x, y]) => { const q = rot([x * fx, y * 1.1], tip * sg); return [an[0] + q[0], an[1] + q[1]]; }), true, 4);
     fillWith(g, ft, F, at); dark(g, ft, far ? 0.45 : 0.28);
     const tq = rot([-20 * fx, -2], tip * sg); pool(g, an[0] + tq[0], an[1] + tq[1], 8, 4, '#ffffff', 0.35); pen(g, ft, { closed: true, w: 2, a: far ? 0.6 : 0.8 });
   }
   function thighDraw(g, R, Lg) {
     const far = Lg.depth < -0.02, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], sg = R.sg;
-    const hip = Lg.hip, knee = Lg.K, md = add(L2p(hip, knee, 0.42), [4 * sg, 2]);
-    const fem = limb([hip, md, knee], [40, 44, 32]);
+    const hip = Lg.hip, knee = Lg.K, md = add(L2p(hip, knee, 0.45), [-2 * sg, 0]);
+    const fem = limb([hip, md, knee], [40, 36, 28]);
     fillWith(g, fem.shape, F, at);
     g.save(); path(g, fem.shape); g.clip();
     if (far) { g.fillStyle = rgba(o.shadow, 0.32); g.fillRect(-500, -900, 1000, 1200); }
-    else { pool(g, md[0] - 4, md[1] - 6, 18, 22, o.light, 0.55);
+    else { pool(g, md[0] - 4 * sg, md[1] - 4, 14, 12, o.light, 0.55);
       g.strokeStyle = rgba(o.light, 0.7); g.lineWidth = 3; g.lineCap = 'round'; g.filter = 'blur(0.8px)';
-      const n = fem.line.length; for (const tt of [0.45]) { const i = Math.floor(tt * (n - 1)), p = fem.line[i], q = fem.line[Math.min(n - 1, i + 2)], dx = q[0] - p[0], dy = q[1] - p[1], dd = Math.hypot(dx, dy) || 1, ww = 12;
+      const n = fem.line.length; for (const tt of []) { const i = Math.floor(tt * (n - 1)), p = fem.line[i], q = fem.line[Math.min(n - 1, i + 2)], dx = q[0] - p[0], dy = q[1] - p[1], dd = Math.hypot(dx, dy) || 1, ww = 12;
         g.beginPath(); g.moveTo(p[0] - dy / dd * ww + dx / dd * 6, p[1] + dx / dd * ww + dy / dd * 6); g.lineTo(p[0], p[1]); g.lineTo(p[0] + dy / dd * ww + dx / dd * 6, p[1] - dx / dd * ww + dy / dd * 6); g.stroke(); }
       g.filter = 'none'; }
     g.restore();
     shadeEdge(g, fem.shape, { color: o.shadow, alpha: far ? 0.2 : 0.3, width: 12, dx: -4, dy: -5 });
-    pen(g, fem.open(0.12), { w: 2.3, a: far ? 0.6 : 0.8, f: 2 });
+    pen(g, fem.open(0.3), { w: 2.3, a: far ? 0.6 : 0.8, f: 2 });
   }
-  function abdomenShape(R) {
-    const { U, sx } = R.Fr, a = R.raw.lieK * 0 + R.Fr.B.ab, br = 1 + 0.012 * R.raw.breath;
-    const ra = (X, Y) => { const q = rot([X - 4, Y - 20], a); return [4 + q[0], 20 + q[1]]; };
-    const pts = [[4, 24], [8, 76], [22, 124]].map(([X, Y]) => U(...ra(X, Y)));
-    const fk = 1 + 0.1 * (1 - Math.abs(sx));
-    return limb(pts, [80 * br * fk, 72 * br * fk, 26]);
+  function abdomenShape(R) {     // the pear body: chest and tummy one soft shape
+    const { V, sx } = R.Fr, br = 1 + 0.012 * R.raw.breath, fk = 1 + 0.06 * (1 - Math.abs(sx));
+    return limb(SPINE.map(([X, Y]) => V(X, Y)), SPW_S.map((w, i) => w * fk * (i > 4 ? br : 1)), 6);
   }
   function abdomenDraw(g, R, AB) {
     const at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], sg = R.sg, sxa = Math.abs(R.Fr.sx);
     fillWith(g, AB.shape, F, at);
     g.save(); path(g, AB.shape); g.clip();
-    const n = AB.line.length, front = sg > 0 ? AB.left : AB.right;
-    for (let i = 0; i < n; i += 2) { const t = i / (n - 1), p = L2p(AB.line[i], front[i], 0.4 * sxa), r = (20 + 18 * (1 - sxa)) * CH * (1 - 0.5 * t); pool(g, p[0], p[1], r + 8, 18, o.belly, 0.9); }
-    g.strokeStyle = rgba(o.shadow, 0.2); g.lineWidth = 2.2; g.lineCap = 'round';
-    for (const t of [0.42, 0.62, 0.8]) { const i = Math.floor(t * (n - 1)), a = front[i], b = L2p(AB.line[i], front[i], -0.3), m = add(L2p(a, b, 0.5), [0, 5]);
+    // the pale belly down the front (centred in the front view), three faint segment lines low on the tummy
+    const n = AB.line.length, front = sg > 0 ? AB.left : AB.right, q = 0.58 * sxa;
+    for (let i = 2; i < n; i += 2) { const t = i / (n - 1), p = L2p(AB.line[i], front[i], q), r = (26 + 16 * (1 - sxa)) * Math.sin(Math.PI * clamp(t * 0.95 + 0.04)) + 8; pool(g, p[0], p[1], r + 10, r * 0.85 + 8, o.belly, 0.85); }
+    g.strokeStyle = rgba(o.shadow, 0.16); g.lineWidth = 2; g.lineCap = 'round';
+    for (const t of [0.58, 0.72, 0.85]) { const i = Math.floor(t * (n - 1)), a = L2p(AB.line[i], front[i], Math.max(0.2, q + 0.25)), b = L2p(AB.line[i], front[i], q - 0.35 - 0.3 * (1 - sxa)), m = add(L2p(a, b, 0.5), [0, 4]);
       g.beginPath(); g.moveTo(...a); g.quadraticCurveTo(...m, ...b); g.stroke(); }
+    const top = AB.line[Math.floor(n * 0.22)]; pool(g, top[0] - 10 * sg, top[1] - 10, 36, 24, o.light, 0.4);
     g.restore();
-    form(g, AB.shape, { shadow: o.shadow, sa: 0.3, sw: 16 });
-    pen(g, AB.open(0), { w: 2.4, a: 0.8, seed: 23 });
+    form(g, AB.shape, { shadow: o.shadow, sa: 0.3, sw: 18 });
+    pen(g, AB.shape, { closed: true, w: 2.5, a: 0.82, seed: 23 });
   }
   function wingDraw(g, R) {
-    const { U, sx } = R.Fr, lg = R.lag[1], at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180], a = R.Fr.B.ab * 0.6;
-    const ra = (X, Y) => { const q = rot([X - 16, Y - 4], a); return [16 + q[0], 4 + q[1]]; };
-    const flap = R.raw.kick * 10 * (R.raw.hopAmt > 0 ? 1 : 0);
-    const p0 = U(...ra(16, 4), 10), p1 = U(...ra(32, 62), 10), p2 = U(...ra(46 + flap, 122 - flap * 0.5), 10);
-    const pts = [p0, [p1[0] + lg[0] * 0.5, p1[1] + lg[1] * 0.5], [p2[0] + lg[0] * 1.3, p2[1] + lg[1] * 1.3]];
-    const WG = limb(pts, [24, 32 * (0.75 + 0.25 * Math.abs(sx)), 12]);
-    fillWith(g, WG.shape, WF, at);
-    g.save(); path(g, WG.shape); g.clip(); pool(g, WG.line[2][0] - 6, WG.line[2][1] + 30, 16, 60, o.wingL, 0.5);
-    g.strokeStyle = rgba(o.stripe, 0.7); g.lineWidth = 6; g.filter = 'blur(1px)'; g.beginPath(); WG.line.map((p, i) => L2p(p, WG.right[i], 0.45)).forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); g.filter = 'none';
-    g.restore();
-    shadeEdge(g, WG.shape, { color: o.shadow, alpha: 0.35, width: 10, dx: -4, dy: -6 });
-    pen(g, WG.shape, { closed: true, w: 2.2, a: 0.78, seed: 27 });
+    const { V } = R.Fr, lg = R.lag[1], at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180];
+    const flap = R.raw.kick * 8 * (R.raw.hopAmt > 0 ? 1 : 0);
+    for (const [dz, dk] of [[-14, 0.3], [6, 0]]) {
+      const pts = TAILS.map(([X, Y], i) => { const u = i / (TAILS.length - 1), p = V(dz < 0 ? X - 10 + i * 4 : X + flap * u, (dz < 0 ? Y - 4 : Y) - flap * u * 0.5, dz); return [p[0] + lg[0] * 1.3 * u * u, p[1] + lg[1] * 1.3 * u * u]; });
+      const L = limb(pts, TAILW, 6);
+      fillWith(g, L.shape, WF, at); if (dk) dark(g, L.shape, dk);
+      g.save(); path(g, L.shape); g.clip(); const m = L.line[Math.floor(L.n * 0.55)]; pool(g, m[0], m[1], 14, 40, o.wingL, 0.4);
+      g.strokeStyle = rgba(o.stripe, 0.5); g.lineWidth = 4; g.filter = 'blur(1px)'; g.beginPath(); L.line.slice(2, -3).map((p, i) => L2p(p, L.right[i + 2], 0.4)).forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); g.filter = 'none';
+      g.restore();
+      shadeEdge(g, L.shape, { color: o.shadow, alpha: 0.3, width: 9, dx: -3, dy: -5 });
+      pen(g, L.shape, { closed: true, w: 2.2, a: 0.78, seed: 27 + dz });
+    }
   }
   function jacketDraw(g, R) {
     const { J, sx, ang } = R.Fr, sg = R.sg, sxa = Math.abs(sx), at = [J[0] + FD[0], J[1] + FD[1] + 180];
-    const jw = 1.16 * (0.92 + 0.08 * sxa);
+    const jw = 0.82 * (0.92 + 0.08 * sxa) / CH;
     const JK = smooth([[-26, -40], [0, -46], [28, -40], [42, -14], [42, 18], [30, 38], [0, 42], [-26, 38], [-38, 24], [-42, -8]]
-      .map(([x, y]) => { const xx = lerp(x, x < 0 ? x * 0.94 + 2 : x * 0.94 - 2, 1 - sxa); const q = rot([xx * CH * jw * sg - 4 * sx, y * 0.98], ang); return [J[0] + q[0], J[1] + q[1]]; }), true, 5);
+      .map(([x, y]) => { const xx = lerp(x, x < 0 ? x * 0.94 + 2 : x * 0.94 - 2, 1 - sxa); const q = rot([xx * CH * jw * sg + 2 * sx, y * 0.8], ang); return [J[0] + q[0], J[1] + q[1]]; }), true, 5);
     fillWith(g, JK, JF, at);
     g.save(); path(g, JK); g.clip();
     pool(g, J[0] - 12 * sx, J[1] - 26, 34, 18, o.light, 0.45);
     g.filter = 'blur(1.5px)'; g.strokeStyle = rgba(o.trim, 0.85); g.lineWidth = 7;
     const lowY = (p) => { const q = rot([p[0] - J[0], p[1] - J[1]], -ang); return q[1]; };
-    g.beginPath(); path(g, JK.filter((p) => lowY(p) > 14), false); g.stroke(); g.filter = 'none';
-    pool(g, J[0] - 30 * CH * sx, J[1] + 10, 10, 34, o.light, 0.35);
+    g.beginPath(); path(g, JK.filter((p) => lowY(p) > 10), false); g.stroke(); g.filter = 'none';
+    
     g.restore();
     form(g, JK, { shadow: o.shadow, sa: 0.35, sw: 14 });
     pen(g, JK, { closed: true, w: 2.5, a: 0.82, seed: 29 });
     return JK;
   }
   function bowTieDraw(g, R) {
-    const { U, th } = R.Fr, N = U(-30, -40, 0), f = 0.6 + 0.4 * Math.abs(Math.cos(th)), r2 = R.Fr.ang;
+    const { U, th } = R.Fr, N = U(-22, -24, 0), f = 0.6 + 0.4 * Math.abs(Math.cos(th)), r2 = R.Fr.ang;
     for (const s of [-1, 1]) { const w = smooth([[0, 0], [s * 20 * f, -11], [s * 24 * f, 0], [s * 20 * f, 11]].map((p) => add(N, rot(p, r2))), true, 4);
       g.save(); path(g, w); g.fillStyle = o.bow; g.fill(); g.clip(); pool(g, N[0] + s * 10, N[1] - 4, 10, 5, '#ffd0c0', 0.5); g.restore(); pen(g, w, { closed: true, w: 1.8, a: 0.8 }); }
     g.save(); g.beginPath(); g.ellipse(N[0], N[1], 6 * f + 1, 6, r2, 0, TAU); g.fillStyle = mix(o.bow, '#2a1a12', 0.2); g.fill(); g.restore(); pen(g, ellipse(N[0], N[1], 6 * f + 1, 6, 12, r2), { closed: true, w: 1.6, a: 0.8 });
   }
   // the striped winter scarf (design B's): round the neck, one tail hanging down the back, bent by the lag
   function scarfDraw(g, R, part) {
-    const { U, ang, sx } = R.Fr, sg = R.sg, lg = R.lag[1], c1 = o.scarf, c2 = o.scarf2, N = U(-14, -42, 0);
+    const { U, ang, sx } = R.Fr, sg = R.sg, lg = R.lag[1], c1 = o.scarf, c2 = o.scarf2, N = U(-10, -26, 0);
     const stripes = (sh, horiz, ref) => { g.save(); path(g, sh); g.fillStyle = c1; g.fill(); g.clip(); g.fillStyle = rgba(c2, 0.95);
       g.translate(ref[0], ref[1]); g.rotate(ang);
       for (let i = -14; i < 14; i++) { g.beginPath(); if (horiz) g.rect(-80, i * 14, 160, 6); else g.rect(i * 13, -60, 6, 120); g.fill(); }
       g.restore(); shadeEdge(g, sh, { color: o.scarfSh, alpha: 0.35, width: 9, dx: -3, dy: -4 }); pen(g, sh, { closed: true, w: 2, a: 0.78 }); };
     if (part === 'tail') {
-      const r0 = U(22, -34, 0), sway = Math.sin(R.raw.t * 1.7) * 3 + R.raw.shake * 2;
-      const p1 = U(40, 4, 0), p2 = U(48, 50, 0);
+      const r0 = U(20, -20, 0), sway = Math.sin(R.raw.t * 1.7) * 3 + R.raw.shake * 2;
+      const p1 = U(40, 16, 0), p2 = U(48, 62, 0);
       const tail = limb([r0, [p1[0] + lg[0] * 0.5 + sway * sg, p1[1] + lg[1] * 0.5], [p2[0] + lg[0] * 1.3 + sway * 1.6 * sg, p2[1] + lg[1] * 1.3]], [22, 21, 20]);
       stripes(tail.shape, true, r0);
       const e = tail.line[tail.line.length - 1]; for (let i = -2; i <= 2; i++) { const x = e[0] + i * 4.5, y = e[1] + 9; pen(g, [[x, y], [x + 1, y + 9]], { w: 1.6, a: 0.6 }); }
     } else {
-      const wr = smooth(ellipse(N[0], N[1], 44 * (0.85 + 0.15 * Math.abs(sx)), 17, 24, ang - 0.08 * sg), true, 1);
+      const wr = smooth(ellipse(N[0], N[1], 40 * (0.85 + 0.15 * Math.abs(sx)), 16, 24, ang - 0.08 * sg), true, 1);
       stripes(wr, false, N);
     }
   }
@@ -639,7 +657,7 @@ export function makeHopper3(res = 2, seed = 21) {
   // lap, a rounded wavy hem; warm cream with a fluffy edge of little thistledown wisps and a few soft folds
   function blanketDraw(g, R) {
     const { J, U } = R.Fr, sg = R.sg, k = R.raw.blanket, at = [J[0] + FD[0], J[1] + FD[1] + 180], t = R.raw.t;
-    const nk = U(-10, -40, 0), gy = -12, H = gy - nk[1];
+    const nk = U(-6, -26, 0), gy = 2, H = gy - nk[1];
     const X = (dx, dy) => [nk[0] + sg * dx, nk[1] + dy];
     const hem = []; for (let i = 0; i <= 10; i++) { const u = i / 10, x = lerp(110, -70, u), y = H - 2 + 7 * Math.sin(u * Math.PI * 6); hem.push([x, y]); }
     const raw = [[-32, 10], [-10, 18], [14, 12], [24, -18], [36, -60], [58, -78], [82, -62], [94, -26], [114, 20], [134, H * 0.5], [128, H - 16], ...hem, [-86, H - 20], [-100, H * 0.62], [-86, H * 0.36], [-58, 40]];
@@ -668,6 +686,16 @@ export function makeHopper3(res = 2, seed = 21) {
     for (let i = 0; i < BL.length; i += 9) { const p = BL[i], q = BL[(i + 2) % BL.length], dx = q[0] - p[0], dy = q[1] - p[1], d = Math.hypot(dx, dy) || 1, nx = dy / d * sg, ny = -dx / d * sg, w = Math.sin(t * 2 + i) * 0.4;
       for (const s2 of [-0.5, 0, 0.5]) { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + (nx * Math.cos(s2 + w) - ny * Math.sin(s2 + w)) * 7 * sg, p[1] + (ny * Math.cos(s2 + w) + nx * Math.sin(s2 + w)) * 7 * sg); g.stroke(); } }
     g.restore();
+  }
+  function pillowDraw(g, R) {
+    const c = R.Hd.c, sg = R.sg, top = c[1] + RY * 0.55, bot = 4, cx = c[0] + 6 * sg, rx = 82, at = [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180];
+    const PL = smooth([[cx - rx, bot - 6], [cx - rx - 8, (top + bot) / 2], [cx - rx + 10, top + 4], [cx, top - 6], [cx + rx - 10, top + 4], [cx + rx + 8, (top + bot) / 2], [cx + rx, bot - 6], [cx, bot + 2]], true, 6);
+    fillWith(g, PL, fluffF, at);
+    g.save(); path(g, PL); g.clip(); pool(g, cx - 20 * sg, top + 14, 50, 14, '#ffffff', 0.55); pool(g, cx, bot - 8, rx, 14, '#c8ad80', 0.35); g.restore();
+    shadeEdge(g, PL, { color: o.fluffSh, alpha: 0.4, width: 12, dx: -3, dy: -4 });
+    pen(g, PL, { closed: true, w: 2, a: 0.62, wob: 0.8 });
+    // a stitched seam round the edge
+    g.save(); g.setLineDash([5, 6]); g.strokeStyle = rgba(o.fluffSh, 0.5); g.lineWidth = 1.4; g.beginPath(); g.ellipse(cx, (top + bot) / 2, rx - 12, (bot - top) / 2 - 8, 0, 0, TAU); g.stroke(); g.restore();
   }
   // ---- the head (the design's paintHead on a sphere with yaw / pitch / roll, with the rig's face and props)
   function headDraw(g, R) {
@@ -776,20 +804,21 @@ export function makeHopper3(res = 2, seed = 21) {
     const leafX = R.Fr.pv[0] - 26 * R.sg, LW = 400;
     if (raw.leaf > 0.01) { g.save(); g.globalAlpha *= clamp(raw.leaf * 2); drawLeaf(g, leafX, -4, LW, R.sg, 'back'); g.restore(); }
     const frontV = sxa < 0.4;
-    if (frontV) wingDraw(g, R);
+    if (raw.curlK > 0.3) { g.save(); g.globalAlpha *= clamp((raw.curlK - 0.3) / 0.4); pillowDraw(g, R); g.restore(); }
     const fidBoth = raw.fid > 0.5;
     if (!fidBoth || farArm.depth < -0.02) { if (!(raw.curlK > 0.5) && !(raw.blanket > 0.5)) armDraw(g, R, farArm); }
+    wingDraw(g, R);
     if (!frontV) { shinDraw(g, R, farLeg); thighDraw(g, R, farLeg); }
-    if (frontV) { abdomenDraw(g, R, AB); shinDraw(g, R, farLeg); thighDraw(g, R, farLeg); shinDraw(g, R, nearLeg); thighDraw(g, R, nearLeg); }
-    else { shinDraw(g, R, nearLeg); abdomenDraw(g, R, AB); thighDraw(g, R, nearLeg); wingDraw(g, R); }
+    abdomenDraw(g, R, AB);
+    if (frontV) { shinDraw(g, R, farLeg); thighDraw(g, R, farLeg); }
+    shinDraw(g, R, nearLeg); thighDraw(g, R, nearLeg);
     jacketDraw(g, R);
-    if (raw.sledK > 0.5 && !frontV) { thighDraw(g, R, nearLeg); shinDraw(g, R, nearLeg); }
     if (raw.leaf > 0.01) { g.save(); g.globalAlpha *= clamp(raw.leaf * 2); drawLeaf(g, leafX, -4, LW, R.sg, 'front'); g.restore(); }
     if (raw.blanket > 0.01) { blanketDraw(g, R); if (raw.blanket > 0.5) { shinDraw(g, R, farLeg, true); shinDraw(g, R, nearLeg, true); } }
     if (raw.curlK > 0.5) for (const a of armsOrd) armDraw(g, R, a);
     if (raw.blanket > 0.5 && !(raw.curlK > 0.5)) armDraw(g, R, farArm);
     if (raw.scarf > 0.5) { scarfDraw(g, R, 'tail'); scarfDraw(g, R, 'wrap'); }
-    else if (raw.bowtie > 0.5 && raw.blanket < 0.5) bowTieDraw(g, R);
+    else if (raw.bowtie > 0.5 && raw.blanket < 0.5 && raw.curlK < 0.5) bowTieDraw(g, R);
     if (P.fidHold) { drawFiddle(g, P.fidHold.c[0], P.fidHold.c[1], P.fidHold.ang, P.fidHold.s, R.sg);
       if (P.fidHold.lap) { const h = P.fidHold.lap, hs = ellipse(h[0], h[1], 10.5, 10, 18); fillWith(g, hs, F, [R.Fr.J[0] + FD[0], R.Fr.J[1] + FD[1] + 180]); pen(g, hs, { closed: true, w: 1.8, a: 0.75 }); } }
     const armAfterHead = raw.wheee > 0.5 || raw.callDown > 0.5 || raw.wave > 0.5 || raw.balance > 0.5 || raw.sing > 0.5;
@@ -821,6 +850,6 @@ export function makeHopper3(res = 2, seed = 21) {
     fiddleAt(poseFn, t, o2 = {}) { const R = rigAt(poseFn, t, o2), f = R.props.fidPlay && R.raw.fid > 0.5 ? R.props.fidPlay : R.props.fidHold; if (!f) return null; return { ...toCaller(f.c, o2), ang: f.ang }; },
     seatAt(poseFn, t, o2 = {}) { const R = rigAt(poseFn, t, o2); return toCaller(R.seat, o2); },
     shadow(g, st = {}) { if ((st.perch || 0) > 0.5) return; const lie = ease(clamp(Math.max(st.curl || 0, st.lie || 0, st.sit || 0, st.sled || 0)));
-      pool(g, 24 + 6 * lie, 2, 92 + 26 * lie, 12 + 4 * lie, '#5a4630', 0.4); pool(g, 24, 0, 58, 6, '#4a3622', 0.3); },
+      const cu = ease(clamp(st.curl || 0)); pool(g, 8 + 6 * lie + 90 * cu, 2, 78 + 26 * lie + 90 * cu, 12 + 4 * lie, '#5a4630', 0.4); pool(g, 8 + 90 * cu, 0, 50 + 80 * cu, 6, '#4a3622', 0.3); },
   };
 }
