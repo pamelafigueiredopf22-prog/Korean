@@ -66,7 +66,8 @@
 //          her hands), open (near arm forward at handle height: opening the door), relax (arms down by her sides
 //          instead of the design's cheery pose)
 //   POSTURES: sit 0..1 (sitting on the ground, legs out), heap 0..1 (the giggling heap: tipped back, legs in the air,
-//             arms flopped), curl 0..1 (lying curled on her tummy, head on her folded arms), sleep 0..1 (eyes closed,
+//             arms flopped), curl 0..1 (asleep like a little person: snuggled on her side, head on a tiny cushion (drawn
+//             by the rig), a hand under her cheek, knees gently bent), sleep 0..1 (eyes closed,
 //             a slow deep breath; use with curl for the goodnight scene)
 //   PHASES: tumble (~1.2 s: a dizzy wobble and a plop down into the heap; then hold heap: 1), nod (~0.8 s), hop (~0.5 s:
 //           a little happy bounce on the spot)
@@ -215,7 +216,9 @@ const POSE = {
   STAND: { ty: 0, tx: 0, lean: 0, g: [78.8, 33.6], h: [-8, -71.4], fN: [-3.8, -4], fF: [-17.2, -4], kh: 0.15, roll: 0, pitch: 0 },
   SIT: { ty: 30, tx: 4, lean: -0.1, g: [70, 16], h: [-6, -70], fN: [-50, -6], fF: [-62, -6], kh: -1, roll: 0, pitch: 0.02 },
   HEAP: { ty: 34, tx: 8, lean: -0.42, g: [62, 12], h: [-10, -66], fN: [-52, -44], fF: [-70, -24], kh: -1, roll: 0.22, pitch: 0.12 },
-  CURL: { ty: 46, tx: 10, lean: 0.12, g: [66, -10], h: [-52, -22], fN: [30, -5], fF: [16, -5], kh: 0.6, roll: -0.08, pitch: -0.1 },
+  // asleep like a little person (never tummy-down): snuggled on her side, her head on a tiny cushion, knees gently bent,
+  // the gaster resting on the ground behind (g is given before the body's lean, so it lands beside her after it)
+  CURL: { ty: 44, tx: 8, lean: 0.8, g: [64.4, 49], h: [-8, -71.4], fN: [44, -6], fF: [30, -6], kh: -0.3, roll: -0.12, pitch: -0.06 },
 };
 const PKEYS = ['ty', 'tx', 'lean', 'kh', 'roll', 'pitch'];
 function lerpPose(A, B, k) { const o = {}; for (const n of PKEYS) o[n] = lerp(A[n], B[n], k); for (const n of ['g', 'h', 'fN', 'fF']) o[n] = L2(A[n], B[n], k); return o; }
@@ -288,10 +291,11 @@ function solve(st, dl = 0) {
   if (nod > 0 && nod < 1) { P.ha -= 0.14 * bell(nod, 0, 0.5) + 0.08 * bell(nod, 0.5, 1); P.hy += 3 * bell(nod, 0, 0.5); P.cres = Math.max(P.cres, 0.6 * bell(nod, 0, 1)); P.smile = lerp(P.smile, 1, bell(nod, 0, 1)); }
   if (hop > 0 && hop < 1) { const u = hop; P.by -= 26 * Math.max(0, Math.sin(Math.PI * clamp((u - 0.2) / 0.6))) - 6 * bell(u, 0, 0.22) - 6 * bell(u, 0.78, 1); P.hopK = bell(u, 0.15, 0.85); P.antWig += 0.5 * bell(u, 0.2, 1); }
   // ---- postures & sleep
+  if (P.curlK > 0) { P.hturn -= 0.3 * P.curlK; P.lean = lerp(P.lean, 0, P.curlK); }
   if (P.heapK > 0) { const k = P.heapK; P.happy = Math.max(P.happy, k > 0.5 && P.sleep < 0.5 ? 1 : 0); P.ha = lerp(P.ha, P.ha + 0.1, k); }
   if (P.sleep > 0) { const k = ease(P.sleep);
     P.eye *= 1 - ease(P.sleep / 0.5); P.happy *= 1 - k; P.mouth *= 1 - k; P.smile = lerp(P.smile, 0.6, k); P.big *= 1 - k; P.cres *= 1 - k; P.oo *= 1 - k;
-    P.antDroop = Math.max(P.antDroop, 0.85 * k); P.antWig *= 1 - k; P.narrow = lerp(P.narrow, 0.7, k); P.glance *= 1 - k; }
+    P.antDroop = Math.max(P.antDroop, 0.85 * k * (1 - P.curlK)); P.antBack = 0.9 * k * P.curlK; P.antWig *= 1 - k; P.narrow = lerp(P.narrow, 0.7, k); P.glance *= 1 - k; }
   const rate = lerp(0.26, 0.14, P.sleep);
   P.breath += Math.sin(t * TAU * rate) * (0.6 + 1.4 * P.sleep);
   P.big = clamp(P.big, 0, 1.3); P.antDroop = clamp(P.antDroop, 0, 1); P.blush = clamp(P.blush, 0, 1);
@@ -335,7 +339,7 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
   function headInfo(P, Fr) { // the head's yaw, pitch and 2D roll
     const thH = Fr.th + 0.4 * P.hturn * sgn(Math.sin(Fr.th) || 1);
     const ha = P.ha + Fr.B.pitch;
-    return { thH, pitch: ha * Math.abs(Math.cos(thH)) * 0.85, rot2: -ha * Math.sin(thH) * 0.9 + (P.roll + Fr.B.roll) * Math.cos(thH) + Fr.ang * 0.6 };
+    return { thH, pitch: ha * Math.abs(Math.cos(thH)) * 0.85, rot2: -ha * Math.sin(thH) * 0.9 + (P.roll + Fr.B.roll) * Math.cos(thH) + Fr.ang * (0.6 - 0.35 * P.curlK) };
   }
   // a point on the head sphere (lon from the face centre, lat up), in local coords; [x, y, depth]
   function headPt(Hd, lon, lat, d = 1) {
@@ -409,7 +413,8 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
       if (raw.call > 0) { const m = [mouthL[0], mouthL[1]], dx = -sx * (side > 0 ? -6 : 16) + side * 20 * cz; to([m[0] + dx, m[1] + 6 + (side > 0 ? 0 : -3)], hint(0.7, 1), raw.call); }
       if (raw.carry > 0) { const ax = Math.abs(cz) < 1e-3 ? 1 : sgn(cz);
         to([Hd.c[0] + side * RX * (0.35 + 0.55 * Math.abs(cz)) * ax + 0.05 * RX * sx, top - (side > 0 ? 4 : 10)], hint(side * ax * 0.8, 0.6), raw.carry); }
-      if (raw.curlK > 0) { const hc = Hd.c; to([hc[0] - (side > 0 ? 10 : 44) * sx + side * 14 * cz, hc[1] + RY * 0.78], hint(-0.2, -1), raw.curlK); }
+      // asleep: the near hand tucked under her cheek, the far one folded up under her chin
+      if (raw.curlK > 0) { const hc = Hd.c; to(side > 0 ? [hc[0] - RX * 0.98 * sx, hc[1] + RY * 0.66] : [hc[0] - RX * 0.2 * sx, hc[1] + RY * 0.98], hint(side > 0 ? 0.6 : 0.2, 1), raw.curlK); }
       const ak = 1 + 1.25 * raw.carry + 0.4 * raw.wave * (side > 0 ? 0 : 1), ik = ik2(sh, tg, 33 * ak, 34 * ak, hn, 1.15);
       arms[nm] = { side, sh, E: ik.E, H: ik.T, depth: side * sz, up: sh[1] - ik.T[1] };
     }
@@ -502,10 +507,10 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
     const at = [c[0] + FD[0], c[1] + FD[1] + 150];
     // the antennae: elbowed, soft round tips, bent by the lag of the head (spring) and the state
     const antennae = [-1, 1].map((sd) => { // sd = +1 the near side (lon < 0)
-      const r = Pt(-sd * 0.36, 0.7), L = RX * 0.95, up = P.antUp, dr = P.antDroop, wig = P.antWig * (sd > 0 ? 1 : -0.8) + 0.12 * Math.sin(P.t * 1.3 + sd);
+      const r = Pt(-sd * 0.36, 0.7), L = RX * 0.95, up = P.antUp, dr = P.antDroop, bk = P.antBack || 0, wig = P.antWig * (sd > 0 ? 1 : -0.8) + 0.12 * Math.sin(P.t * 1.3 + sd);
       const fs = clamp(Math.abs(sideK(th)), 0, 1), splay = 1 - fs;
-      const el = headVec(Hd, r, 4 - 10 * dr - 4 * up, L * (0.5 + 0.1 * up - 0.16 * dr), sd * (6 + 6 * splay));
-      let tp = headVec(Hd, el, L * (0.5 - 0.2 * up - 0.05 * dr) + 6 * wig, L * (0.26 + 0.22 * up - 0.62 * dr) + 4 * wig, sd * L * (-0.1 + 0.42 * splay));
+      const el = headVec(Hd, r, 4 - 10 * dr - 4 * up - L * 0.32 * bk, L * (0.5 + 0.1 * up - 0.16 * dr - 0.22 * bk), sd * (6 + 6 * splay));
+      let tp = headVec(Hd, el, L * (0.5 - 0.2 * up - 0.05 * dr - 0.95 * bk) + 6 * wig, L * (0.26 + 0.22 * up - 0.62 * dr - 0.3 * bk) + 4 * wig, sd * L * (-0.1 + 0.42 * splay));
       const e2 = [el[0] + lag[0] * 0.45, el[1] + lag[1] * 0.45]; tp = [tp[0] + lag[0] * 1.25, tp[1] + lag[1] * 1.25];
       return { sd, pts: [r.slice(0, 2), L2(r, e2, 0.6), e2, L2(e2, tp, 0.5), tp], depth: r[2] };
     });
@@ -583,19 +588,31 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
     for (const A of antennae) if (A.depth > 0) antDraw(A);
   }
 
+  // a tiny soft cushion under her head (asleep)
+  function cushionDraw(g, R) {
+    const c = R.Hd.c, cx = c[0] + 4, top = c[1] + RY * 0.62, bot = 3, rx = 62;
+    const PL = smooth([[cx - rx, bot - 5], [cx - rx - 6, (top + bot) / 2], [cx - rx + 8, top + 3], [cx, top - 5], [cx + rx - 8, top + 3], [cx + rx + 6, (top + bot) / 2], [cx + rx, bot - 5], [cx, bot + 2]], true, 6);
+    g.save(); path(g, PL); g.fillStyle = '#efe0c8'; g.fill(); g.clip(); pool(g, cx - 16, top + 10, 40, 10, '#ffffff', 0.55); pool(g, cx, bot - 6, rx, 10, '#c8ad80', 0.35); g.restore();
+    shadeEdge(g, PL, { color: '#8a6a48', alpha: 0.4, width: 10, dx: -3, dy: -4 });
+    pen(g, PL, { closed: true, w: 1.9, a: 0.62, wob: 0.8 });
+    g.save(); g.setLineDash([4, 5]); g.strokeStyle = 'rgba(138,106,72,0.5)'; g.lineWidth = 1.3; g.beginPath(); g.ellipse(cx, (top + bot) / 2, rx - 10, Math.max(2, (bot - top) / 2 - 6), 0, 0, TAU); g.stroke(); g.restore();
+  }
   // ---------------------------------------------------------------- compose
   function paint(g, R) {
     g.save(); if (KS !== 1) g.scale(KS, KS);
     const L = R.legs, A = R.arms, curl = R.raw.curlK;
     const legsOrd = [L.near, L.far].sort((a, b) => a.depth - b.depth);
-    g.save(); g.globalAlpha *= 1 - curl; for (const l of legsOrd) legDraw(g, R, l); g.restore();
+    if (curl > 0.3) { g.save(); g.globalAlpha *= clamp((curl - 0.3) / 0.4); cushionDraw(g, R); g.restore(); }
+    for (const l of legsOrd) if (!(curl > 0.5 && l === L.near)) legDraw(g, R, l);
     const armsOrd = [A.near, A.far].sort((a, b) => a.depth - b.depth);
     const highArm = (a) => a.up > 40 && (R.raw.carry > 0.3 || R.raw.call > 0.3 || R.raw.danceAmt > 0.3 || R.raw.welcome > 0.3 || R.raw.point > 0.3);
     if (R.seed) drawSeed(g, R.seed.c[0], R.seed.c[1], R.seed.r, R.seed.rt);   // behind the head: the antennae bob in front of it
     for (const a of armsOrd) if (a.depth < -0.02 && !(curl > 0.5)) armDraw(g, R, a);
+    if (curl > 0.5) armDraw(g, R, A.far);
     bodyDraw(g, R);
+    if (curl > 0.5) legDraw(g, R, L.near);   // asleep on her side: the upper leg lies over her, knee gently bent
     for (const a of armsOrd) if (a.depth >= -0.02 && !highArm(a) && !(curl > 0.5)) armDraw(g, R, a);
-    if (curl > 0.5) for (const a of armsOrd) armDraw(g, R, a);
+    if (curl > 0.5) armDraw(g, R, A.near);   // asleep: her hand tucked under her cheek, peeking out on the cushion
     headDraw(g, R);
     for (const a of armsOrd) if (a.depth >= -0.02 && highArm(a)) armDraw(g, R, a);
     if (R.bowl) drawBowl(g, R.bowl.c[0], R.bowl.c[1] - 6, R.bowl.w);

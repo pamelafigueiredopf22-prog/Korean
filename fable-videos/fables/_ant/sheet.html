@@ -10,14 +10,16 @@
 //   ?big&g=N  six poses of the actions list, big
 //   ?turn     the whole ant turning through the front view (and round through the back: spin)
 //   ?tween    march / dance in-betweens
+//   ?sleep    asleep on her side (and mirrored), siblings, beside hopper3 asleep
 //   ?zoom     2x crops for the self-check (eyes, scarf, body joins, feet)
 import { paper } from '../../engine/watercolor.js';
 import { makeAnt3 } from '../../engine/characters/ant3.js';
 import { ANT, HOP, VIEW, makeAnt, makeHopper } from '../_ag/design.js';
+import { makeHopper3 } from '../../engine/characters/hopper3.js';
 const g = document.getElementById('c').getContext('2d');
 await document.fonts.load('30px Fell');
 const Q = location.search.slice(1).split('&')[0] || 'vs';
-let P, A, SIB = [], DB, DA, HC;
+let P, A, SIB = [], DB, DA, HC, HP;
 const label = (txt, x, y, sz = 24, al = 'left') => { g.save(); g.fillStyle = '#4a3a2c'; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
 const base = { t: 2.2, life: 0, noBlink: true };
 function ant(st, x, y, s, face = 1, who = A) { g.save(); g.translate(x, y); g.scale(s * face, s); who.shadow(g, st); who.draw(g, { ...base, ...st }); g.restore(); }
@@ -82,6 +84,15 @@ const SHEETS = {
     for (let i = 0; i < 8; i++) { const x = 180 + i * 225, y = 470; ant({ walk: i / 8, walkAmt: 1 }, x, y, 0.95); label(`march ${(i / 8).toFixed(2)}`, x - 90, y + 36, 20); }
     for (let i = 0; i < 8; i++) { const x = 180 + i * 225, y = 960; ant({ dance: i / 8, danceAmt: 1 }, x, y, 0.95); label(`dance ${(i / 8).toFixed(2)}`, x - 90, y + 36, 20); }
   },
+  sleep() { // asleep like a little person (on her side, head on a cushion), the siblings, and with hopper3 as a pair
+    label('asleep: snuggled on her side, head on a tiny cushion', 40, 60, 30);
+    ant({ curl: 1, sleep: 1, t: 2.0 }, 520, 560, 2.1); ant({ curl: 1, sleep: 1, t: 4.2 }, 1340, 560, 2.1, -1); ant({ curl: 1, sleep: 1, t: 4.2 }, 960, 330, 0.9);
+    label('the Ant (and mirrored)', 400, 610, 22);
+    SIB.slice(0, 4).forEach((s, i) => { ant({ curl: 1, sleep: 1, t: 2 + i }, 180 + i * 300, 900, 1.1, i % 2 ? -1 : 1, s); });
+    label('siblings', 150, 960, 22);
+    g.save(); g.translate(1500, 930); g.scale(0.62, 0.62); HP.shadow(g, { curl: 1 }); HP.draw(g, { t: 2, life: 0, curl: 1, sleep: 1, noFiddle: 1 }); g.restore();
+    ant({ curl: 1, sleep: 1 }, 1290, 935, 0.62 * 280 / 3 / 217 * 2.2, -1); label('with hopper3 (pair)', 1320, 1000, 22);
+  },
   zoom() {
     head({}, 260, 330, 2.6, 480, 600); head({ turn: 0.5 }, 760, 330, 2.6, 480, 600);
     head({ turn: 0.3, mouth: 0.6 }, 1260, 330, 2.6, 480, 600); head({ turn: 1 }, 1700, 330, 2.0, 400, 600);
@@ -90,6 +101,6 @@ const SHEETS = {
   },
 };
 window.FABLE = { setup: async () => { P = paper(); A = makeAnt3(1.5, 11); SIB = [3, 5, 8, 13, 21].map((s) => makeAnt3(1.5, s, { sibling: true }));
-    DB = makeAnt(ANT.B, 1.5); DA = makeAnt(ANT.A, 1.5); HC = makeHopper(HOP.C, 1.5); },
+    DB = makeAnt(ANT.B, 1.5); DA = makeAnt(ANT.A, 1.5); HC = makeHopper(HOP.C, 1.5); if (Q === 'sleep') HP = makeHopper3(1.5); },
   frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); } };
 </script></body></html>
