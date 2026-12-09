@@ -808,6 +808,7 @@ export function makeHopper3(res = 2, seed = 21) {
   return {
     STRIDE, HOP_STRIDE, height: 330, colors: o,
     draw(g, st = {}) { paint(g, rigFromState(st)); },
+    drawHead(g, st = {}) { headDraw(g, rigFromState(st)); },   // the head + antennae only (design gates / body studies)
     drawAt(g, poseFn, t, o2 = {}) { paint(g, rigAt(poseFn, t, o2)); },
     feet(st = {}, o2) { const R = rigFromState(st); return ['far', 'near'].map((n) => ({ ...toCaller(R.legs[n].p, o2), planted: R.legs[n].planted })); },
     feetAt(poseFn, t, o2 = {}) { const R = rigAt(poseFn, t, o2); return ['far', 'near'].map((n) => ({ ...toCaller(R.legs[n].p, o2), planted: R.legs[n].planted })); },
