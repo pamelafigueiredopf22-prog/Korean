@@ -75,6 +75,9 @@ Check for it explicitly.
   on all fours "like a cow" (owner's words).
 - **Upright storybook bodies for insects.** For the grasshopper the owner chose a chubby upright pear body with short
   sturdy legs over lankier and more realistic builds.
+- **Heads are one homogeneous form.** In side view a snout or muzzle must flow out of the head as one continuous
+  silhouette with continuous shading, never a cone or ball stacked on a sphere with a seam or tone step between them
+  (owner, on the mice: "two shapes stacked on each other… make it look more homogeneous"). Check side, 3/4 and front.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
