@@ -318,7 +318,11 @@ export function makeMarmalade3(res = 1, seed = 61) {
         const up = [Math.cos(a), Math.sin(a), 0.25 * sw];
         const gq = clamp((f - 0.12) / 0.88);   // wrapped: down first, then out round the near side and forward along the front
         const wrap = f < 0.12 ? [-0.3, 1, 0.4] : [lerp(-0.5, 1.6, gq ** 0.8), -0.05 - 0.9 * clamp((gq - 0.7) / 0.3) - fl, lerp(1.1, 0.0, gq)];
-        return v3.norm(v3.lerp(v3.norm(up), v3.norm(wrap), clamp(P.tWrap)));
+        // swing the direction round by ANGLE (a plain vector lerp between nearly opposite directions flips in a frame)
+        const U = v3.norm(up), Wd = v3.norm(wrap), w = clamp(P.tWrap), au = Math.atan2(U[1], U[0]);
+        let da = Math.atan2(Wd[1], Wd[0]) - au; da = Math.atan2(Math.sin(da), Math.cos(da));
+        const an = au + da * w, lxy = lerp(Math.hypot(U[0], U[1]), Math.hypot(Wd[0], Wd[1]), w);
+        return v3.norm([Math.cos(an) * lxy, Math.sin(an) * lxy, lerp(U[2], Wd[2], w)]);
       };
       const dir = v3.norm(v3.lerp(dirOf(tails[j].P), dirOf(tails[j + 1].P), k));
       p = v3.add(p, v3.mul(dir, ds)); if (p[1] > floor) p[1] = floor;
@@ -486,31 +490,51 @@ export function makeMarmalade3(res = 1, seed = 61) {
     const lean = clamp(-h.lagX * 0.02 + h.lagY * 0.01, -0.35, 0.35);
     const ring = fluff(ring0, (x, y) => { let m = 0; for (const q of chk) m = Math.max(m, Math.exp(-((x - q[0] * 1.1) ** 2 + (y - q[1] * 1.05) ** 2) / (30 * 30))); return 2.5 + 13 * m + 3 * clamp(-y / CR); }, s(77), { n: 46, lean: 0.5, leanFn: () => lean });
     // ears: behind the one head form (their bases are hidden by it)
-    let earMax = 0;
-    const earDraw = (zs, dry) => {
+    // EARS: both always drawn, behind the one head form (only their upper parts show). In side views the far ear peeks
+    // just beyond the near one, so the two read as a pair; it is never thinner than a proper small triangle:
+    // its projected width is held to >= 58% of the wider ear's by blending toward a symmetric triangle on the same axis
+    // (continuous through edge-on: no popping, no fading, no stick)
+    const earQ = (zs) => {
       const near = zs * sg > 0, up = P.earUp, tw = P.earTw[near ? 0 : 1], bk = clamp(P.earsBack - 0.4 * up), lagx = clamp(-h.lagX * 0.25, -10, 10), lagy = clamp(-h.lagY * 0.2, -8, 8);
-      const zz = (p) => [p[0], p[1], p[2] * zs];
+      const fwd = near ? 0 : 14 * Math.abs(c);
+      const zz = (p) => [p[0] + fwd, p[1] + (near ? 0 : 2 * Math.abs(c)), p[2] * zs];
       const f = zz(EAR.f), b = zz(EAR.b);
       let tip = v3.lerp(zz(EAR.tip), zz(EAR.tipBack), bk); tip = v3.add(tip, [lagx + tw * 10 + up * 6, lagy - up * 4 + Math.abs(tw) * 3, zs * tw * 8]);
-      const Q = [f, v3.lerp(f, tip, 0.55), tip, v3.lerp(b, tip, 0.55), b].map((p) => hp(p));
-      const shape = smooth([[Q[0].x, Q[0].y], [Q[1].x + (Q[1].x - Q[3].x) * 0.08, Q[1].y], [Q[2].x, Q[2].y], [Q[3].x - (Q[1].x - Q[3].x) * 0.08, Q[3].y], [Q[4].x, Q[4].y], [(Q[0].x + Q[4].x) / 2, (Q[0].y + Q[4].y) / 2 + 10]], true, 5);
-      let area = 0; for (let i = 0; i < 5; i++) { const a = Q[i], q = Q[(i + 1) % 5]; area += a.x * q.y - q.x * a.y; }
-      if (dry) return Math.abs(area);
-      // seen nearly edge-on an ear is only a thin stick: then it is hidden behind the head (the ears sit behind the head form)
-      if (!near && Math.abs(area) < 0.3 * earMax) return;
-      penLine(g, shape, { closed: true, color: INK, w: 3.2, alpha: 0.78, seed: s(31) + zs });
+      const Q = [f, v3.lerp(f, tip, 0.55), tip, v3.lerp(b, tip, 0.55), b].map((p) => hp(p)).map((q) => [q.x, q.y]);
+      const M = [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2], ax = [Q[2][0] - M[0], Q[2][1] - M[1]], al = Math.hypot(ax[0], ax[1]) || 1, A = [ax[0] / al, ax[1] / al], N = [-A[1], A[0]];
+      const S = Q.map((q) => (q[0] - M[0]) * A[0] + (q[1] - M[1]) * A[1]), Pp = Q.map((q) => (q[0] - M[0]) * N[0] + (q[1] - M[1]) * N[1]);
+      let area = 0; for (let i = 0; i < 5; i++) { const a = Q[i], q = Q[(i + 1) % 5]; area += a[0] * q[1] - q[0] * a[1]; }
+      return { zs, near, Q, M, A, N, S, Pp, W: Math.max(...Pp) - Math.min(...Pp), area };
+    };
+    const EQ = [earQ(-1), earQ(1)], Wref = Math.max(EQ[0].W, EQ[1].W), Aref = Math.max(Math.abs(EQ[0].area), Math.abs(EQ[1].area)) || 1;
+    { // never let the far ear hide behind the near one: its tip is kept at least ~0.9 ear-widths to the FACE side of the near
+      // ear's tip (where a turning head naturally shows it, from 3/4 to front), so in profile it peeks just beyond the near
+      // ear and never has to cross it (no crossing = no moment where it vanishes, at any yaw, pitch or roll)
+      const nE = EQ.find((E) => E.near), fE = EQ.find((E) => !E.near);
+      if (nE && fE) { // 'forward' = the head's own nose axis on screen (it pitches with the head); in a front view it shrinks to
+        // nothing, and so does the correction (the ears are well apart there anyway)
+        const o0 = hp([0, 0, 0]), o1 = hp([40, 0, 0]), ou = hp([0, -40, 0]), fb = [o1.x - o0.x, o1.y - o0.y], fl = Math.hypot(fb[0], fb[1]) || 1e-6, F = [fb[0] / fl, fb[1] / fl], wt = clamp((fl - 8) / 22);
+        const d = [fE.Q[2][0] - nE.Q[2][0], fE.Q[2][1] - nE.Q[2][1]], need = 0.9 * Wref, ahead = d[0] * F[0] + d[1] * F[1];
+        const ul = Math.hypot(ou.x - o0.x, ou.y - o0.y) || 1, A = [(ou.x - o0.x) / ul, (ou.y - o0.y) / ul], push = Math.max(0, need - ahead) * wt, sink = Math.max(0, -(d[0] * A[0] + d[1] * A[1]) - 0.12 * Wref) * wt; // and never sunk below the near tip
+        const mv = [F[0] * push + A[0] * sink, F[1] * push + A[1] * sink];
+        if (push || sink) { fE.Q = fE.Q.map(([x, y]) => [x + mv[0], y + mv[1]]); fE.M = [fE.M[0] + mv[0], fE.M[1] + mv[1]]; } } }
+    const earDraw = (E) => {
+      const minW = 0.58 * Wref, m = 1 - clamp(E.W / Math.max(1e-6, minW)), hh = minW / 2, sgm = E.Pp[0] - E.Pp[4] >= 0 ? 1 : -1;
+      const canon = [hh, 0.5 * hh, 0, -0.5 * hh, -hh].map((v) => v * sgm);
+      const Q = E.Q.map((q, i) => { const pp = lerp(E.Pp[i], canon[i], m); return [E.M[0] + E.A[0] * E.S[i] + E.N[0] * pp, E.M[1] + E.A[1] * E.S[i] + E.N[1] * pp]; });
+      const shape = smooth([Q[0], [Q[1][0] + (Q[1][0] - Q[3][0]) * 0.08, Q[1][1]], Q[2], [Q[3][0] - (Q[1][0] - Q[3][0]) * 0.08, Q[3][1]], Q[4], [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2 + 10]], true, 5);
+      penLine(g, shape, { closed: true, color: INK, w: 3.2, alpha: 0.78, seed: s(31) + E.zs });
       g.save(); path(g, shape); g.clip(); g.fillStyle = C.fur; g.fill(); drawSprite(g, hfield);
-      // the inside shows when the ear's front faces us (its area flips sign as it turns edge-on: no crossfade)
-      const front = area * sg * zs < 0;
-      if (front) { const m = [(Q[0].x + Q[4].x) / 2, (Q[0].y + Q[4].y) / 2 + 6], k = 0.66, IN = shape.map(([x, y]) => [m[0] + (x - m[0]) * k, m[1] + (y - m[1]) * k + 4]);
-        g.fillStyle = C.earIn; path(g, IN); g.fill(); pool(g, m[0], m[1] - 6, 18, 14, '#c98078', 0.4);
+      // the pink inside shows when the ear's front faces us; it SHRINKS to nothing as the ear turns edge-on (no crossfade)
+      const front = E.area * sg * E.zs < 0, ki = clamp(Math.abs(E.area) / (0.55 * Aref));
+      if (front && ki > 0.02) { const mm = [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2 + 6], k = 0.66 * ki, IN = shape.map(([x, y]) => [mm[0] + (x - mm[0]) * k, mm[1] + (y - mm[1]) * k + 4]);
+        g.fillStyle = C.earIn; path(g, IN); g.fill(); pool(g, mm[0], mm[1] - 6, 18 * ki, 14 * ki, '#c98078', 0.4);
         g.strokeStyle = rgba(C.white, 0.95); g.lineWidth = 2.2; g.lineCap = 'round';
-        for (let i = -1; i <= 1; i++) { const a = [m[0] + i * 6, m[1] + 4], e = [lerp(m[0], Q[2].x, 0.55) + i * 5, lerp(m[1], Q[2].y, 0.55)]; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + e[0]) / 2 + i * 4, (a[1] + e[1]) / 2, e[0], e[1]); g.stroke(); } }
+        for (let i = -1; i <= 1; i++) { const a = [mm[0] + i * 6 * ki, mm[1] + 4], e = [lerp(mm[0], Q[2][0], 0.55 * ki) + i * 5 * ki, lerp(mm[1], Q[2][1], 0.55 * ki)]; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + e[0]) / 2 + i * 4 * ki, (a[1] + e[1]) / 2, e[0], e[1]); g.stroke(); } }
       g.restore();
     };
     const ed = (zs) => hp([EAR.f[0], EAR.f[1], EAR.f[2] * zs]).d;
-    earMax = Math.max(earDraw(-1, true), earDraw(1, true));
-    [-1, 1].sort((a, b) => ed(a) - ed(b)).forEach((zs) => earDraw(zs));
+    EQ.slice().sort((a, b) => ed(a.zs) - ed(b.zs)).forEach(earDraw);
     // the one fill
     g.save(); path(g, ring); g.clip();
     drawSprite(g, hfield);
