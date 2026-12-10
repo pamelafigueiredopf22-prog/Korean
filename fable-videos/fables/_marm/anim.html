@@ -5,7 +5,7 @@
 // marmalade3 action reel (16 s): PAGE=anim.html node tools/render.js _marm --video --fps 30 --blur 5 --out build/_marm/marmalade3-actions.mp4
 //   (build/_marm/timeline.json duration 16). One pose function for the whole reel, so the springs see the real history.
 //   0-4.3 pads in, sleepy (distance-driven: the feet never slide)   4.4-7.0 the enormous yawn   7.0-8.9 pads up to the cushion
-//   8.95-11.15 a lazy climb onto it   11.15-14.15 curls up, the tail lowering slowly round him   13.6- snores (an ear twitch,
+//   8.95-11.15 a lazy climb onto it   11.15-14.15 curls up; 11.05-14.65 the tail lowers slowly: it droops behind his hip to the cushion, then swings round along it to lie across his front   13.6- snores (an ear twitch,
 //   a slow tail-tip flick)   14.45-15.8 one eye peeks open   then back to sleep.  ?measure prints the fastest per-frame travel
 //   of the tail tip and the paws (blur 5 ghosts anything that moves more than ~1/3 of its own width in a frame)
 import { paper, pool, clamp } from '../../engine/watercolor.js';
@@ -20,7 +20,7 @@ const sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
 const eased = (t, t0, t1, D, a = 0.25) => { const u = clamp((t - t0) / (t1 - t0)), v = 1 / (1 - a);
   return D * (u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (a / 2 + (u - a))); };
 // he stops two strides short of the cushion to yawn (the stretch reaches well forward), then pads up to it and hops
-const T_STOP = 4.3, T_YAWN = 4.4, T_W2 = 7.0, W2_T = 1.9, T_HOP = 8.95, HOP_T = 2.2, T_CURL = 11.15, CURL_T = 3.0, T_SNORE = 13.6, T_PEEK = 14.45;
+const T_STOP = 4.3, T_YAWN = 4.4, T_W2 = 7.0, W2_T = 1.9, T_HOP = 8.95, HOP_T = 2.2, T_CURL = 11.15, CURL_T = 3.0, T_SNORE = 13.6, T_PEEK = 14.45, TAIL_T = 3.6;
 let DP = 0;
 const pose = (t) => {
   const D2 = 2 * CAT.STRIDE, d = eased(t, 0, T_STOP, DP - D2, 0.2) + eased(t, T_W2, T_W2 + W2_T, D2, 0.35);
@@ -28,7 +28,7 @@ const pose = (t) => {
   const st = { t, walk: d / CAT.STRIDE, walkAmt: wa, pad: walking ? 1 : wa, d, sleepy: 0.7 };
   if (t < T_HOP) return { ...st, bigYawn: (t - T_YAWN) / 2.6, sleepy: t > T_YAWN + 2.3 ? 0.7 + 0.3 * sm((t - T_YAWN - 2.3) / 0.3) : 0.7 };
   const peek = sm((t - T_PEEK) / 0.4) * (1 - sm((t - T_PEEK - 0.95) / 0.45));
-  return { ...st, sleepy: 1, hopUp: Math.min(1, (t - T_HOP) / HOP_T), curl: sm((t - T_CURL) / CURL_T), snore: sm((t - T_SNORE) / 0.6) * (1 - peek), peek };
+  return { ...st, sleepy: 1, hopUp: Math.min(1, (t - T_HOP) / HOP_T), curl: sm((t - T_CURL) / CURL_T), tailDown: eased(t, T_CURL - 0.1, T_CURL - 0.1 + TAIL_T, 1, 0.25), snore: sm((t - T_SNORE) / 0.6) * (1 - peek), peek };
 };
 const NAMES = [[T_STOP, 'Marmalade pads in, sleepy (the feet never slide)'], [T_W2, 'an enormous yawn'], [T_HOP, 'pad, pad, up to the cushion'], [T_CURL, 'a lazy hop up onto the velvet cushion'],
   [T_PEEK, '... curls up, and snores'], [T_PEEK + 1.4, 'one eye opens, lazily'], [99, '... and back to sleep']];
