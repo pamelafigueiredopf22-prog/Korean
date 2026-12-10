@@ -87,6 +87,8 @@ Check for it explicitly.
   moving parts (owner: the puppy's ears "become kind of transparent when they move").
   Paired parts never vanish either: both ears always show, the far one peeking behind the near one with a minimum
   width, never hidden when edge-on (owner: "one of its ears disappears").
+  Every rig part gets an opaque base fill under its watercolour washes, so nothing shows through where parts overlap.
+  Reviewers check overlaps in full-resolution crops of motion frames, not downscaled tiles.
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
