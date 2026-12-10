@@ -53,7 +53,7 @@
 //   asleep (curl) he has an ear twitch and a tail-tip flick now and then, for life
 import { pool, smooth, ellipse, bbox, sprite, drawSprite, furEdge, rgba, shade, tint, mix, clamp, lerp, ease, penLine, hatch, looseWash, blooms, soften, path, rng } from '../watercolor.js';
 import { buttonEye, PAPER, INK } from './kit.js';
-import { TAU, fr, easeInOut, bell, key, glance, event, kernel, makeFilter, rot, on } from './rig3.js';
+import { TAU, fr, easeInOut, sstep, bell, key, glance, event, kernel, makeFilter, rot, on } from './rig3.js';
 
 export const MARM = { fur: '#e2924c', deep: '#b4602a', white: '#fbf3e6', nose: '#d77f78', earIn: '#eab0a0', blush: '#ec8a80' };
 const C = MARM;
@@ -93,11 +93,14 @@ export const CUSHION = { scale: 0.8 };
 export const HOP = { d: 280, h: 58 };
 const LIFT = 16;
 export const walkRest = (p) => Math.ceil(p * 2 - 1e-6) / 2;
-function walkPaw(q) { // stance q in [-0.02, 0.78]
-  q = fr(q + 0.02) - 0.02;
-  if (q < 0.78) return [-STRIDE * (q - 0.38), 0, 0];
-  const u = (q - 0.78) / 0.22, s = Math.sin(Math.PI * u);
-  return [-STRIDE * 0.4 + STRIDE * 0.8 * easeInOut(u), LIFT * s ** 0.8, s];
+// stance 70% of the cycle (a slow pad keeps more feet down), the swing a gentle smoothstep: the swinging paw moves slowly
+// enough that blur never ghosts it. Stance moves the paw back by exactly STRIDE * 0.7 at the root's speed (no slide).
+const STANCE = 0.7, Q0 = -0.02;
+function walkPaw(q) {
+  q = fr(q - Q0) + Q0;
+  if (q < Q0 + STANCE) return [-STRIDE * (q - (Q0 + STANCE / 2)), 0, 0];
+  const u = (q - Q0 - STANCE) / (1 - STANCE), s = Math.sin(Math.PI * u);
+  return [lerp(-STRIDE * STANCE / 2, STRIDE * STANCE / 2, sstep(u)), LIFT * s ** 0.8, s];
 }
 
 // ---------------------------------------------------------------- 3D helpers (as puppy3)
@@ -205,10 +208,10 @@ function solve(st, dl = 0) {
   // hop up (held): a crouch, then up and forward, front paws first; at 1 he is perched HOP.h higher, HOP.d forward
   if (hop > 0) {
     P.hop = hop;
-    const cr = bell(hop, 0, 0.42) * (hop < 0.3 ? 1 : 1), up = ease((hop - 0.28) / 0.44);
+    const cr = bell(hop, 0, 0.42) * (hop < 0.3 ? 1 : 1), up = sstep((hop - 0.2) / 0.6);   // a lazy climb more than a leap (slow enough that blur never ghosts it)
     P.by += 16 * key(hop, [[0, 0], [0.24, 1], [0.34, 0.2], [0.62, 0], [0.74, 0.7], [0.9, 0]]);
-    P.hopX = HOP.d * up; P.hopY = -HOP.h * up - 34 * Math.sin(Math.PI * clamp((hop - 0.28) / 0.44));
-    P.pitch -= 0.22 * bell(hop, 0.24, 0.6) - 0.1 * bell(hop, 0.5, 0.8); P.tLift += 0.4 * bell(hop, 0.2, 0.9); P.lid = Math.max(P.lid, 0.6);
+    P.hopX = HOP.d * up; P.hopY = -HOP.h * up - 30 * Math.sin(Math.PI * clamp((hop - 0.2) / 0.6));
+    P.pitch -= 0.12 * bell(hop, 0.15, 0.65) - 0.05 * bell(hop, 0.45, 0.9); P.tLift += 0.15 * bell(hop, 0.1, 1); P.lid = Math.max(P.lid, 0.6);
     P.ha += 0.15 * bell(hop, 0.1, 0.5); void cr;
   }
   // the enormous yawn (phase, ~2.6 s): stretch, yawn, smack, sleepy
@@ -224,9 +227,9 @@ function solve(st, dl = 0) {
   }
   // curl up and sleep
   if (curl > 0) {
-    const k = ease(curl); P.curlK = k; P.eye *= 1 - ease((curl - 0.3) / 0.4); P.lid = Math.max(P.lid, k); P.tWrap = Math.max(P.tWrap, k);
+    const k = ease(curl); P.curlK = k; P.eye *= 1 - ease((curl - 0.3) / 0.4); P.lid = Math.max(P.lid, k); P.tWrap = Math.max(P.tWrap, curl); // the tail lowers at the caller's own (eased) pace: no extra ease, no flick
     P.ha -= 0.32 * k; P.roll += 0.2 * k; P.hturn = lerp(P.hturn, 0.32, k); P.earsBack += 0.25 * k; P.smile = lerp(P.smile, 0.85, k);
-    const tk = event(t + 0.7, 5.7, 0.45, 21); if (tk >= 0) P.tFlick = Math.sin(Math.PI * tk) * Math.sin(tk * TAU * 1.5) * k; // a tail-tip flick now and then
+    const tk = event(t + 0.7, 5.7, 1.3, 21); if (tk >= 0) P.tFlick = 0.7 * Math.sin(Math.PI * tk) * Math.sin(tk * TAU) * k; // a tail-tip flick now and then
   }
   // breathing; snoring: slow deep breaths, a puff on the out-breath, z's
   const br = Math.sin(t * TAU * lerp(0.26, 0.17, P.curlK));
@@ -266,7 +269,7 @@ export function makeMarmalade3(res = 1, seed = 61) {
       if (raw.sitK > 0) { const u = ease(clamp(raw.sitK * 1.3 - (hind ? 0 : 0.3))); x = lerp(x, hind ? restX + 40 : restX - 4, u); y -= 10 * Math.sin(Math.PI * u) * (hind ? 1 : 0.5); }
       // hop: each paw takes its own little arc up onto the cushion (front paws first)
       let gx = 0, gy = 0;   // where the surface he stands on is (the cushion top after hopUp)
-      if (hop > 0) { const a = hind ? 0.42 : 0.3, b = hind ? 0.78 : 0.62, u = clamp((hop - a) / (b - a)), e = easeInOut(u);
+      if (hop > 0) { const a = hind ? 0.4 : 0.18, b = hind ? 0.84 : 0.62, u = clamp((hop - a) / (b - a)), e = sstep(u);
         gx = HOP.d * e; gy = -HOP.h * e; y -= (hind ? 26 : 40) * Math.sin(Math.PI * u); swing = Math.max(swing, Math.sin(Math.PI * u)); }
       // curl: paws tucked (front paws under the chin, hind paws under the tummy)
       if (ck > 0) { const tx = hind ? (zs > 0 ? 6 : 18) : (zs > 0 ? 112 : 96), ty = hind ? -4 : -6; x = lerp(x, tx, ck); y = lerp(y, ty, ck); }
@@ -660,12 +663,12 @@ export function makeMarmalade3(res = 1, seed = 61) {
   const headPt = (R, p) => { const h = R.head, q = headProj(p, h.pitch, R.phiH), r = rot([q.x * HS, q.y * HS], h.P.roll || 0); return [h.S.x + r[0], h.S.y + r[1]]; };
   const pawsOf = (R, o) => ['hindFar', 'foreFar', 'hindNear', 'foreNear'].map((n) => ({ ...toCaller([R.legs[n].paw.x, R.legs[n].paw.y], o), planted: R.legs[n].planted }));
   const api = (fn) => ({ one: (st = {}, o) => fn(rigFromState(st), o), at: (poseFn, t, o = {}) => fn(rigAt(poseFn, t, o).R, o) });
-  const H_ = api((R, o) => toCaller([R.head.S.x, R.head.S.y], o)), N_ = api((R, o) => toCaller(headPt(R, NOSE), o)), M_ = api((R, o) => toCaller(headPt(R, [69, 35, 0]), o)), PW = api(pawsOf);
+  const H_ = api((R, o) => toCaller([R.head.S.x, R.head.S.y], o)), N_ = api((R, o) => toCaller(headPt(R, NOSE), o)), M_ = api((R, o) => toCaller(headPt(R, [69, 35, 0]), o)), PW = api(pawsOf), TL = api((R, o) => { const q = R.tail[R.tail.length - 1]; return toCaller([q.x, q.y], o); });
   return {
     STRIDE, HOP,
     draw(g, st = {}) { paint(g, rigFromState(st)); },
     drawAt(g, poseFn, t, o = {}) { paint(g, rigAt(poseFn, t, o).R); },
-    paws: PW.one, pawsAt: PW.at, head: H_.one, headAt: H_.at, nose: N_.one, noseAt: N_.at, mouth: M_.one, mouthAt: M_.at,
+    paws: PW.one, pawsAt: PW.at, head: H_.one, headAt: H_.at, nose: N_.one, noseAt: N_.at, mouth: M_.one, mouthAt: M_.at, tailTip: TL.one, tailTipAt: TL.at,
     shadow(g, st = {}, height = 0) {
       // on the ground under him; during hopUp it slides to the cushion and shrinks away (the cushion has its own shadow)
       const p = solve(st, 0), tw = Math.abs(Math.cos(Math.PI * clamp(st.turn || 0))), k = 1 - clamp(p.hopX / HOP.d), x = -p.hopX;
