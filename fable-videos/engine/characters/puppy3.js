@@ -61,7 +61,7 @@ import { pool, smooth, ellipse, bbox, sprite, drawSprite, furEdge, rgba, shade, 
 import { buttonEye, PAPER, INK } from './kit.js';
 import { TAU, fr, easeInOut, bell, key, glance, event, kernel, makeFilter, rot, on } from './rig3.js';
 
-export const PUPPY = { fur: '#dcc39a', saddle: '#9c948a', ear: '#b0906a', earIn: '#c49880', muzzle: '#efe0c4', nose: '#2e2220', blush: '#e8887c' };
+export const PUPPY = { fur: '#dcc39a', saddle: '#9c948a', ear: '#b0906a', earIn: '#a88a74', muzzle: '#efe0c4', nose: '#2e2220', blush: '#e8887c' };
 const C = PUPPY;
 
 // ---------------------------------------------------------------- geometry (internal: facing RIGHT, y down, z toward us)
@@ -74,7 +74,7 @@ const TAIL_ROOT = [-104, -158], TAIL_N = 7, TAIL_L = 62;
 const LEGS = [
   ['hindFar', [-60, -114], -56, true, -1, 0.5, 0.56], ['foreFar', [72, -118], 70, false, -1, 0.75, 0.07],
   ['hindNear', [-60, -114], -56, true, 1, 0, 0.5], ['foreNear', [72, -118], 70, false, 1, 0.25, 0]];
-const ZR = { hind: 34, fore: 30 }, ZP = { hind: 34, fore: 30 };
+const ZR = { hind: 36, fore: 36 }, ZP = { hind: 44, fore: 44 };   // paws a little wider than hips: slightly splayed, sturdy from the front
 const THIGH = 46, SHIN = 42, FOOT = 28, UPPER = 48, FORE = 46;
 const RAD = { hind: [30, 21, 16, 15], fore: [25, 20, 16, 15] };
 const PAW_RX = 23, PAW_RY = 14.5;
@@ -424,12 +424,12 @@ export function makePuppy3(res = 1, seed = 41) {
     g.restore();
   }
   function drawLeg(g, R, L, far) {
-    const S = L.S.map((p) => [p.x, p.y]), r = RAD[L.hind ? 'hind' : 'fore'];
+    const sF = Math.abs(Math.sin(L.phiP)), S = L.S.map((p) => [p.x, p.y]), r = RAD[L.hind ? 'hind' : 'fore'].map((v) => v * (1 + 0.16 * sF)); // seen from the front a leg shows its full width (no overlap of bent segments): fatten it
     const caps = [capsule(S[0], S[1], r[0], r[1]), capsule(S[1], S[2], r[1], r[2]), capsule(S[2], S[3], r[2], r[3])];
     // the soft round paw: wider seen from the side, rounder seen from the front; it curls back with the wrist
     const cP = Math.abs(Math.cos(L.phiP)), dirx = Math.cos(L.phiP) >= 0 ? 1 : -1;
     const pa = (L.hind ? 0 : L.flex * 1.0) * dirx, pc = [S[3][0] + 3 * dirx * cP, S[3][1] + 0.5];
-    const paw = ellipse(pc[0], pc[1], lerp(16, PAW_RX, cP), PAW_RY, 22, pa);
+    const paw = ellipse(pc[0], pc[1], lerp(20, PAW_RX, cP), PAW_RY * (1 + 0.15 * (1 - cP)), 22, pa);
     const shapes = [...caps, paw];
     const mid = [(S[0][0] + S[3][0]) / 2, (S[0][1] + S[3][1]) / 2];
     form(g, R, shapes, { hide: [S[0][0], S[0][1], r[0] * 1.15], seed: L.hind ? 11 : 13, dark: far ? 0.14 : 0, paint: (gg) => {
@@ -487,13 +487,17 @@ export function makePuppy3(res = 1, seed = 41) {
     const ring = unionRing(sph, 0.035, 5);
     // ears: flaps hinged on the fold line (3D), drawn after the head; one behind the head is cut by its silhouette
     const earDraw = (zs) => {
-      const A = [EAR_A[0], EAR_A[1], EAR_A[2] * zs], B = [EAR_B[0], EAR_B[1], EAR_B[2] * zs], u = v3.norm(v3.sub(A, B));
       const up = zs * sg > 0 ? P.earN : P.earF, tw = P.earTw[zs * sg > 0 ? 0 : 1];
       const lag = clamp(h.lagY * 0.022 - h.lagX * 0.01, -0.8, 0.8);
+      // as the flap lifts, its hinge rolls down from the crown to the SIDE of the head, so a lifted ear always stands
+      // out at the side (never a cap over the crown)
+      const fh = ease(clamp(up - lag + tw)), A = v3.add(v3.mul([EAR_A[0], EAR_A[1], EAR_A[2] * zs], 1 - fh), v3.mul([6, -34, 54 * zs], fh)),
+        B = v3.add(v3.mul([EAR_B[0], EAR_B[1], EAR_B[2] * zs], 1 - fh), v3.mul([-16, -10, 58 * zs], fh)), u = v3.norm(v3.sub(A, B));
       // the flap's direction: folded forward-down over the brow (rest) -> flung up and OUT sideways like little wings
-      // (woof, excited, flying in the bound; past 1 it lifts higher). Never pricked straight up like a cat's ear.
+      // (woof, excited, flying in the bound): out to the SIDES and BACK from the hinge like little flags, so the head
+      // always has an ear each side; never flipped over the crown, never pricked up like a cat's ear.
       const f = clamp(up - lag + tw, -0.3, 1.15);
-      const D0 = [0.42, 0.62, 0.66 * zs], D1 = [-0.5, -0.16, 0.85 * zs], D2 = [-0.72, -0.42, 0.55 * zs], Dd = [0.2, 0.92, 0.34 * zs];
+      const D0 = [0.42, 0.62, 0.66 * zs], D1 = [-0.55, -0.1, 0.83 * zs], D2 = [-0.7, -0.25, 0.67 * zs], Dd = [0.2, 0.92, 0.34 * zs];
       const vd = f < 0 ? v3.add(v3.mul(D0, 1 + f / 0.3), v3.mul(Dd, -f / 0.3)) : f < 1 ? v3.add(v3.mul(D0, 1 - ease(f)), v3.mul(D1, ease(f))) : v3.add(v3.mul(D1, 1 - ease((f - 1) / 0.3)), v3.mul(D2, ease((f - 1) / 0.3)));
       const vdir = v3.norm(v3.sub(vd, v3.mul(u, v3.dot(vd, u))));
       const fold = v3.sub(A, B);
@@ -507,15 +511,15 @@ export function makePuppy3(res = 1, seed = 41) {
       // the outer face: the one facing away from the skull when the flap lies folded (the same face at every angle)
       const vr = v3.norm(v3.sub(D0, v3.mul(u, v3.dot(D0, u)))), cr = v3.add(v3.add(B, v3.mul(fold, 0.5)), v3.mul(vr, 20));
       const nrm = v3.mul(v3.cross(fold, vdir), v3.dot(v3.cross(fold, vr), cr) < 0 ? -1 : 1);
-      const nd = hp(nrm).d - hp([0, 0, 0]).d, inner = nd < 0 && f > 0.35; // the inside only shows when the flap is flung out
+      const nd = hp(nrm).d - hp([0, 0, 0]).d, inner = nd < 0 && f > 0.6; // the (muted) lining only shows when the flap is flung well out
       const dC = Q.reduce((a, q) => a + q.d, 0) / Q.length, occ = clamp(-dC / 14);
       g.save(); g.globalAlpha *= vis;
       if (occ > 0.001) { g.beginPath(); g.rect(-400, -400, 800, 800); g.moveTo(ring[0][0] * occ, ring[0][1] * occ); for (const p of ring) g.lineTo(p[0] * occ, p[1] * occ); g.closePath(); g.clip('evenodd'); }
       if (occ < 0.5 && f < 0.5) { g.save(); path(g, ring); g.clip(); g.translate(-3, 6); g.globalAlpha *= 0.35 * (1 - occ * 2); g.fillStyle = '#5a4030'; g.filter = 'blur(4px)'; path(g, shape); g.fill(); g.restore(); } // its soft shadow on the head
       penLine(g, shape, { closed: true, color: INK, w: 3.4, alpha: 0.8, seed: s(31) + zs, weight: (q) => 0.5 + 0.6 * Math.max(0, Math.sin(q * TAU + 0.5)) });
       g.save(); path(g, shape); g.clip(); drawSprite(g, inner ? ifield : efield);
-      const tip = Q[5]; pool(g, tip.x, tip.y, 24, 20, inner ? '#c48e7c' : shade(C.ear, 0.2), 0.45);
-      const fm = hp(v3.mul(v3.add(A, B), 0.5)); pool(g, fm.x, fm.y, 26, 12, inner ? '#b88270' : shade(C.ear, 0.3), 0.35);
+      const tip = Q[5]; pool(g, tip.x, tip.y, 24, 20, inner ? '#8e7060' : shade(C.ear, 0.2), 0.45);
+      const fm = hp(v3.mul(v3.add(A, B), 0.5)); pool(g, fm.x, fm.y, 26, 12, inner ? '#806252' : shade(C.ear, 0.3), 0.35);
       g.restore();
       furEdge(g, shape, { color: shade(C.ear, 0.15), count: 14, len: 5, width: 1.2, alpha: 0.6, seed: s(33) + zs });
       g.restore();
