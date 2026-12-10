@@ -60,19 +60,22 @@ const C = MARM;
 
 // ---------------------------------------------------------------- geometry (internal: facing RIGHT, y down, z toward us)
 const BC = [0, -164];
-const BODY_S = [[-78, -162, 0, 80], [-78, -156, 28, 68], [-78, -156, -28, 68], [-10, -154, 0, 82], [-10, -148, 30, 68], [-10, -148, -30, 68],
-  [60, -166, 0, 76], [60, -158, 28, 62], [60, -158, -28, 62], [104, -214, 0, 50]];
+// (standing) a chunky, round loaf: generous spheres; the whole standing body sits LOW (bodyMat drops it by LOW, and the
+// legs are short), for design B's cuddly proportions
+const BODY_S = [[-78, -162, 0, 87], [-78, -154, 30, 74], [-78, -154, -30, 74], [-10, -154, 0, 89], [-10, -146, 32, 74], [-10, -146, -32, 74],
+  [60, -166, 0, 82], [60, -156, 30, 67], [60, -156, -30, 67], [104, -214, 0, 53]];
+const LOW = 16;
 // curled up (lying on the surface): a round loaf
 const BODY_C = [[-46, -90, 0, 88], [-46, -84, 30, 74], [-46, -84, -30, 74], [0, -94, 0, 94], [0, -86, 32, 76], [0, -86, -32, 76],
   [46, -88, 0, 84], [46, -82, 28, 70], [46, -82, -28, 70], [84, -100, 0, 56]];
 const NECK = [104, -216], HV0 = [34, -70], NECK_C = [96, -100], HV_C = [36, 8];
-const TAIL_ROOT = [-136, -190], TAIL_ROOT_C = [-118, -70], TAIL_N = 10, TAIL_L = 230;
+const TAIL_ROOT = [-136, -190], TAIL_ROOT_C = [-118, -70], TAIL_N = 16, TAIL_L = 230;
 const LEGS = [ // name, root (body-local), rest x, hind?, z side, walk phase
   ['hindFar', [-80, -136], -78, true, -1, 0.5], ['foreFar', [66, -140], 70, false, -1, 0.75],
   ['hindNear', [-80, -136], -78, true, 1, 0], ['foreNear', [66, -140], 70, false, 1, 0.25]];
 const ROOT_C = { hind: [-50, -70], fore: [66, -74] };
 const ZR = { hind: 40, fore: 38 }, ZP = { hind: 46, fore: 44 };
-const THIGH = 54, SHIN = 50, FOOT = 32, UPPER = 58, FORE = 54;
+const THIGH = 47.5, SHIN = 44, FOOT = 28, UPPER = 51, FORE = 47.5;   // short legs (x0.88 of the first build), body LOW lower
 const RAD = { hind: [36, 25, 19, 18], fore: [29, 23, 19, 18] };
 const PAW_RX = 27, PAW_RY = 16.5;
 const HS = 1.1;
@@ -241,7 +244,7 @@ function solve(st, dl = 0) {
 }
 function bodyMat(P) {
   const c = Math.cos(P.pitch), s = Math.sin(P.pitch);
-  return (p) => { const x = (p[0] - BC[0]) * P.sx, y = (p[1] - BC[1]) * P.sy; return [BC[0] + P.bx + P.hopX + x * c - y * s, BC[1] + P.by + P.hopY + x * s + y * c]; };
+  return (p) => { const x = (p[0] - BC[0]) * P.sx, y = (p[1] - BC[1]) * P.sy; return [BC[0] + P.bx + P.hopX + x * c - y * s, BC[1] + P.by + P.hopY + x * s + y * c + LOW * (1 - (P.curlK || 0))]; };
 }
 const K = { head: kernel(2.6, 0.55, 0.5, 9), body: kernel(2.0, 0.55, 0.75, 11), ear: kernel(2.6, 0.25, 0.9, 13), tail: kernel(1.5, 0.35, 1.1, 11) };
 const LAG = { head: 0, body: 0.05, ear: 0.1, tail: 0.14 };
@@ -310,37 +313,72 @@ export function makeMarmalade3(res = 1, seed = 61) {
 
   // tWrap re-timed so the tail TIP travels at an even pace along its whole path (the arc length of the tip vs tWrap, measured on the static curl,
   // every 0.05), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
-  const WRAP_L = [0, 39, 80, 124, 170, 220, 272, 327, 384, 425, 452, 497, 558, 629, 706, 782, 818, 848, 870, 883, 902];
+  // tWrap re-timed so the tail TIP travels at an even pace along its whole path (the arc length of the tip vs tWrap,
+  // measured on the static curl, every 0.05), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
+  const WRAP_L = [0, 38, 77, 117, 158, 203, 249, 296, 344, 390, 428, 466, 504, 542, 580, 624, 697, 811, 979, 1097, 1140];   // (no step below ~38: where the tip itself rests, the rest of the tail still moves)
   const evenWrap = (u) => { const L = u * WRAP_L[20]; let i = 0; while (i < 19 && WRAP_L[i + 1] < L) i++; return (i + (L - WRAP_L[i]) / (WRAP_L[i + 1] - WRAP_L[i])) / 20; };
-  const slerp = (a, b, t) => { const d = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1), th = Math.acos(d); if (th < 1e-4) return v3.norm(v3.lerp(a, b, t));
-    const k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = Math.sin(t * th) / Math.sin(th); return v3.norm([a[0] * k0 + b[0] * k1, a[1] * k0 + b[1] * k1, a[2] * k0 + b[2] * k1]); };
-  // ---- the tail: a spring chain; curled up in a lazy question mark, or wrapped round the paws / round the body
+  // ---- the tail: a spring chain; curled up in a lazy question mark, or wrapped round the paws / round the body.
+  // Lowering it (tWrap 0 -> 1) goes in two stages, so it never sweeps forward over his back:
+  //  1 (tWrap 0-0.5)  it droops BACK and down behind the hip until it lies on the cushion behind him (turned by ANGLE,
+  //                   through the back: a plain lerp between near-opposite directions flips in a frame)
+  //  2 (tWrap 0.5-1)  it ROLLS round: a soft U-turn (radius TURN_R) travels from its tip up to where it lands, so the
+  //                   part behind him shortens while the part lying forward across his front grows; coming round it
+  //                   rises onto the lower curve of his front, so the two runs never lie on top of each other and only
+  //                   the short U-turn ever points at us: the tail always reads (nearly) its full length.
+  // (CUSH_P: points on the cushion coming towards us can sit lower on screen; 0, as the cushion's front edge hides them)
+  const TURN_R = 42, CUSH_P = 0, RISE = 70;
   function tailSolve(tails, pb, phiB, rdy) {
     const ck = pb.curlK, Mb = bodyMat(pb), root = ck > 0 ? [lerp(TAIL_ROOT[0], TAIL_ROOT_C[0], ck), lerp(TAIL_ROOT[1], TAIL_ROOT_C[1], ck)] : TAIL_ROOT;
-    const r0 = Mb(root), cB = Math.cos(phiB), ds = TAIL_L * (1 + 0.5 * clamp(pb.tWrap)) / TAIL_N, floor = (pb.hopY || 0) - 18 + rdy;
-    let p = [r0[0], r0[1] + rdy, -6]; const pts = [scr(toW(p, phiB), cB)], P3 = [p];
+    const r0 = Mb(root), cB = Math.cos(phiB), ds = TAIL_L * (1 + 0.1 * clamp(pb.tWrap / 0.5) + 0.45 * clamp((pb.tWrap - 0.5) / 0.5)) / TAIL_N, floor = (pb.hopY || 0) - 18 + rdy;
+    const W2 = clamp((evenWrap(clamp(tails[0].P.tWrap)) - 0.5) / 0.5);   // stage 2's one shape (the springs' delays along the chain would tangle it)
+    const seg = (i) => { const f = i / (TAIL_N - 1), tau = f * (tails.length - 1), j = Math.min(tails.length - 2, Math.floor(tau)); return { f, j, k: tau - j }; };
+    // the hanging / tucking part, from the hip down to the cushion
+    const baseDir = (P, f) => {
+      const sw = P.tSway * (0.3 + 0.9 * f);
+      const a = -2.45 + P.pitch * 0.8 - P.tLift * 0.8 + (1.3 + 0.4 * P.tLift) * f * f + 0.25 * sw; // back and up, curling over at the tip
+      const U = v3.norm([Math.cos(a), Math.sin(a), 0.25 * sw]), w = evenWrap(clamp(P.tWrap)), au = Math.atan2(U[1], U[0]);
+      const ah = Math.atan2(lerp(1, 0.4, f), lerp(-0.5, -1, f)), nrmA = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+      const w1 = clamp(w / 0.5); let d1 = nrmA(ah - au); if (d1 > 0.6) d1 -= TAU;
+      const an = au + d1 * w1, lxy = Math.hypot(U[0], U[1]), hang = v3.norm([Math.cos(an) * lxy, Math.sin(an) * lxy, U[2] * (1 - w1)]);
+      if (w <= 0.5) return hang;
+      // late in stage 2 it tucks in under his haunch (down and towards us), so it lands under the bun and comes out from
+      // under it, never sticking out behind (or to the side, seen from the front)
+      const t2 = sstep((W2 - 0.45) / 0.55); return v3.norm(v3.lerp(hang, v3.norm([0.7, 1, 0.45]), t2));
+    };
+    // stage 2 on the cushion, u along it from where it lands: back for b, a U-turn through 'towards us', then forward
+    const pathDir = (P, f, u, Lf) => {
+      const fl = P.tFlick * clamp((f - 0.6) / 0.4) * 1.4 * sstep(W2 / 0.2), b = Lf * (1 - W2), Th = Math.PI * sstep(W2 / 0.3);
+      const p0 = Math.PI - 0.5 * Math.PI * sstep((W2 - 0.55) / 0.45);   // at the end it leaves the haunch already heading round towards us
+      const psi = u < b ? p0 : Math.max(Math.min(p0, Math.PI - Th), p0 - (u - b) / TURN_R);
+      const lift = 0.6 * sstep((W2 - 0.6) / 0.4) * clamp((f - 0.8) / 0.2) + fl;   // the tip curls up over his front paws
+      return v3.norm([Math.cos(psi), 0.04 - lift, Math.sin(psi)]);
+    };
+    const mixD = (fn, i) => { const { f, j, k } = seg(i); return v3.norm(v3.lerp(fn(tails[j].P, f), fn(tails[j + 1].P, f), k)); };
+    const r3 = [r0[0], r0[1] + rdy, -6];
+    // where it lands (arc length, found continuously: the crossing of the cushion's surface within a segment)
+    let sc = -1;
+    if (W2 > 0) { let p = r3; for (let i = 0; i < TAIL_N; i++) { const d = mixD(baseDir, i), q = v3.add(p, v3.mul(d, ds));
+      if (q[1] >= floor) { sc = i * ds + ds * clamp((floor - p[1]) / Math.max(1e-6, q[1] - p[1])); break; } p = q; } }
+    const Lf = ds * TAIL_N - sc;
+    let p = r3; const P3 = [p];
     for (let i = 0; i < TAIL_N; i++) {
-      const f = i / (TAIL_N - 1), tau = f * (tails.length - 1), j = Math.min(tails.length - 2, Math.floor(tau)), k = tau - j;
-      const dirOf = (P) => {
-        const sw = P.tSway * (0.3 + 0.9 * f), fl = P.tFlick * clamp((f - 0.6) / 0.4) * 1.4;
-        const a = -2.45 + P.pitch * 0.8 - P.tLift * 0.8 + (1.3 + 0.4 * P.tLift) * f * f + 0.25 * sw; // back and up, curling over at the tip
-        const up = [Math.cos(a), Math.sin(a), 0.25 * sw];
-        const gq = clamp((f - 0.12) / 0.88);   // wrapped: down first, then out round the near side and forward along the front
-        const wrap = f < 0.12 ? [-0.3, 1, 0.4] : [lerp(-0.5, 1.6, gq ** 0.8), -0.05 - 0.9 * clamp((gq - 0.7) / 0.3) - fl, lerp(1.1, 0.0, gq)];
-        // two stages, so it never sweeps forward over his back: first the tail droops BACK and down behind the hip to the
-        // ground (hang: turned by ANGLE through the back, as a plain lerp between near-opposite directions flips in a frame),
-        // then it swings round ALONG THE GROUND, through the near side towards us, to lie forward round the front (wrap)
-        const U = v3.norm(up), Wd = v3.norm(wrap), w = evenWrap(clamp(P.tWrap)), au = Math.atan2(U[1], U[0]);
-        const ah = Math.atan2(lerp(1, 0.4, f), lerp(-0.5, -1, f)), nrmA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-        if (w <= 0.5) { const w1 = w / 0.5; let d1 = nrmA(ah - au); if (d1 > 0.6) d1 -= TAU; const an = au + d1 * w1, lxy = Math.hypot(U[0], U[1]);
-          return v3.norm([Math.cos(an) * lxy, Math.sin(an) * lxy, U[2] * (1 - w1)]); }
-        const w2 = (w - 0.5) / 0.5, H = [Math.cos(ah), Math.sin(ah), 0], S = v3.norm([0.1, 0.35, 1]);
-        return w2 < 0.5 ? slerp(H, S, w2 / 0.5) : slerp(S, Wd, (w2 - 0.5) / 0.5);
-      };
-      const dir = v3.norm(v3.lerp(dirOf(tails[j].P), dirOf(tails[j + 1].P), k));
-      p = v3.add(p, v3.mul(dir, ds)); if (p[1] > floor) p[1] = floor;
-      P3.push(p); pts.push(scr(toW(p, phiB), cB));
+      const s0 = i * ds, own = (() => { const { j, k } = seg(i); return lerp(evenWrap(clamp(tails[j].P.tWrap)), evenWrap(clamp(tails[j + 1].P.tWrap)), k); })();
+      let dir = mixD(baseDir, i);
+      if (sc >= 0 && own > 0.5 && s0 + ds > sc) { // (each segment joins stage 2 at its own, spring-delayed, moment: no jump)
+        const pd = mixD((P, f) => pathDir(P, f, Math.max(0, s0 - sc), Lf), i), gq = clamp((s0 + ds - sc) / ds);
+        dir = v3.norm(v3.lerp(dir, pd, gq)); }
+      // where it points towards us it would read short on screen: those segments are drawn out a little (up to 1.6x),
+      // so the tail always reads nearly its full length while it comes round
+      let dsi = ds; if (own > 0.5) { const a0 = scr(toW([0, 0, 0], phiB), cB), a1 = scr(toW(dir, phiB), cB), pr = Math.hypot(a1.x - a0.x, a1.y - a0.y); dsi = ds * clamp(1 / Math.max(1e-3, pr), 1, 1.6); }
+      let q = v3.add(p, v3.mul(dir, dsi));
+      if (q[1] > floor) { // on the cushion: it lies along it at full length (never shortened by the floor)
+        const dy = Math.max(0, floor - p[1]), hl = Math.sqrt(Math.max(0, dsi * dsi - dy * dy)), hn = Math.hypot(dir[0], dir[2]), hd = hn > 1e-3 ? [dir[0] / hn, dir[2] / hn] : [-1, 0];
+        q = [p[0] + hd[0] * hl, floor, p[2] + hd[1] * hl]; }
+      p = q; P3.push(p);
     }
+    // coming round towards us it rises onto the lower curve of his front (by how far round it is: no kinks)
+    if (sc >= 0) for (let i = 0; i < P3.length; i++) { const q = P3[i], hz = lerp(RISE, 6, sstep((W2 - 0.6) / 0.4)) * sstep(q[2] / (2 * TURN_R)); if (i * ds > sc - ds) q[1] = Math.min(q[1], floor - hz * clamp((i * ds - sc + ds) / ds)); }
+    const pts = P3.map((q) => { const kf = clamp(1 - (floor - q[1]) / 50); return scr(toW([q[0], q[1] + CUSH_P * Math.max(0, q[2]) * kf, q[2]], phiB), cB); });
     pts.P3 = P3; pts.floor = floor;
     return pts;
   }
@@ -418,37 +456,67 @@ export function makeMarmalade3(res = 1, seed = 61) {
     for (const k of [-1, 1]) { const tx = pc[0] + dirx * lerp(5 + 5 * k, 13 + 5 * k, cP) + (1 - cP) * k * 3, ty = pc[1] + 6; g.save(); g.translate(pc[0], pc[1]); g.rotate(pa); g.translate(-pc[0], -pc[1]); g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx - dirx * cP, ty - 7); g.stroke(); g.restore(); }
     g.restore();
   }
+  // the tail's half-width along its length: a full plume at the base, tapering to a soft round tip
+  const tailRad = (f) => lerp(26, 14, f ** 1.4) + 5 * Math.sin(Math.PI * Math.min(1, f * 1.35));
   function drawTail(g, R) {
-    // ONE fluffy outline round the whole tail (thick at the base, tapering, soft irregular locks), so it reads as a plume
-    // that is part of the cat, not a striped sausage; soft tabby bands painted inside it
-    const sp0 = smooth(R.tail.map((p) => [p.x, p.y]), false, 4), n = sp0.length - 1;
-    const rad = (f) => lerp(27, 13, f ** 0.9) + 5 * Math.sin(Math.PI * Math.min(1, f * 1.3));
+    // ONE fluffy outline round the tail (thick at the base, tapering, soft irregular locks, a round tip), so it reads as a
+    // round, furry plume that is part of the cat; tabby bands as strong as the body's, round-form shading.
+    // When it folds back on itself (rolling round, below) it is painted as two pieces, the far one first, so where it
+    // crosses itself it simply passes in front (never a tangle of one self-crossing outline)
+    const sp0 = smooth(R.tail.map((p) => [p.x, p.y]), false, 3), n = sp0.length - 1, T = R.tail, m = T.length - 1;
+    let split = -1;   // the apex of a fold: the back-most point, with the tail on both sides of it running forward of it
+    if (T.P3) { let lo = 1e9; for (let i = 1; i < m; i++) { const x = T.P3[i][0]; if (x <= T.P3[i - 1][0] && x <= T.P3[i + 1][0] && x < lo) { lo = x; split = i; } }
+      if (split > 0) { let fwd = -1e9; for (let i = split + 1; i <= m; i++) fwd = Math.max(fwd, T.P3[i][0]); if (fwd - lo < 50 || T.P3[0][0] - lo < 30) split = -1; } }
+    const k = split > 0 ? Math.round(split / m * n) : -1;
+    if (k > 3 && k < n - 3) { tailPiece(g, R, sp0, 0, k + 2, false); tailPiece(g, R, sp0, k - 1, n, true); }
+    else tailPiece(g, R, sp0, 0, n, false);
+  }
+  function tailPiece(g, R, spAll, i0, i1, joined) {
+    const N_ = spAll.length - 1, sp0 = spAll.slice(i0, i1 + 1), n = sp0.length - 1, F = (i) => (i0 + i) / N_;
+    const rad = (i) => tailRad(F(i));
     const nrm = (i) => { const a = sp0[Math.max(0, i - 1)], b = sp0[Math.min(n, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1; return [-dy / d, dx / d]; };
-    const rr = rng(s(61)), LK = Array.from({ length: 2 * n + 2 }, () => rr.range(0.3, 1));
-    const lock = (i, side) => { const k = (i + side * 1.7) / 4.2, j = Math.floor(k), u = k - j; return Math.sin(Math.PI * u) ** 0.8 * LK[(j * 2 + side) % LK.length]; };
+    const rr = rng(s(61)), LK = Array.from({ length: 2 * N_ + 2 }, () => rr.range(0.3, 1));
+    const lock = (i, side) => { const k = (i0 + i + side * 1.7) / 4.2, j = Math.floor(k), u = k - j; return Math.sin(Math.PI * u) ** 0.8 * LK[(j * 2 + side) % LK.length]; };
     const left = [], right = [];
-    for (let i = 0; i <= n; i++) { const f = i / n, q = sp0[i], N = nrm(i), r0 = rad(f), lean = 0.4;
-      const hl = r0 + 4.5 * lock(i, 0), hr = r0 + 4.5 * lock(i, 1), T = [N[1], -N[0]];
-      left.push([q[0] + N[0] * hl - T[0] * lean * 6 * lock(i, 0), q[1] + N[1] * hl - T[1] * lean * 6 * lock(i, 0)]);
-      right.push([q[0] - N[0] * hr - T[0] * lean * 6 * lock(i, 1), q[1] - N[1] * hr - T[1] * lean * 6 * lock(i, 1)]); }
-    const e = sp0[n], d = nrm(n), T = [d[1], -d[0]], cap = [];   // the rounded fluffy tip
-    for (let k = 1; k < 8; k++) { const a = Math.PI * k / 8, rT = rad(1) + 4 * Math.sin(k * 1.7) ** 2; cap.push([e[0] + d[0] * Math.cos(a) * rT + T[0] * Math.sin(a) * rT, e[1] + d[1] * Math.cos(a) * rT + T[1] * Math.sin(a) * rT]); }
-    const b0 = sp0[0], d0 = nrm(0), T0 = [d0[1], -d0[0]], cap0 = [];   // a rounded base too (it shows when the tail wraps in front)
-    for (let k = 1; k < 8; k++) { const a = Math.PI * k / 8, rB = rad(0) * 0.95; cap0.push([b0[0] - d0[0] * Math.cos(a) * rB - T0[0] * Math.sin(a) * rB, b0[1] - d0[1] * Math.cos(a) * rB - T0[1] * Math.sin(a) * rB]); }
+    for (let i = 0; i <= n; i++) { const q = sp0[i], N = nrm(i), r0 = rad(i), lean = 0.4;
+      const hl = r0 + 7 * lock(i, 0), hr = r0 + 7 * lock(i, 1), T = [N[1], -N[0]];
+      left.push([q[0] + N[0] * hl - T[0] * lean * 9 * lock(i, 0), q[1] + N[1] * hl - T[1] * lean * 9 * lock(i, 0)]);
+      right.push([q[0] - N[0] * hr - T[0] * lean * 9 * lock(i, 1), q[1] - N[1] * hr - T[1] * lean * 9 * lock(i, 1)]); }
+    const e = sp0[n], d = nrm(n), Tn = (() => { const a = sp0[n - 1], dx = e[0] - a[0], dy = e[1] - a[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; })(), cap = [];
+    for (let k = 1; k < 12; k++) { const a = Math.PI * k / 12, rT = rad(n) * 1.05 + (i1 === N_ ? 3 * Math.sin(k * 1.7) ** 2 : 0); // the round fluffy tip (a half disc beyond the end)
+      cap.push([e[0] + d[0] * Math.cos(a) * rT + Tn[0] * Math.sin(a) * rT, e[1] + d[1] * Math.cos(a) * rT + Tn[1] * Math.sin(a) * rT]); }
+    const b0 = sp0[0], d0 = nrm(0), T0 = (() => { const a = sp0[1], dx = a[0] - b0[0], dy = a[1] - b0[1], l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; })(), cap0 = [];
+    for (let k = 1; k < 10; k++) { const a = Math.PI * k / 10, rB = rad(0) * 0.95; cap0.push([b0[0] - d0[0] * Math.cos(a) * rB - T0[0] * Math.sin(a) * rB, b0[1] - d0[1] * Math.cos(a) * rB - T0[1] * Math.sin(a) * rB]); }
     const ring = left.concat(cap, right.reverse(), cap0);
-    const base = sp0[0], rb = rad(0) * 1.1;
-    g.save(); g.beginPath(); g.rect(-3000, -3000, 6000, 6000); g.arc(base[0], base[1], rb, 0, TAU); g.clip('evenodd');
-    penLine(g, ring, { closed: true, color: INK, w: 2.4, alpha: 0.62, seed: s(21), weight: (u) => 0.3 + 0.75 * Math.max(0, Math.sin(u * TAU * 7 + 0.4)) });
+    // no ink across the root (it grows out of the body) nor across a join with the other piece; a piece that ends at a
+    // join has no ink round that end either (the other piece covers it)
+    const hide = [[sp0[0], rad(0) * 1.1]]; if (i1 !== N_) hide.push([e, rad(n) * 1.15]);
+    g.save(); g.beginPath(); g.rect(-3000, -3000, 6000, 6000); for (const [c, r] of hide) { g.moveTo(c[0] + r, c[1]); g.arc(c[0], c[1], r, 0, TAU); } g.clip('evenodd');
+    penLine(g, ring, { closed: true, color: INK, w: 2.4, alpha: 0.62, seed: s(21) + i0, weight: (u) => 0.3 + 0.75 * Math.max(0, Math.sin(u * TAU * 7 + 0.4)) });
     g.restore();
     g.save(); path(g, ring); g.clip(); fieldAt(g, R);
-    for (let i = 3; i < n; i += 4) { const a = sp0[i - 1], b = sp0[i + 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]); g.save(); g.translate(sp0[i][0], sp0[i][1]); g.rotate(ang); pool(g, 0, 0, 7, rad(i / n) * 1.15, C.deep, 0.5); g.restore(); } // soft tabby bands
-    pool(g, e[0], e[1], 16, 16, C.deep, 0.35);
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(58,42,30,0.13)'; g.lineWidth = 22; g.beginPath(); sp0.forEach((q, i) => { const N = nrm(i), o = rad(i / n) * 0.6; const x = q[0] - N[0] * o, y = q[1] - N[1] * o; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-    g.strokeStyle = 'rgba(255,246,226,0.18)'; g.lineWidth = 12; g.beginPath(); sp0.forEach((q, i) => { const N = nrm(i), o = rad(i / n) * 0.45; const x = q[0] + N[0] * o, y = q[1] + N[1] * o; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.lineJoin = 'round';
+    // round form: a darker underside and a light top, each following the tail's own width
+    // (butt-ended strokes, each on the side of the tail that faces down the screen there: no dark overlaps where it bends)
+    g.lineCap = 'butt'; g.filter = 'blur(5px)';
+    const side = (o, col, wk) => { for (let i = 0; i < n - 2; i++) { const N0 = nrm(i), N1 = nrm(i + 1), r = rad(i), u0 = N0[1] >= 0 ? 1 : -1, u1 = N1[1] >= 0 ? 1 : -1;
+      if (u0 !== u1) continue;
+      g.strokeStyle = col; g.lineWidth = r * wk; g.beginPath(); g.moveTo(sp0[i][0] + N0[0] * r * o * u0, sp0[i][1] + N0[1] * r * o * u0); g.lineTo(sp0[i + 1][0] + N1[0] * r * o * u1, sp0[i + 1][1] + N1[1] * r * o * u1); g.stroke(); } };
+    side(-0.55, 'rgba(255,246,226,0.3)', 0.6);
+    side(0.6, 'rgba(70,44,26,0.2)', 0.8);
+    side(0.86, 'rgba(70,44,26,0.08)', 0.32);
+    g.lineCap = 'round'; g.filter = 'none';
+    // tabby bands: as strong as the body's stripes (same colour, width and wash), each curving round the tail's form;
+    // spaced along the WHOLE tail (so the two pieces' bands line up)
+    const step = Math.max(3, Math.round(N_ / 7));
+    for (let gi = Math.round(step * 0.8); gi < N_ - 1; gi += step) { const i = gi - i0; if (i < 1 || i > n - 1) continue;
+      const f = F(i), q = sp0[i], N = nrm(i), r = rad(i) * 1.05, T = [N[1], -N[0]];
+      penLine(g, [[q[0] + N[0] * r, q[1] + N[1] * r], [q[0] + T[0] * r * 0.28, q[1] + T[1] * r * 0.28], [q[0] - N[0] * r, q[1] - N[1] * r]], { color: C.deep, w: lerp(14, 9, f), alpha: 0.45, weight: (u) => Math.sin(Math.PI * Math.min(1, u * 1.05)), seed: 40 + gi }); }
+    if (i1 === N_) pool(g, e[0], e[1], 10, 10, C.deep, 0.18);
     g.restore();
-    furEdge(g, ring, { color: shade(C.fur, 0.12), count: 70, len: 9, width: 1.4, alpha: 0.7, seed: s(60), inner: 0.35 });
-    furEdge(g, ring, { color: tint(C.fur, 0.25), count: 25, len: 8, width: 1.6, alpha: 0.5, seed: s(62), inner: 0.4 });
+    const furOk = (x, y) => i1 !== N_ && Math.hypot(x - e[0], y - e[1]) < rad(n) * 1.2;
+    furEdge(g, ring, { color: shade(C.fur, 0.12), count: Math.round(150 * n / N_) + 10, len: 9, width: 1.4, alpha: 0.7, seed: s(60) + i0, inner: 0.35, skip: furOk });
+    furEdge(g, ring, { color: tint(C.fur, 0.25), count: Math.round(60 * n / N_) + 4, len: 8, width: 1.6, alpha: 0.5, seed: s(62) + i0, inner: 0.4, skip: furOk });
   }
   function drawBody(g, R) {
     const ck = R.pb.curlK, belly = (x, y) => clamp(y / 60) * (1 - 0.5 * ck);
@@ -655,25 +723,28 @@ export function makeMarmalade3(res = 1, seed = 61) {
   }
 
   // where the tail comes out from behind the body: the first point (fractional, so it slides smoothly) that is down on the
-  // ground (it lands behind the hip, outside the body, then sweeps round the front along the ground); returns a clip region
-  // covering the grounded run of the tail from there (to the tip, or to where it lifts off again), or null
+  // cushion and OUTSIDE the body's own fluffy silhouette. From there on it is painted again in front: for the first tail-
+  // width only where it is outside the silhouette (so it is seen to come from behind his haunch at the body's own furry
+  // outline: no straight cut), and beyond that wholly (lying across his front). Clips are chains of discs (round).
+  function bodyFluffRing(R) { const ck = R.pb.curlK, belly = (x, y) => clamp(y / 60) * (1 - 0.5 * ck);
+    return fluff(unionRing(R.spheres), (x, y) => 3 + 5 * belly(x, y) + 2 * clamp(-y / 60), s(70), { n: 80, lean: 0.55 }); }
   function tailFrontRegion(R) {
-    const T = R.tail, n = T.length - 1;
-    const ht = (i) => T.floor - T.P3[i][1], score = (i) => (44 - ht(i)) / 44;
+    const T = R.tail, n = T.length - 1, body = bodyFluffRing(R).map(([x, y]) => [x + R.bodyC.x, y + R.bodyC.y]);
+    const inside = (x, y) => { let c = false; for (let i = 0, j = body.length - 1; i < body.length; j = i++) { const a = body[i], b = body[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    const dist = (x, y) => { let m = 1e9; for (const q of body) m = Math.min(m, Math.hypot(q[0] - x, q[1] - y)); return inside(x, y) ? -m : m; };
+    const ht = (i) => T.floor - T.P3[i][1], score = (i) => Math.min((60 - ht(i)) / 60, Math.max((dist(T[i].x, T[i].y) + 0.8 * tailRad(i / n)) / 20, (T[i].d - R.bodyC.d - 95) / 20));   // its lower part shows below the outline (or, seen from the front, it is nearer than his chest)
     let prev = score(0), i0 = -1, u = 0;
     if (prev > 0) { i0 = 0; } else for (let i = 1; i <= n; i++) { const c = score(i); if (c > 0) { i0 = i; u = prev / (prev - c); break; } prev = c; }
     if (i0 < 0) return null;
-    let i1 = n; for (let i = i0 + 1; i <= n; i++) if (ht(i) > 100) { i1 = i - 1; break; }   // where it lifts off the ground again
-    const P = (i) => [T[i].x, T[i].y], W = 64, pts = [];
-    const start = i0 === 0 ? P(0) : [lerp(T[i0 - 1].x, T[i0].x, u), lerp(T[i0 - 1].y, T[i0].y, u)];
-    const chain = [start]; for (let i = i0; i <= i1; i++) chain.push(P(i));
-    // a band W wide either side of the chain, its start edge square across the tail, and a round end beyond the tip
-    const L = [], Rr = [];
-    for (let i = 0; i < chain.length; i++) { const a = chain[Math.max(0, i - 1)], b = chain[Math.min(chain.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, N = [-dy / d * W, dx / d * W];
-      L.push([chain[i][0] + N[0], chain[i][1] + N[1]]); Rr.push([chain[i][0] - N[0], chain[i][1] - N[1]]); }
-    const e = chain[chain.length - 1], cap = []; for (let k = 0; k <= 16; k++) { const a = TAU * k / 16; cap.push([e[0] + W * Math.cos(a), e[1] + W * Math.sin(a)]); }
-    pts.push(...L, ...cap, ...Rr.reverse());
-    return pts;
+    let i1 = n; for (let i = i0 + 1; i <= n; i++) if (ht(i) > 110) { i1 = i - 1; break; }
+    const f0 = Math.max(0, (i0 - 1 + u) / n), at = (f) => { const x = f * n, i = Math.min(n - 1, Math.floor(x)), k = x - i; return [lerp(T[i].x, T[i + 1].x, k), lerp(T[i].y, T[i + 1].y, k)]; };
+    // the first tail-width of chain (by screen length) after the crossing
+    let L = 0, fK = f0, pr = at(f0); const W0 = 2 * tailRad(f0);
+    for (let f = f0; f <= i1 / n; f += 0.005) { const q = at(f); L += Math.hypot(q[0] - pr[0], q[1] - pr[1]); pr = q; fK = f; if (L >= W0) break; }
+    const discs = (fa, fb) => { const o = []; for (let f = fa; f <= fb + 1e-6; f += 0.006) o.push([...at(Math.min(1, f)), tailRad(f) + 16]); return o; };
+    const near = discs(Math.max(0, f0 - 0.05), fK), far = fK < i1 / n ? discs(fK, i1 / n) : [];
+    if (i1 === n) far.push([T[n].x, T[n].y, tailRad(1) + 22]);
+    return { near, far, body };
   }
 
   function paint(g, R) {
@@ -686,7 +757,9 @@ export function makeMarmalade3(res = 1, seed = 61) {
     for (const L of far) drawLeg(g, R, L, true);
     drawBody(g, R);
     for (const L of near) drawLeg(g, R, L, false);
-    if (front) { g.save(); path(g, front); g.clip(); drawTail(g, R); g.restore(); }
+    if (front) { const discs = (D) => { g.beginPath(); for (const [x, y, r] of D) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); } };
+      g.save(); discs(front.near); g.clip(); path(g, front.body); g.rect(-3000, -3000, 6000, 6000); g.clip('evenodd'); drawTail(g, R); g.restore();
+      if (front.far.length) { g.save(); discs(front.far); g.clip(); drawTail(g, R); g.restore(); } }
     drawRuff(g, R);
     drawHead(g, R);
     drawZs(g, R);
