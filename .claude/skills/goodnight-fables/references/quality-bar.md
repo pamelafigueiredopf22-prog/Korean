@@ -85,6 +85,8 @@ Check for it explicitly.
   tongue curled up, ears eased back, ideally the front-leg stretch. A round "O" on a level head reads as shouting.
 - **Parts never go see-through.** Ears, tails and props stay fully opaque in every phase; no crossfades or alpha on
   moving parts (owner: the puppy's ears "become kind of transparent when they move").
+  Paired parts never vanish either: both ears always show, the far one peeking behind the near one with a minimum
+  width, never hidden when edge-on (owner: "one of its ears disappears").
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
