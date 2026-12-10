@@ -14,6 +14,9 @@ import { makeCatRig } from '../../engine/characters/cat3.js';
 import { COUNTRY, TOWN, POSE } from './mice.js';
 import { PUP, makePuppy, baked } from './puppy.js';
 import { drawMaid } from './maid.js';
+import { makeCat2, CAT2, YAWN } from './cat2.js';
+import { makeCousin3 } from '../../engine/characters/cousins3.js';
+import { drawCushion, CUSHION_TOP } from '../../engine/characters/cat3.js';
 const SHEET = new URLSearchParams(location.search).get('s') || 'country';
 const g = document.getElementById('c').getContext('2d');
 await document.fonts.load('30px Fell');
@@ -114,6 +117,41 @@ function catSheet() {
     label('pads in (sleepy eyes)', 330, gy + 36, 20); label('a big yawn', 930, gy + 36, 20); label('asleep on a cushion', 1530, gy + 36, 20);
   });
 }
+// ---- the new cat, round 2 (Marmalade rejected: 'fat under instead of a neck, not fluffy, the yawn doesn't read')
+let C2 = {}, MOUSE;
+const wrap = (txt, x, y, w, size, col) => { g.save(); g.font = `italic ${size}px Fell, serif`; let line = '', yy = y; for (const wd of txt.split(' ')) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { label(line, x, yy, size, 'left', col); line = wd; yy += size * 1.25; } else line = t; } if (line) label(line, x, yy, size, 'left', col); g.restore(); };
+const SLEEPY = { lid: 0.7 };
+function cat2Sheet() {
+  label('The new cat: three options for a big, sleepy, ginger house cat (side, sitting 3/4 with a country mouse at scale, sleepy face, asleep on the cushion)', 960, 34, 24);
+  KEYS.forEach((k, i) => {
+    const y0 = 56 + i * 340, gy = y0 + 300, c = C2[k], S = 0.72;
+    if (i) { g.save(); g.strokeStyle = 'rgba(90,70,50,0.22)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, y0 - 6); g.lineTo(1900, y0 - 6); g.stroke(); g.restore(); }
+    label(CAT2[k].name, 24, y0 + 40, 23, 'left'); wrap(CAT2[k].note, 24, y0 + 74, 270, 17, '#6a5848');
+    ground(310, 1040, gy);
+    at(540, gy, S, () => { c.shadow(g, 230); c.side(g, SLEEPY); });
+    at(830, gy, S, () => { c.shadow(g, 170); c.sit(g, SLEEPY); });
+    at(1018, gy, S, () => { MOUSE.shadow(g, {}); MOUSE.draw(g, { t: T0, life: 0, noBlink: true, headTurn: 0.1 }); });
+    label('side', 540, gy + 24, 17); label('sitting, 3/4', 820, gy + 24, 17); label('mouse', 1018, gy + 24, 17);
+    box(1060, y0 + 14, 270, 296, () => at(1195, y0 + 168, 1.3, () => c.head(g, SLEEPY, 0.12)));
+    label('sleepy face', 1195, gy + 24, 17);
+    const cx = 1620, s = 0.62;
+    at(cx, gy, s, () => { drawCushion(g, 0, 0, 1, 'back'); g.translate(0, -CUSHION_TOP); c.curl(g, {}); g.translate(0, CUSHION_TOP); drawCushion(g, 0, 0, 1, 'front'); });
+    label('curled asleep on the velvet cushion', cx, gy + 24, 17);
+  });
+}
+function cat2YawnSheet() {
+  label('The yawn (the hard test): big, then four phases with the front-leg stretch  ·  head up and back, eyes screwed shut, a tall open mouth, tongue curled', 960, 34, 23);
+  const PH = [[0, 'sleepy'], [0.3, 'stretching'], [0.56, 'the big yawn'], [0.9, 'closing, contented']];
+  KEYS.forEach((k, i) => {
+    const y0 = 56 + i * 340, gy = y0 + 300, c = C2[k];
+    if (i) { g.save(); g.strokeStyle = 'rgba(90,70,50,0.22)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, y0 - 6); g.lineTo(1900, y0 - 6); g.stroke(); g.restore(); }
+    label(CAT2[k].name, 24, y0 + 40, 23, 'left');
+    box(24, y0 + 56, 330, 270, () => at(189, y0 + 178, 1.22, () => c.head(g, YAWN(0.56), 0.1)));
+    box(370, y0 + 14, 290, 312, () => at(515, y0 + 160, 1.15, () => c.head(g, YAWN(0.56), 0.55)));
+    ground(690, 1900, gy);
+    PH.forEach(([u, nm], j) => { const x = 880 + j * 300; at(x, gy, 0.52, () => { c.shadow(g, 230); c.side(g, YAWN(u)); }); label(nm, x - 20, gy + 24, 17); });
+  });
+}
 function scaleSheet() {
   label('Scale: the mice beside the puppy and Marmalade  ·  the maid shown only at mouse level', 960, 48, 30);
   const gy = 900, S = 0.78;
@@ -142,8 +180,9 @@ window.FABLE = {
     for (const k of KEYS) { M.country[k] = makeMouseRig(2, 61 + KEYS.indexOf(k), COUNTRY[k]); M.town[k] = makeMouseRig(2, 64 + KEYS.indexOf(k), TOWN[k]); }
     if (SHEET === 'mice') HERO = makeMouse3(2);
     if (SHEET === 'cat' || SHEET === 'scale') CAT = makeCatRig(2);
+    if (SHEET.startsWith('cat2')) { for (const k of KEYS) C2[k] = makeCat2(CAT2[k], 2); MOUSE = makeCousin3(2, 61, { who: 'country' }); }
     if (SHEET === 'puppy' || SHEET === 'scale') for (const k of KEYS) PUPS[k] = makePuppy(PUP[k], 2);
   },
-  frame: () => { g.drawImage(P, 0, 0); ({ country: () => mouseSheet('country'), town: () => mouseSheet('town'), mice: miceSheet, puppy: puppySheet, cat: catSheet, scale: scaleSheet })[SHEET](); },
+  frame: () => { g.drawImage(P, 0, 0); ({ country: () => mouseSheet('country'), town: () => mouseSheet('town'), mice: miceSheet, puppy: puppySheet, cat: catSheet, scale: scaleSheet, cat2: cat2Sheet, 'cat2-yawn': cat2YawnSheet })[SHEET](); },
 };
 </script></body></html>
