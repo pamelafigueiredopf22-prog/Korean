@@ -7,6 +7,8 @@
 //
 //   const m = makeMouseRig(res, seed, outfit)     outfit: an object or the name of a preset in OUTFITS
 //                                                   ('elder', 'young', 'mother', 'baby', 'plump', 'shy', 'granny', 'plain')
+//                                                   optional extras: earScale, tailScale (length), tailW (root width),
+//                                                   paintProfile(g, s) / paintFront(g, s) paint extra clothes on the body sprites
 //   m.draw(g, st)                    one pose (a plain state object, see below)
 //   m.drawAt(g, poseFn, t, o)        draw with FOLLOW-THROUGH: poseFn(t) -> state. Each body part samples the recent
 //                                    past of poseFn through its own damped spring: the head leads, the body follows,
@@ -458,10 +460,12 @@ export function makeMouseRig(res = 1, seed = 51, outfit = {}) {
   const body = furry(res, BODY, fur, s(10), { blooms: [tint(fur, 0.1), shade(fur, 0.1)], hatch: 60, fur: 30, paint: (g) => {
     glaze(g, BODY, 26, -60, 12, 40, belly, 0.8);
     paintClothesProfile(g, O, s);
+    if (O.paintProfile) O.paintProfile(g, s);
   } });
   const fbody = furry(res, FBODY, fur, s(70), { blooms: [tint(fur, 0.1), shade(fur, 0.1)], hatch: 60, fur: 30, sdy: -5, paint: (g) => {
     glaze(g, FBODY, 0, -58, 24, 44, belly, 0.85);
     paintClothesFront(g, O, s);
+    if (O.paintFront) O.paintFront(g, s);
   } });
   const skull = furry(res, SKULL, fur, s(20), { blooms: [tint(fur, 0.1)], hatch: 34, fur: 22, sdy: -6, paint: (g) => {
     if (muz) glaze(g, SKULL, 20, 14, 22, 16, muz, 0.7);
@@ -682,7 +686,7 @@ export function makeMouseRig(res = 1, seed = 51, outfit = {}) {
     const shapes = tails.map((x) => tailShape(x.P));
     const M = bodyMat(pb);
     const root = M(TAIL_ROOT);
-    const ds = TAIL_L / TAIL_N;
+    const ds = TAIL_L * (O.tailScale || 1) / TAIL_N;
     const pts3 = [[root[0], root[1], 0]];
     let p = [root[0], root[1]];
     for (let i = 0; i < TAIL_N; i++) {
@@ -778,7 +782,7 @@ export function makeMouseRig(res = 1, seed = 51, outfit = {}) {
   }
   function drawTail(g, R, front) {
     const pts = R.tail.pts.map((p) => [p[0], p[1]]);
-    if (!front) { taper(g, pts, 7, 2, pink, { shade: '#b87a74', light: '#f8d8d0', inkW: 1.2, inkA: 0.6 }); return; }
+    if (!front) { taper(g, pts, 7 * (O.tailW || 1), 2, pink, { shade: '#b87a74', light: '#f8d8d0', inkW: 1.2, inkA: 0.6 }); return; }
     // asleep, the wrapped end of the tail lies in front of the curled body
     const w = clamp((R.tail.wrap - 0.35) / 0.4);
     if (w <= 0) return;
@@ -836,7 +840,7 @@ export function makeMouseRig(res = 1, seed = 51, outfit = {}) {
         g.beginPath(); g.rect(-200, -200, 400, 400);
         g.ellipse(0, 0, 40 * Math.abs(skx) * occ, 33 * occ, 0, 0, 7); g.clip('evenodd');
       }
-      g.translate(X, Y); g.rotate(r); g.scale(sg * sc, sc); drawSprite(g, ear);
+      g.translate(X, Y); g.rotate(r); const es = O.earScale || 1; g.scale(sg * sc * es, sc * es); drawSprite(g, ear);
       g.restore();
     };
     whiskers(-1);

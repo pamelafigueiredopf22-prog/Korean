@@ -1,0 +1,149 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Town Mouse and Country Mouse: character design gate, round 1 (stills only):
+//   PAGE='../_tcm/design.html?s=country' node tools/render.js town-and-country-mouse --stills 0
+//     s = country | town | mice | puppy | cat | scale
+//   -> build/town-and-country-mouse/stills/t000000.jpg  (copy to build/_tcm/<s>.jpg)
+import { paper, wash, pool, smooth, penLine, rgba, shade, ellipse } from '../../engine/watercolor.js';
+import { INK } from '../../engine/characters/kit.js';
+import { makeMouseRig } from '../../engine/characters/mice3.js';
+import { makeMouse3 } from '../../engine/characters/mouse3.js';
+import { makeCatRig } from '../../engine/characters/cat3.js';
+import { COUNTRY, TOWN, POSE } from './mice.js';
+import { PUP, makePuppy, baked } from './puppy.js';
+import { drawMaid } from './maid.js';
+const SHEET = new URLSearchParams(location.search).get('s') || 'country';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const label = (s, x, y, size = 24, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
+const at = (x, y, s, fn, face = 1) => { g.save(); g.translate(x, y); g.scale(face * s, s); fn(); g.restore(); };
+const rule = (x, y0 = 30, y1 = 1050, a = 0.22) => { g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.restore(); };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const box = (x, y, w, h, fn, a = 0.25) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); fn(); g.restore(); g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+let P, M = {}, HERO, CAT, PUPS = {};
+const KEYS = ['A', 'B', 'C'];
+const T0 = 2.2;
+// the mice: profile 3/4 (head turned toward us), the front view (turn 0.5, head squared to us), expressions
+const V34 = { headTurn: 0.06 }, VF = { turn: 0.5, headTurn: -0.3 };
+const ST = (k, extra = {}) => ({ t: T0, life: 0, noBlink: true, ...POSE[k], ...extra });
+const EXPR = { happy: { happy: 1, smile: 1, mouth: 0.25, turn: 0.5, headTurn: -0.3, earsBack: 0 }, surprised: { eyeBig: 1, browUp: 1, mouth: 0.55, smile: 0.15, headTurn: 0.06, earsBack: -0.3 } };
+
+function mouseSheet(kind) {
+  const OPT = kind === 'country' ? COUNTRY : TOWN;
+  label(kind === 'country' ? 'The Country Mouse (she): three options  (side view, front view, two expressions)' : 'The Town Mouse (he): three options  (side view, front view, two expressions)', 30, 46, 32, 'left');
+  KEYS.forEach((k, i) => {
+    const x0 = i * 640, m = M[kind][k], gy = 610, S = 1.75;
+    if (i) rule(x0, 70, 1050);
+    label(OPT[k].name, x0 + 320, 100, 27);
+    label(OPT[k].note, x0 + 320, 132, 19, 'center', '#6a5848');
+    ground(x0 + 30, x0 + 610, gy);
+    at(x0 + 215, gy, S, () => { m.shadow(g, {}); m.draw(g, ST(kind, V34)); });
+    at(x0 + 470, gy, S, () => { m.shadow(g, {}); m.draw(g, ST(kind, VF)); });
+    label('side', x0 + 215, gy + 42, 20); label('front', x0 + 470, gy + 42, 20);
+    Object.entries(EXPR).forEach(([nm, ex], j) => {
+      const bx = x0 + 50 + j * 280, by = 680, W = 260, H = 330, K = 2.3, st = ST(kind, ex);
+      const h = m.headAt(() => st, T0, { x: 0, y: 0, scale: K });
+      const dx = nm === 'surprised' ? 60 : 0;
+      box(bx, by, W, H, () => at(bx + W / 2 + dx - h.x, by + 160 - h.y, K, () => m.draw(g, st)));
+      label(nm === 'happy' ? 'happy (front)' : 'surprised (side)', bx + W / 2, by + H + 28, 21);
+    });
+  });
+}
+function miceSheet() {
+  label('The cousins side by side, front view, at the same scale (and the series hero mouse3, for comparison)', 960, 50, 30);
+  const gy = 760, S = 1.55;
+  KEYS.forEach((k, i) => {
+    const cx = 250 + i * 520;
+    if (i) rule(cx - 260, 90, 1000, 0.18);
+    ground(cx - 230, cx + 230, gy);
+    at(cx - 100, gy, S, () => { M.country[k].shadow(g, {}); M.country[k].draw(g, ST('country', { ...VF, headTurn: -0.36, happy: 1, smile: 0.9 })); });
+    at(cx + 100, gy, S, () => { M.town[k].shadow(g, {}); M.town[k].draw(g, ST('town', { ...VF, headTurn: -0.24 })); }, -1);
+    label(`country ${k}  +  town ${k}`, cx, gy + 60, 27);
+    label('(any country option goes with any town option)', cx, gy + 92, 18, 'center', '#6a5848');
+  });
+  rule(1560, 90, 1000, 0.18);
+  ground(1600, 1890, gy);
+  at(1745, gy, S, () => { HERO.shadow(g, {}); HERO.draw(g, { t: T0, life: 0, noBlink: true, ...VF }); });
+  label('mouse3 (Lion and the Mouse)', 1745, gy + 60, 24);
+  label('grey-taupe, big ears, rust scarf', 1745, gy + 92, 18, 'center', '#6a5848');
+}
+function puppySheet() {
+  label('The puppy: three options  (3/4 view, front face, "woof!")  — bouncy, flappy, never menacing', 30, 46, 32, 'left');
+  KEYS.forEach((k, i) => {
+    const x0 = i * 640, p = PUPS[k], gy = 600;
+    if (i) rule(x0, 70, 1050);
+    label(PUP[k].name, x0 + 320, 100, 27);
+    label(PUP[k].note, x0 + 320, 132, 19, 'center', '#6a5848');
+    ground(x0 + 40, x0 + 600, gy);
+    at(x0 + 330, gy, 1.0, () => { p.shadow(g); p.draw(g, { wag: 0.3 }, 0.55); });
+    box(x0 + 40, 670, 270, 330, () => at(x0 + 175, 820, 1.0, () => p.drawHead(g, {}, 0)));
+    box(x0 + 330, 670, 270, 330, () => at(x0 + 465, 820, 1.0, () => p.drawHead(g, { woof: 1, happy: 1 }, 0.25)));
+    label('front', x0 + 175, 1030, 21); label('"woof!"', x0 + 465, 1030, 21);
+  });
+}
+function cushion(x, y, w, col = '#a86a8a') { baked(g, 'cushion' + y, [x - w / 2 - 30, y - 80, x + w / 2 + 30, y + 20], 2, (g) => cushionRaw(g, x, y, w, col)); }
+function cushionRaw(g, x, y, w, col) {
+  const c = smooth([[x - w / 2, y], [x - w / 2 - 10, y - 30], [x - w / 2 + 20, y - 58], [x, y - 62], [x + w / 2 - 20, y - 58], [x + w / 2 + 10, y - 30], [x + w / 2, y]]);
+  wash(g, c, { color: col, opacity: 0.9, seed: 4, under: true });
+  for (const tx of [-0.25, 0.25]) { g.fillStyle = shade(col, 0.4); g.beginPath(); g.arc(x + tx * w, y - 32, 4, 0, 7); g.fill(); }
+  for (const sx of [-1, 1]) { g.fillStyle = '#e0b050'; g.beginPath(); g.arc(x + sx * (w / 2 + 6), y - 4, 6, 0, 7); g.fill(); }
+  penLine(g, c, { closed: true, w: 2, alpha: 0.7, color: INK });
+}
+const CATS = [
+  ['A  "cat3 as he is"', 'the approved cat3: ginger tabby, cream ruff, soft button eyes (half-lidded here)', 'none'],
+  ['B  "Marmalade"', 'cat3 warmed to a deeper marmalade orange with stronger stripes, the same rig', 'saturate(1.35) contrast(1.06) hue-rotate(-6deg)'],
+];
+function catSheet() {
+  label('Marmalade the cat: a ginger restyle of cat3 (no new cat built)  — padding in, a yawn, asleep on a cushion', 30, 46, 30, 'left');
+  CATS.forEach(([nm, note, filt], i) => {
+    const y0 = 80 + i * 500;
+    if (i) { g.save(); g.strokeStyle = 'rgba(90,70,50,0.22)'; g.lineWidth = 2; g.beginPath(); g.moveTo(30, y0 - 10); g.lineTo(1890, y0 - 10); g.stroke(); g.restore(); }
+    label(nm, 40, y0 + 30, 28, 'left'); label(note, 40, y0 + 62, 19, 'left', '#6a5848');
+    const gy = y0 + 440;
+    ground(40, 1880, gy);
+    g.save(); g.filter = filt;
+    at(330, gy, 0.82, () => { CAT.shadow(g, {}); CAT.draw(g, { t: T0, life: 0, noBlink: true, walk: 0.3, walkAmt: 1, eye: 0.68, smile: 0.8 }); });
+    at(930, gy, 0.82, () => { CAT.shadow(g, {}); CAT.draw(g, { t: T0, life: 0, noBlink: true, sit: 1, yawn: 0.45 }); });
+    g.restore();
+    cushion(1530, gy, 440);
+    g.save(); g.filter = filt;
+    at(1530, gy - 36, 0.82, () => CAT.draw(g, { t: T0, life: 0, noBlink: true, sleep: 1 }));
+    g.restore();
+    label('pads in (sleepy eyes)', 330, gy + 36, 20); label('a big yawn', 930, gy + 36, 20); label('asleep on a cushion', 1530, gy + 36, 20);
+  });
+}
+function scaleSheet() {
+  label('Scale: the mice beside the puppy and Marmalade  ·  the maid shown only at mouse level', 960, 48, 30);
+  const gy = 900, S = 0.78;
+  ground(30, 1190, gy);
+  at(100, gy, S, () => { M.country.A.shadow(g, {}); M.country.A.draw(g, ST('country', { headTurn: 0.06 })); }, -1);
+  at(290, gy, S, () => { M.town.A.shadow(g, {}); M.town.A.draw(g, ST('town', { headTurn: 0.06 })); });
+  at(520, gy, S, () => { PUPS.A.shadow(g); PUPS.A.draw(g, { wag: 0.3 }, 0.55); });
+  at(940, gy, S, () => { CAT.shadow(g, {}); CAT.draw(g, { t: T0, life: 0, noBlink: true, eye: 0.68, smile: 0.8 }); });
+  label('the mice', 190, gy + 40, 22); label('puppy (option A)', 520, gy + 40, 22); label('Marmalade (cat3)', 940, gy + 40, 22);
+  label('mouse ~205  ·  puppy ~320  ·  cat ~400 units tall: the puppy is a cat-sized pup, not a big dog', 610, 1010, 20, 'center', '#6a5848');
+  rule(1220, 90, 1050, 0.22);
+  box(1250, 100, 640, 880, () => {
+    const fl = 860;
+    g.fillStyle = 'rgba(214,190,150,0.35)'; g.fillRect(1250, fl, 640, 140);
+    drawMaid(g, 1250, 100, 640, fl);
+    at(1770, fl, 0.78, () => { M.town.A.shadow(g, {}); M.town.A.draw(g, ST('town', EXPR.surprised)); });
+    at(1850, fl, 0.78, () => { M.country.A.shadow(g, {}); M.country.A.draw(g, ST('country', EXPR.surprised)); });
+  });
+  label('the maid: just a skirt hem, apron, shoes and a sweeping broom', 1570, 1015, 20);
+  label('(never a full person; she sweeps the mice out of the pantry)', 1570, 1042, 18, 'center', '#6a5848');
+}
+window.FABLE = {
+  setup: async () => {
+    P = paper();
+    M.country = {}; M.town = {};
+    for (const k of KEYS) { M.country[k] = makeMouseRig(2, 61 + KEYS.indexOf(k), COUNTRY[k]); M.town[k] = makeMouseRig(2, 64 + KEYS.indexOf(k), TOWN[k]); }
+    if (SHEET === 'mice') HERO = makeMouse3(2);
+    if (SHEET === 'cat' || SHEET === 'scale') CAT = makeCatRig(2);
+    if (SHEET === 'puppy' || SHEET === 'scale') for (const k of KEYS) PUPS[k] = makePuppy(PUP[k], 2);
+  },
+  frame: () => { g.drawImage(P, 0, 0); ({ country: () => mouseSheet('country'), town: () => mouseSheet('town'), mice: miceSheet, puppy: puppySheet, cat: catSheet, scale: scaleSheet })[SHEET](); },
+};
+</script></body></html>
