@@ -78,9 +78,11 @@
 //              think      thinking hard: paw on the chin, the other under the elbow (adds thoughtful)
 //              hug        both arms forward round a partner, leaning in, nose to nose (see only: 'nearArm')
 //              sit        sitting on the ground, feet out in front, tail round
-//              curl       asleep LIKE A LITTLE PERSON: lying on her side facing us, head on a pillow (drawn by the
-//                         rig), paws under her cheek, knees tucked, tail curled over; blanket 0..1 draws a thistledown
-//                         coverlet over her. Hold it (cut or dissolve into it); add sleep: 1 for closed eyes.
+//              curl       asleep LIKE A LITTLE PERSON, head on a pillow (drawn by the rig). blanket 1 (default):
+//                         tucked in: the coverlet shows her curled body (hip hump, knees drawn up) and breathes, head in
+//                         3/4 cheek-down on the pillow with happy closed eyes, paws on the coverlet's cuff by her chin,
+//                         tail tip curling out at the foot end. blanket 0: lying on her side uncovered. Hold it (cut or
+//                         dissolve into it).
 //              yawn (phase), nod, shake, listen, toes, ceiling (as mice3)
 import { wash, pool, ellipse, smooth, bbox, sprite, drawSprite, shadeEdge, glaze, furEdge, rgba, shade, tint, mix, clamp, lerp, ease,
   penLine, hatch, looseWash, blooms, soften, path, rng } from '../watercolor.js';
@@ -284,7 +286,32 @@ function bakeBed(res, seed) {
     for (let x = -26; x <= 26; x += 13) { g.fillStyle = 'rgba(200,150,160,0.5)'; g.beginPath(); g.arc(x, -15, 2.4, 0, TAU); g.fill(); } // little sprigs
     penLine(g, PL, { closed: true, w: 1.4, alpha: 0.65, color: INK });
   }, { granulate: false });
-  return { blanket, pillow };
+  // the tucked-in coverlet: it takes the shape of her curled body underneath (shoulder, a little dip at the waist, the hip
+  // hump, the knees drawn up towards her chest, the feet tucked at the far end); its cuff is turned down under her chin
+  const TK = smooth([[44, -4], [46, -40], [38, -62], [24, -72], [6, -70], [-14, -74], [-34, -86], [-56, -94], [-80, -88],
+    [-100, -68], [-114, -44], [-118, -18], [-110, 2], [-50, 5], [10, 4]]);
+  const tucked = sprite(bbox(TK), res, (g) => {
+    wash(g, TK, { color: '#f6f0e4', opacity: 1, under: PAPER, seed: seed + 7 });
+    g.save(); path(g, TK); g.clip();
+    // a soft lilac shadow in the fold in front of the drawn-up thigh, and light on the top of the hip
+    const sh = smooth([[-66, -84], [-46, -54], [-18, -36], [12, -28], [12, -8], [-30, -10], [-60, -36], [-80, -68]]);
+    path(g, sh); g.fillStyle = 'rgba(150,135,170,0.14)'; g.filter = 'blur(4px)'; g.fill(); g.filter = 'none';
+    const hl = g.createRadialGradient(-58, -76, 2, -58, -76, 34); hl.addColorStop(0, 'rgba(255,255,255,0.55)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hl; g.fillRect(-100, -120, 90, 90);
+    g.restore();
+    shadeEdge(g, TK, { color: '#9a8aa8', alpha: 0.3, width: 14, dy: -6 });
+    const r2 = rng(seed + 9);
+    for (let k = 0; k < 9; k++) { const x = lerp(-100, 26, r2()), y = lerp(-56, -12, r2());
+      g.strokeStyle = 'rgba(150,130,150,0.42)'; g.lineWidth = 0.7; for (let j = -3; j <= 3; j++) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + j * 2.2, y - 7 + Math.abs(j) * 0.7); g.stroke(); }
+      g.fillStyle = 'rgba(140,110,90,0.6)'; g.beginPath(); g.ellipse(x, y + 2, 1, 2, 0, 0, TAU); g.fill(); }
+    // the fold over the thigh and drawn-up knees, and the turned-down cuff under her chin
+    penLine(g, [[-66, -84], [-54, -58], [-32, -40], [-6, -32], [16, -28]], { w: 1.1, alpha: 0.4, color: '#6a5a78' });
+    penLine(g, [[-102, -50], [-88, -36], [-72, -28]], { w: 0.9, alpha: 0.3, color: '#6a5a78' });
+    penLine(g, [[44, -46], [30, -54], [14, -57], [-2, -56]], { w: 1.1, alpha: 0.45, color: '#6a5a78' });
+    furEdge(g, TK, { color: '#ffffff', count: 110, len: 4.5, width: 1.5, alpha: 0.85, seed: seed + 10 });
+    penLine(g, TK, { closed: true, w: 1.4, alpha: 0.55, color: INK });
+  }, { granulate: false });
+  return { blanket, pillow, tucked };
 }
 
 // ---------------------------------------------------------------- painting helpers
@@ -330,6 +357,22 @@ function unionRing(ells) {
   const pts = []; for (let i = 0; i < NR; i++) pts.push([Math.cos(i / NR * TAU) * cur[i], Math.sin(i / NR * TAU) * cur[i]]);
   return pts;
 }
+// the radius of a closed outline round a centre, at NB evenly spaced angles (for the body's turn blend)
+const NB = 160;
+function polarRing(shape, c) {
+  const r = new Float64Array(NB);
+  for (let i = 0; i < NB; i++) {
+    const a = i / NB * TAU, dx = Math.cos(a), dy = Math.sin(a);
+    for (let k = 0; k < shape.length; k++) {
+      const p = shape[k], q = shape[(k + 1) % shape.length], ex = q[0] - p[0], ey = q[1] - p[1], px = p[0] - c[0], py = p[1] - c[1];
+      const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-9) continue;
+      const tt = (px * ey - py * ex) / den, u = (px * dy - py * dx) / den;
+      if (tt > 0 && u >= 0 && u <= 1 && tt > r[i]) r[i] = tt;
+    }
+  }
+  return r;
+}
+const RING_P = polarRing(BODY, BC), RING_F = polarRing(FBODY, [0, BC[1]]);
 // the head model (head-local, facing right, y down, z toward the viewer at yaw 0): spheres [x, y, z, r]
 function headSpheres(cheek) {
   const L = [[0, 0, 0, CR], [-12, -1, 0, 30]];
@@ -850,12 +893,12 @@ export function makeCousin3(res = 1, seed = 61, opts = {}) {
   function spriteBent(g, spr, sway) {
     if (Math.abs(sway) < 0.05) { drawSprite(g, spr); return; }
     const res2 = spr.c.width / spr.w, yA = WAIST, y1 = spr.y0 + spr.h, top = yA - spr.y0;
-    g.drawImage(spr.c, 0, 0, spr.c.width, top * res2, spr.x0, spr.y0, spr.w, top);
     const N = 14, hh = (y1 - yA) / N;
-    for (let i = 0; i < N; i++) {
+    for (let i = N - 1; i >= 0; i--) {
       const y = yA + i * hh, u = (y + hh * 0.5 - yA) / (-12 - yA), off = sway * Math.min(1, Math.max(0, u)) ** 1.6;
       g.drawImage(spr.c, 0, (y - spr.y0) * res2, spr.c.width, (hh + 0.6) * res2, spr.x0 + off, y, spr.w, hh + 0.6);
     }
+    g.drawImage(spr.c, 0, 0, spr.c.width, (top + 1) * res2, spr.x0, spr.y0, spr.w, top + 1);   // the top last, overlapping the first strip: no hairline at the waist
   }
   const pocketBerry = (g, cx, cy, w, sc = 1) => { g.save(); g.beginPath(); g.rect(cx - 40, cy - 60, 80, 60 + 1.5); g.clip(); drawProp(g, 'blackberry', cx + w * 0.12, cy + 1.5, 0.9 * sc); g.restore(); };
 
@@ -866,9 +909,38 @@ export function makeCousin3(res = 1, seed = 61, opts = {}) {
     g.scale(-size, size);
     const F = R.front;
     if (P.spin) { const C = R.Mb(BC); g.translate(C[0] + R.rd[0], C[1] + R.rd[1] + 12); g.rotate(P.spin); g.translate(-C[0] - R.rd[0], -C[1] - R.rd[1] - 12); }
-    const bodySpace = () => { g.translate(R.rd[0], R.rd[1]); g.translate((R.cB - R.kB) * BC[0], 0); g.scale(R.kB, 1); };
-    const bodyT = () => { bodySpace(); const bp = R.Mb(BP); g.translate(bp[0], bp[1]); g.rotate(P.rot); g.scale(P.sx, P.sy); g.translate(-BP[0], -BP[1]); };
-    const frontT = () => { const C = proj3(...R.Mb(BP), 0, R.phiB, 0); g.translate(C.x + R.rd[0], C.y + R.rd[1]); g.rotate(P.rot * Math.abs(R.cB)); g.scale(F * P.sx * 1.02, P.sy); g.translate(0, -BP[1]); };
+    // THE BODY THROUGH THE TURN: one interpolated outline (side view -> front view), both paintings drawn inside it
+    // (scaled to cover it, their own edges clipped away) and crossfaded, then one fur edge and ink line on the outline:
+    // no seam line and no ghost fringe at any angle.
+    const sgB = R.cB < 0 ? -1 : 1, wfac = lerp(Math.max(Math.abs(R.cB), 0.62), 1, F);
+    const Ab = proj3(...R.Mb(BP), 0, R.phiB, 0);
+    const Tc = () => { g.translate(Ab.x + R.rd[0], Ab.y + R.rd[1]); g.rotate(P.rot * R.cB); g.scale(wfac * P.sx, P.sy); g.translate(0, -BP[1]); };
+    const bodyT = () => { Tc(); g.scale(sgB, 1); g.translate(-BC[0], 0); };   // profile painting coordinates
+    const frontT = () => { Tc(); };                                            // front painting coordinates
+    const ringB = (() => {
+      const pts = [], kp = { v: 0 }, kf = { v: 0 };
+      for (let i = 0; i < NB; i++) {
+        const a = i / NB * TAU; let ip = i;
+        if (sgB < 0) ip = Math.round(((Math.PI - a + TAU) % TAU) / TAU * NB) % NB;
+        const rp = RING_P[ip], rf = RING_F[i], r = lerp(rp, rf, F);
+        kp.v = Math.max(kp.v, r / Math.max(rp, 1)); kf.v = Math.max(kf.v, r / Math.max(rf, 1));
+        let x = Math.cos(a) * r, y = BC[1] + Math.sin(a) * r;
+        if (y > WAIST) { const u = clamp((y - WAIST) / (-12 - WAIST)); x += lerp(sgB * R.hem, 0.4 * R.hem, F) * u ** 1.6; }
+        pts.push([x, y]);
+      }
+      return { pts, kp: kp.v * 1.03, kf: kf.v * 1.03 };
+    })();
+    const drawBody = () => {
+      g.save(); Tc(); path(g, ringB.pts); g.clip();
+      if (F < 0.999) { g.save(); g.translate(0, BC[1]); g.scale(sgB * ringB.kp, ringB.kp); g.translate(-BC[0], -BC[1]); spriteBent(g, body, R.hem); g.restore(); }
+      if (F > 0.001) { g.save(); g.globalAlpha *= F; g.translate(0, BC[1]); g.scale(ringB.kf, ringB.kf); g.translate(0, -BC[1]); spriteBent(g, fbody, R.hem * 0.4); g.restore(); }
+      g.restore();
+      g.save(); Tc();
+      shadeEdge(g, ringB.pts, { color: '#3a2a1e', alpha: 0.22, width: 10, dy: -4 });
+      furEdge(g, ringB.pts, { color: fur, count: 30, len: 5, width: 1.4, alpha: 0.6, seed: s(14) });
+      penLine(g, ringB.pts, { closed: true, color: INK, w: 1.8, alpha: 0.8, seed: s(15), weight: (u) => 0.35 + 0.75 * Math.max(0, Math.sin(u * Math.PI * 2 + 1.2)) });
+      g.restore();
+    };
     const order = (a, b) => (a.d <= b.d ? [a, b] : [b, a]);
     const [footB, footF] = order(R.feet[0], R.feet[1]);
     const showFeet = st.feet !== false && !(R.raw.W.ride > 0.5);
@@ -895,13 +967,12 @@ export function makeCousin3(res = 1, seed = 61, opts = {}) {
     }
     drawTail(g, R, false);
     if (showFeet) { drawLeg(g, footB); drawLeg(g, footF); drawFoot(g, footB); }
-    g.save(); bodyT(); spriteBent(g, body, R.hem); g.restore();
-    if (F > 0.001) { g.save(); frontT(); spriteBent(g, fbody, R.hem * 0.4); g.restore(); }
+    drawBody();
     // the pocket berry (town)
     const PK = O.pocket, berryOn = PK && (st.pocketBerry > 0.5 || R.raw.A.berryIn);
     if (berryOn) {
-      if (F < 0.999) { g.save(); bodyT(); g.globalAlpha *= 1 - F; pocketBerry(g, PK.p[0], PK.p[1] - PK.h / 2, PK.w); g.restore(); }
-      if (F > 0.001) { g.save(); frontT(); g.globalAlpha *= F; pocketBerry(g, PK.fx, PK.p[1] - PK.h / 2, PK.w); g.restore(); }
+      if (F < 0.999) { g.save(); Tc(); g.translate(0, BC[1]); g.scale(sgB * ringB.kp, ringB.kp); g.translate(-BC[0], -BC[1]); g.globalAlpha *= 1 - F; pocketBerry(g, PK.p[0], PK.p[1] - PK.h / 2, PK.w); g.restore(); }
+      if (F > 0.001) { g.save(); Tc(); g.translate(0, BC[1]); g.scale(ringB.kf, ringB.kf); g.translate(0, -BC[1]); g.globalAlpha *= F; pocketBerry(g, PK.fx, PK.p[1] - PK.h / 2, PK.w); g.restore(); }
     }
     drawTail(g, R, true);
     if (showFeet) drawFoot(g, footF);
@@ -944,7 +1015,40 @@ export function makeCousin3(res = 1, seed = 61, opts = {}) {
   }
 
   // asleep LIKE A LITTLE PERSON: on her side facing us, head on the pillow, paws under her cheek, tail curled over
+  // TUCKED IN BED (curl with the coverlet): a little person asleep on her side. The coverlet shows her curled body,
+  // the head lies cheek-down on the pillow in 3/4 towards camera at her standing size, eyes in happy closed curves,
+  // ears soft, both paws resting on the coverlet's cuff by her chin, the tail tip curling out at the foot end.
+  function paintTucked(g, R, st, o) {
+    const P = R.pb, br = P.breath, t = P.tt || 0, B = bed();
+    g.save(); g.scale(-size, size);
+    g.save(); g.translate(84, 0); g.scale(1.08, 0.9); drawSprite(g, B.pillow); g.restore();
+    // the tail tip, out from under the foot end of the coverlet, curling up on the sheet
+    const tp = []; for (let i = 0; i <= 16; i++) { const u = i / 16, a = lerp(0, 4.2, u ** 1.1), rr = lerp(30, 10, u);
+      tp.push([-100 - 30 * u - Math.sin(a) * rr * 0.9, -3 - (1 - Math.cos(a)) * rr * 0.8 + 1.5 * Math.sin(t * 0.6 + u * 3) * u]); }
+    taper(g, tp, 6, 2, pink, { shade: '#b87a74', light: '#f8d8d0', inkW: 1.2, inkA: 0.6 });
+    const rise = 1.6 * br;     // the slow breathing rise of the coverlet
+    g.save(); g.translate(0, 4); g.scale(1, 1 + 0.022 * br); g.translate(0, -4); drawSprite(g, B.tucked); g.restore();
+    // the head: 3/4 towards camera, rolled cheek-down onto the pillow
+    const H = [82, -66 - rise * 0.35];
+    const hp = { ...R.head.P, haT: -0.08, roll: 0.5, eye: 0, happy: 1, sly: 0, gaze: 0, brow: 0, sad: 0, earPerk: 0, earBack: 0.55,
+      flickN: 0, flickF: 0, sniff: 0, whisk: 0.05 * Math.sin(t * 0.8), cheek: 0.2, mouth: 0, oo: 0, smile: 0.6 };
+    drawHead(g, H, hp, Math.PI * 0.3);
+    // both paws resting over the coverlet's cuff by her chin: a furry wrist from under the cuff, a pink paw with toes
+    for (const [x, y, a, far] of [[44, -50 - rise * 0.8, -0.25, 1], [46, -34 - rise * 0.6, 0.1, 0]]) {
+      g.save(); g.translate(x, y); g.rotate(a);
+      const fc = far ? shade(fur, 0.12) : fur;
+      g.fillStyle = fc; g.beginPath(); g.ellipse(-9, 3, 8, 6.5, 0, 0, TAU); g.fill();
+      g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.beginPath(); g.ellipse(-9, 3, 8, 6.5, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+      g.fillStyle = far ? shade(pink, 0.08) : pink; g.beginPath(); g.ellipse(0, 0, 7.5, 5.5, 0, 0, TAU); g.fill();
+      for (let j = -1; j <= 1; j++) { g.beginPath(); g.arc(6.5, j * 3.2, 2.1, 0, TAU); g.fill(); }
+      g.strokeStyle = rgba(INK, 0.65); g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, 7.5, 5.5, 0, -1.9, 1.9); g.stroke();
+      for (let j = -1; j <= 1; j++) { g.beginPath(); g.arc(6.5, j * 3.2, 2.1, -1.4, 1.4); g.stroke(); }
+      g.restore();
+    }
+    g.restore();
+  }
   function paintCurl(g, R, st, o) {
+    if ((st.blanket ?? 1) >= 0.99) return paintTucked(g, R, st, o);
     const P = R.pb, k = P.curl, br = P.breath, t = P.tt || 0;
     g.save(); g.scale(-size, size);
     const B = bed();
