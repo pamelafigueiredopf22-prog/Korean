@@ -267,7 +267,7 @@ function solve(st, dl = 0) {
     const u = skid, b = key(u, [[0, 0], [0.08, 1], [0.8, 1], [0.95, 0.15], [1, 0]]);
     P.braced = b; P.pitch -= b * 0.32; P.by += b * 24; P.bx -= b * 8; P.foreX += b * 52; P.hindX += b * 24; P.crouch += b * 0.6;
     P.ha += b * 0.2 + 0.08 * bell(u, 0.7, 0.95); P.nvx -= b * 10;
-    P.big += key(u, [[0, 0], [0.1, 1], [0.85, 1], [1, 0.3]]); P.oo = Math.max(P.oo, key(u, [[0.04, 0], [0.14, 1], [0.8, 1], [0.95, 0]])); P.brow += b;
+    P.big += key(u, [[0, 0], [0.1, 1], [0.85, 1], [1, 0]]); P.oo = Math.max(P.oo, key(u, [[0.04, 0], [0.14, 1], [0.8, 1], [0.95, 0]])); P.brow += b;
     P.earN += b * 0.9; P.earF += b * 0.9; P.tLift += b * 0.55; P.wagA *= 1 - b;
     const sq = key(u, [[0.74, 0], [0.82, 1], [0.92, -0.25], [1, 0]]); P.sx *= 1 + 0.08 * sq; P.sy *= 1 - 0.1 * sq;
     P.skidFx = bell(u, 0.06, 0.82);
@@ -275,21 +275,21 @@ function solve(st, dl = 0) {
   // bump (phase): a tiny comic bonk into a table leg
   if (bump > 0 && bump < 1) {
     const u = bump;
-    const jolt = key(u, [[0, 0], [0.1, -0.25], [0.14, 1], [0.26, 0.55], [0.4, 0.2], [0.6, 0]]);
+    const jolt = key(u, [[0, 0], [0.07, -0.2], [0.15, 1], [0.3, 0.55], [0.44, 0.2], [0.62, 0]]); // a quick bonk, but never faster than a 30 fps shutter can hold
     P.nvx -= jolt * 24; P.bx -= jolt * 12; P.ha += jolt * 0.22; P.sx *= 1 - 0.07 * jolt; P.sy *= 1 + 0.05 * jolt;
     P.eye *= 1 - key(u, [[0.12, 0], [0.15, 1], [0.34, 1], [0.42, 0]]);
-    P.earN += key(u, [[0.12, 0], [0.16, 1.4], [0.3, 0.2], [0.5, 0]]); P.earF += key(u, [[0.12, 0], [0.17, 1.3], [0.32, 0.2], [0.5, 0]]);
+    P.earN += key(u, [[0.09, 0], [0.19, 1.3], [0.36, 0.3], [0.56, 0]]); P.earF += key(u, [[0.09, 0], [0.2, 1.2], [0.38, 0.3], [0.58, 0]]);
     P.bumpFx = bell(u, 0.13, 0.42);
     const daze = bell(u, 0.4, 0.66); P.roll += daze * 0.16 * Math.sin((u - 0.4) * 46); P.sitK = Math.max(P.sitK, 0); P.crouch += 0.3 * bell(u, 0.14, 0.6);
-    const ok = key(u, [[0.58, 0], [0.7, 1], [1, 1]]);
+    const ok = key(u, [[0.58, 0], [0.7, 1], [0.86, 1], [1, 0]]); // eases out before the phase ends: nothing snaps off when it does
     P.big += ok * 0.8; P.brow += ok * 0.8; P.tongue = Math.max(P.tongue, ok * 0.9); P.smile = lerp(P.smile, 0.9, ok); P.wagA += ok * 1.2; P.roll += ok * 0.12; P.earN += ok * 0.2;
   }
   // woof (phase): one friendly woof
   if (woof > 0 && woof < 1) {
-    const u = woof, ant = key(u, [[0, 0], [0.2, 1], [0.3, 0]]), wf = key(u, [[0.2, 0], [0.32, 1], [0.55, 1], [0.8, 0]]);
-    P.nvy += ant * 8 - wf * 12; P.ha += -ant * 0.12 + wf * 0.32; P.nvx += wf * 8; P.pitch += ant * 0.05 - wf * 0.07; P.by += ant * 6;
+    const u = woof, ant = key(u, [[0, 0], [0.22, 1], [0.52, 0]]), wf = key(u, [[0.16, 0], [0.56, 1], [0.7, 1], [0.97, 0]]); // eased so the ear flap never outruns a 30 fps shutter (no smeared, see-through ears)
+    P.nvy += ant * 5 - wf * 9; P.ha += -ant * 0.05 + wf * 0.2; P.nvx += wf * 8; P.pitch += ant * 0.05 - wf * 0.07; P.by += ant * 6;
     P.mouth = Math.max(P.mouth, 0.95 * wf); P.tongue = Math.max(P.tongue, wf); P.happy = Math.max(P.happy, wf); P.smile = lerp(P.smile, 1, wf);
-    P.earN += wf * 1.4 - ant * 0.2; P.earF += wf * 1.4 - ant * 0.2; P.foreLift += 14 * key(u, [[0.24, 0], [0.36, 1], [0.6, 0]]); P.tLift += 0.3 * wf; P.wagA += wf;
+    P.earN += wf * 1.3 - ant * 0.1; P.earF += wf * 1.3 - ant * 0.1; P.foreLift += 14 * key(u, [[0.24, 0], [0.36, 1], [0.6, 0]]); P.tLift += 0.3 * wf; P.wagA += wf;
     P.sx *= 1 + 0.03 * ant - 0.02 * wf; P.sy *= 1 - 0.04 * ant + 0.04 * wf;
   }
   // breathing
@@ -311,8 +311,8 @@ export function makePuppy3(res = 1, seed = 41) {
   const s = (n) => seed * 100 + n;
   const field = furField(res, C.fur, 260, s(10));
   const hfield = furField(res * 1.2, C.fur, 110, s(20));
-  const efield = furField(res * 1.2, C.ear, 70, s(30), { blooms: [shade(C.ear, 0.12), tint(C.ear, 0.1), C.saddle], hatch: 60 });
-  const ifield = furField(res * 1.2, C.earIn, 70, s(40), { blooms: ['#e8b8a8', '#c99a86'], hatch: 20 });
+  const efield = furField(res * 1.2, C.ear, 160, s(30), { blooms: [shade(C.ear, 0.12), tint(C.ear, 0.1), C.saddle], hatch: 60 });
+  const ifield = furField(res * 1.2, C.earIn, 160, s(40), { blooms: ['#e8b8a8', '#c99a86'], hatch: 20 });
 
   const phiOf = (P) => Math.PI * clamp(P.turn + P.hturn * (1 - 2 * P.turn), -0.1, 1.1);
   function fill(raw, st) { raw.walkPh = st.walk || 0; raw.boundPh = st.bound || 0; raw.tt = st.t || 0; return raw; }
@@ -506,18 +506,19 @@ export function makePuppy3(res = 1, seed = 41) {
       const P3 = EAR_SHAPE.map(([a, b]) => v3.add(v3.add(v3.add(B, v3.mul(fold, a)), v3.mul(vdir, b * Lk)), [0, sag * Lk * b * b, sag * Lk * 0.2 * b * b * zs]));
       const Q = P3.map((p) => hp(p)), shape = smooth(Q.map((q) => [q.x, q.y]), true, 4);
       let area = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; area += a.x * b.y - b.x * a.y; }
-      const vis = clamp((Math.abs(area) / 2 - 250) / 600);  // edge-on flaps fade instead of showing as a spike
-      if (vis < 0.02) return 0;
+      // ears are ALWAYS fully opaque (no alpha fade, no crossfade); only a flap seen exactly edge-on (a sliver of a
+      // few square units) is skipped
+      if (Math.abs(area) / 2 < 60) return 0;
       // the outer face: the one facing away from the skull when the flap lies folded (the same face at every angle)
       const vr = v3.norm(v3.sub(D0, v3.mul(u, v3.dot(D0, u)))), cr = v3.add(v3.add(B, v3.mul(fold, 0.5)), v3.mul(vr, 20));
       const nrm = v3.mul(v3.cross(fold, vdir), v3.dot(v3.cross(fold, vr), cr) < 0 ? -1 : 1);
       const nd = hp(nrm).d - hp([0, 0, 0]).d, inner = nd < 0 && f > 0.6; // the (muted) lining only shows when the flap is flung well out
       const dC = Q.reduce((a, q) => a + q.d, 0) / Q.length, occ = clamp(-dC / 14);
-      g.save(); g.globalAlpha *= vis;
+      g.save();
       if (occ > 0.001) { g.beginPath(); g.rect(-400, -400, 800, 800); g.moveTo(ring[0][0] * occ, ring[0][1] * occ); for (const p of ring) g.lineTo(p[0] * occ, p[1] * occ); g.closePath(); g.clip('evenodd'); }
       if (occ < 0.5 && f < 0.5) { g.save(); path(g, ring); g.clip(); g.translate(-3, 6); g.globalAlpha *= 0.35 * (1 - occ * 2); g.fillStyle = '#5a4030'; g.filter = 'blur(4px)'; path(g, shape); g.fill(); g.restore(); } // its soft shadow on the head
       penLine(g, shape, { closed: true, color: INK, w: 3.4, alpha: 0.8, seed: s(31) + zs, weight: (q) => 0.5 + 0.6 * Math.max(0, Math.sin(q * TAU + 0.5)) });
-      g.save(); path(g, shape); g.clip(); drawSprite(g, inner ? ifield : efield);
+      g.save(); path(g, shape); g.clip(); g.fillStyle = inner ? C.earIn : C.ear; g.fill(); drawSprite(g, inner ? ifield : efield);
       const tip = Q[5]; pool(g, tip.x, tip.y, 24, 20, inner ? '#8e7060' : shade(C.ear, 0.2), 0.45);
       const fm = hp(v3.mul(v3.add(A, B), 0.5)); pool(g, fm.x, fm.y, 26, 12, inner ? '#806252' : shade(C.ear, 0.3), 0.35);
       g.restore();
