@@ -78,6 +78,13 @@ Check for it explicitly.
 - **Heads are one homogeneous form.** In side view a snout or muzzle must flow out of the head as one continuous
   silhouette with continuous shading, never a cone or ball stacked on a sphere with a seam or tone step between them
   (owner, on the mice: "two shapes stacked on each other… make it look more homogeneous"). Check side, 3/4 and front.
+- **Furry animals look fluffy, with a real neck.** Cats and similar get a soft broken fur outline, tufted cheeks, a
+  chest ruff and a clear neck/shoulder line; never a smooth tube body or a hanging "fat under the chin" bag (owner, on
+  the first Marmalade: "it looks like it has fat under instead of a neck… it doesn't look fluffy").
+- **A yawn must read as a yawn:** head tipped up and back, eyes squeezed into creases, a tall vertical oval mouth, the
+  tongue curled up, ears eased back, ideally the front-leg stretch. A round "O" on a level head reads as shouting.
+- **Parts never go see-through.** Ears, tails and props stay fully opaque in every phase; no crossfades or alpha on
+  moving parts (owner: the puppy's ears "become kind of transparent when they move").
 - **Design gate.** For a new character, get 2–3 design options as stills, approved by the owner, *before* building
   the full rig.
 - **Caught before:**
