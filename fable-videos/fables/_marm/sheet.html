@@ -80,6 +80,12 @@ const SHEETS = {
     cell({ hopUp: 1, curl: 1, snore: 1, t: 3.7 }, 3, 'curled, snoring'); cell({ hopUp: 1, curl: 1, peek: 1 }, 4, 'peek');
     mouse(1600, R3, S); pup(1690, R3, S, 1); label('mouse · puppy3', 1700, R3 + 30, 19);
   },
+  ears() { // proof that both ears are always there: fine turn sweeps (standing, sitting, curled), head crops
+    label('marmalade3: both ears at every angle (turn 0 -> 1 in steps of 1/12; no popping, no stick)', 960, 40, 26);
+    const rows = [[{ sleepy: 0.7 }, 'standing'], [{ sleepy: 0.7, sit: 1 }, 'sitting'], [{ curl: 1, snore: 0 }, 'curled'], [{ curl: 1, peek: 1 }, 'curled, peek']];
+    rows.forEach(([st, nm], r) => { label(nm, 70, 160 + r * 250, 20, 'center');
+      for (let i = 0; i <= 12; i++) head({ ...st, turn: i / 12 }, 200 + i * 137, 160 + r * 250, 0.62, 132, 236); });
+  },
   dbg() { const st = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '{}')); cat(st, 960, 800, 1.4); ground(100, 1800, 800); },
 };
 window.FABLE = {

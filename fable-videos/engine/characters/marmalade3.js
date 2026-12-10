@@ -53,7 +53,7 @@
 //   asleep (curl) he has an ear twitch and a tail-tip flick now and then, for life
 import { pool, smooth, ellipse, bbox, sprite, drawSprite, furEdge, rgba, shade, tint, mix, clamp, lerp, ease, penLine, hatch, looseWash, blooms, soften, path, rng } from '../watercolor.js';
 import { buttonEye, PAPER, INK } from './kit.js';
-import { TAU, fr, easeInOut, bell, key, glance, event, kernel, makeFilter, rot, on } from './rig3.js';
+import { TAU, fr, easeInOut, sstep, bell, key, glance, event, kernel, makeFilter, rot, on } from './rig3.js';
 
 export const MARM = { fur: '#e2924c', deep: '#b4602a', white: '#fbf3e6', nose: '#d77f78', earIn: '#eab0a0', blush: '#ec8a80' };
 const C = MARM;
@@ -93,11 +93,14 @@ export const CUSHION = { scale: 0.8 };
 export const HOP = { d: 280, h: 58 };
 const LIFT = 16;
 export const walkRest = (p) => Math.ceil(p * 2 - 1e-6) / 2;
-function walkPaw(q) { // stance q in [-0.02, 0.78]
-  q = fr(q + 0.02) - 0.02;
-  if (q < 0.78) return [-STRIDE * (q - 0.38), 0, 0];
-  const u = (q - 0.78) / 0.22, s = Math.sin(Math.PI * u);
-  return [-STRIDE * 0.4 + STRIDE * 0.8 * easeInOut(u), LIFT * s ** 0.8, s];
+// stance 70% of the cycle (a slow pad keeps more feet down), the swing a gentle smoothstep: the swinging paw moves slowly
+// enough that blur never ghosts it. Stance moves the paw back by exactly STRIDE * 0.7 at the root's speed (no slide).
+const STANCE = 0.7, Q0 = -0.02;
+function walkPaw(q) {
+  q = fr(q - Q0) + Q0;
+  if (q < Q0 + STANCE) return [-STRIDE * (q - (Q0 + STANCE / 2)), 0, 0];
+  const u = (q - Q0 - STANCE) / (1 - STANCE), s = Math.sin(Math.PI * u);
+  return [lerp(-STRIDE * STANCE / 2, STRIDE * STANCE / 2, sstep(u)), LIFT * s ** 0.8, s];
 }
 
 // ---------------------------------------------------------------- 3D helpers (as puppy3)
@@ -205,10 +208,10 @@ function solve(st, dl = 0) {
   // hop up (held): a crouch, then up and forward, front paws first; at 1 he is perched HOP.h higher, HOP.d forward
   if (hop > 0) {
     P.hop = hop;
-    const cr = bell(hop, 0, 0.42) * (hop < 0.3 ? 1 : 1), up = ease((hop - 0.28) / 0.44);
+    const cr = bell(hop, 0, 0.42) * (hop < 0.3 ? 1 : 1), up = sstep((hop - 0.2) / 0.6);   // a lazy climb more than a leap (slow enough that blur never ghosts it)
     P.by += 16 * key(hop, [[0, 0], [0.24, 1], [0.34, 0.2], [0.62, 0], [0.74, 0.7], [0.9, 0]]);
-    P.hopX = HOP.d * up; P.hopY = -HOP.h * up - 34 * Math.sin(Math.PI * clamp((hop - 0.28) / 0.44));
-    P.pitch -= 0.22 * bell(hop, 0.24, 0.6) - 0.1 * bell(hop, 0.5, 0.8); P.tLift += 0.4 * bell(hop, 0.2, 0.9); P.lid = Math.max(P.lid, 0.6);
+    P.hopX = HOP.d * up; P.hopY = -HOP.h * up - 30 * Math.sin(Math.PI * clamp((hop - 0.2) / 0.6));
+    P.pitch -= 0.12 * bell(hop, 0.15, 0.65) - 0.05 * bell(hop, 0.45, 0.9); P.tLift += 0.15 * bell(hop, 0.1, 1); P.lid = Math.max(P.lid, 0.6);
     P.ha += 0.15 * bell(hop, 0.1, 0.5); void cr;
   }
   // the enormous yawn (phase, ~2.6 s): stretch, yawn, smack, sleepy
@@ -224,9 +227,9 @@ function solve(st, dl = 0) {
   }
   // curl up and sleep
   if (curl > 0) {
-    const k = ease(curl); P.curlK = k; P.eye *= 1 - ease((curl - 0.3) / 0.4); P.lid = Math.max(P.lid, k); P.tWrap = Math.max(P.tWrap, k);
+    const k = ease(curl); P.curlK = k; P.eye *= 1 - ease((curl - 0.3) / 0.4); P.lid = Math.max(P.lid, k); P.tWrap = Math.max(P.tWrap, st.tailDown ?? curl); // the tail lowers at the caller's own (eased) pace ('tailDown', default the curl): no extra ease
     P.ha -= 0.32 * k; P.roll += 0.2 * k; P.hturn = lerp(P.hturn, 0.32, k); P.earsBack += 0.25 * k; P.smile = lerp(P.smile, 0.85, k);
-    const tk = event(t + 0.7, 5.7, 0.45, 21); if (tk >= 0) P.tFlick = Math.sin(Math.PI * tk) * Math.sin(tk * TAU * 1.5) * k; // a tail-tip flick now and then
+    const tk = event(t + 0.7, 5.7, 1.3, 21); if (tk >= 0) P.tFlick = 0.7 * Math.sin(Math.PI * tk) * Math.sin(tk * TAU) * k; // a tail-tip flick now and then
   }
   // breathing; snoring: slow deep breaths, a puff on the out-breath, z's
   const br = Math.sin(t * TAU * lerp(0.26, 0.17, P.curlK));
@@ -266,7 +269,7 @@ export function makeMarmalade3(res = 1, seed = 61) {
       if (raw.sitK > 0) { const u = ease(clamp(raw.sitK * 1.3 - (hind ? 0 : 0.3))); x = lerp(x, hind ? restX + 40 : restX - 4, u); y -= 10 * Math.sin(Math.PI * u) * (hind ? 1 : 0.5); }
       // hop: each paw takes its own little arc up onto the cushion (front paws first)
       let gx = 0, gy = 0;   // where the surface he stands on is (the cushion top after hopUp)
-      if (hop > 0) { const a = hind ? 0.42 : 0.3, b = hind ? 0.78 : 0.62, u = clamp((hop - a) / (b - a)), e = easeInOut(u);
+      if (hop > 0) { const a = hind ? 0.4 : 0.18, b = hind ? 0.84 : 0.62, u = clamp((hop - a) / (b - a)), e = sstep(u);
         gx = HOP.d * e; gy = -HOP.h * e; y -= (hind ? 26 : 40) * Math.sin(Math.PI * u); swing = Math.max(swing, Math.sin(Math.PI * u)); }
       // curl: paws tucked (front paws under the chin, hind paws under the tummy)
       if (ck > 0) { const tx = hind ? (zs > 0 ? 6 : 18) : (zs > 0 ? 112 : 96), ty = hind ? -4 : -6; x = lerp(x, tx, ck); y = lerp(y, ty, ck); }
@@ -305,6 +308,12 @@ export function makeMarmalade3(res = 1, seed = 61) {
     return out;
   }
 
+  // tWrap re-timed so the tail TIP travels at an even pace along its whole path (the arc length of the tip vs tWrap, measured on the static curl,
+  // every 0.05), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
+  const WRAP_L = [0, 39, 80, 124, 170, 220, 272, 327, 384, 425, 452, 497, 558, 629, 706, 782, 818, 848, 870, 883, 902];
+  const evenWrap = (u) => { const L = u * WRAP_L[20]; let i = 0; while (i < 19 && WRAP_L[i + 1] < L) i++; return (i + (L - WRAP_L[i]) / (WRAP_L[i + 1] - WRAP_L[i])) / 20; };
+  const slerp = (a, b, t) => { const d = clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1), th = Math.acos(d); if (th < 1e-4) return v3.norm(v3.lerp(a, b, t));
+    const k0 = Math.sin((1 - t) * th) / Math.sin(th), k1 = Math.sin(t * th) / Math.sin(th); return v3.norm([a[0] * k0 + b[0] * k1, a[1] * k0 + b[1] * k1, a[2] * k0 + b[2] * k1]); };
   // ---- the tail: a spring chain; curled up in a lazy question mark, or wrapped round the paws / round the body
   function tailSolve(tails, pb, phiB, rdy) {
     const ck = pb.curlK, Mb = bodyMat(pb), root = ck > 0 ? [lerp(TAIL_ROOT[0], TAIL_ROOT_C[0], ck), lerp(TAIL_ROOT[1], TAIL_ROOT_C[1], ck)] : TAIL_ROOT;
@@ -318,13 +327,21 @@ export function makeMarmalade3(res = 1, seed = 61) {
         const up = [Math.cos(a), Math.sin(a), 0.25 * sw];
         const gq = clamp((f - 0.12) / 0.88);   // wrapped: down first, then out round the near side and forward along the front
         const wrap = f < 0.12 ? [-0.3, 1, 0.4] : [lerp(-0.5, 1.6, gq ** 0.8), -0.05 - 0.9 * clamp((gq - 0.7) / 0.3) - fl, lerp(1.1, 0.0, gq)];
-        return v3.norm(v3.lerp(v3.norm(up), v3.norm(wrap), clamp(P.tWrap)));
+        // two stages, so it never sweeps forward over his back: first the tail droops BACK and down behind the hip to the
+        // ground (hang: turned by ANGLE through the back, as a plain lerp between near-opposite directions flips in a frame),
+        // then it swings round ALONG THE GROUND, through the near side towards us, to lie forward round the front (wrap)
+        const U = v3.norm(up), Wd = v3.norm(wrap), w = evenWrap(clamp(P.tWrap)), au = Math.atan2(U[1], U[0]);
+        const ah = Math.atan2(lerp(1, 0.4, f), lerp(-0.5, -1, f)), nrmA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        if (w <= 0.5) { const w1 = w / 0.5; let d1 = nrmA(ah - au); if (d1 > 0.6) d1 -= TAU; const an = au + d1 * w1, lxy = Math.hypot(U[0], U[1]);
+          return v3.norm([Math.cos(an) * lxy, Math.sin(an) * lxy, U[2] * (1 - w1)]); }
+        const w2 = (w - 0.5) / 0.5, H = [Math.cos(ah), Math.sin(ah), 0], S = v3.norm([0.1, 0.35, 1]);
+        return w2 < 0.5 ? slerp(H, S, w2 / 0.5) : slerp(S, Wd, (w2 - 0.5) / 0.5);
       };
       const dir = v3.norm(v3.lerp(dirOf(tails[j].P), dirOf(tails[j + 1].P), k));
       p = v3.add(p, v3.mul(dir, ds)); if (p[1] > floor) p[1] = floor;
       P3.push(p); pts.push(scr(toW(p, phiB), cB));
     }
-    pts.P3 = P3;
+    pts.P3 = P3; pts.floor = floor;
     return pts;
   }
 
@@ -357,7 +374,10 @@ export function makeMarmalade3(res = 1, seed = 61) {
   }
 
   // ---------------------------------------------------------------- painting (internal: facing right)
-  const fieldAt = (g, R, f = field) => { g.save(); g.translate(R.bodyC.x, R.bodyC.y); drawSprite(g, f); g.restore(); };
+  // every fill is OPAQUE: a solid base of the fur colour under the watercolour field (the field sprite is only so big and its
+  // softened edges thin out), so nothing behind a part can ever show through it
+  const solid = (g, col) => { g.fillStyle = col; g.fillRect(-3000, -3000, 6000, 6000); };
+  const fieldAt = (g, R, f = field) => { solid(g, f === wfield ? C.white : C.fur); g.save(); g.translate(R.bodyC.x, R.bodyC.y); drawSprite(g, f); g.restore(); };
   function form(g, R, shapes, o = {}) {
     g.save();
     if (o.hide) { g.beginPath(); g.rect(-3000, -3000, 6000, 6000); g.arc(o.hide[0], o.hide[1], o.hide[2], 0, TAU); g.clip('evenodd'); }
@@ -463,7 +483,7 @@ export function makeMarmalade3(res = 1, seed = 61) {
     const lean = clamp(R.head.lagX * 0.03, -0.4, 0.4);
     const Rf = fluff(base, (x, y) => 3 + 11 * clamp((y + ry * 0.2) / ry), s(80), { n: 26, lean: 0.25 + lean });
     g.save(); g.translate(c.x, c.y);
-    g.save(); path(g, Rf); g.clip(); g.translate(-c.x + R.bodyC.x, -c.y + R.bodyC.y); drawSprite(g, wfield); g.restore();
+    g.save(); path(g, Rf); g.clip(); solid(g, C.white); g.translate(-c.x + R.bodyC.x, -c.y + R.bodyC.y); drawSprite(g, wfield); g.restore();
     g.save(); path(g, Rf); g.clip(); const gr = g.createRadialGradient(0, -ry * 0.3, 4, 0, 0, ry * 1.2); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(120,90,60,0.12)'); g.fillStyle = gr; g.fillRect(-rx * 2, -ry * 2, rx * 4, ry * 4); g.restore();
     furEdge(g, Rf, { color: '#fffaf2', count: 60, len: 13, width: 2, alpha: 0.85, seed: s(81), inner: 0.4 });
     furEdge(g, Rf, { color: shade(C.white, 0.25), count: 40, len: 10, width: 1.1, alpha: 0.55, seed: s(82), inner: 0.4, skip: (x, y) => y < -ry * 0.2 });
@@ -486,34 +506,54 @@ export function makeMarmalade3(res = 1, seed = 61) {
     const lean = clamp(-h.lagX * 0.02 + h.lagY * 0.01, -0.35, 0.35);
     const ring = fluff(ring0, (x, y) => { let m = 0; for (const q of chk) m = Math.max(m, Math.exp(-((x - q[0] * 1.1) ** 2 + (y - q[1] * 1.05) ** 2) / (30 * 30))); return 2.5 + 13 * m + 3 * clamp(-y / CR); }, s(77), { n: 46, lean: 0.5, leanFn: () => lean });
     // ears: behind the one head form (their bases are hidden by it)
-    let earMax = 0;
-    const earDraw = (zs, dry) => {
+    // EARS: both always drawn, behind the one head form (only their upper parts show). In side views the far ear peeks
+    // just beyond the near one, so the two read as a pair; it is never thinner than a proper small triangle:
+    // its projected width is held to >= 58% of the wider ear's by blending toward a symmetric triangle on the same axis
+    // (continuous through edge-on: no popping, no fading, no stick)
+    const earQ = (zs) => {
       const near = zs * sg > 0, up = P.earUp, tw = P.earTw[near ? 0 : 1], bk = clamp(P.earsBack - 0.4 * up), lagx = clamp(-h.lagX * 0.25, -10, 10), lagy = clamp(-h.lagY * 0.2, -8, 8);
-      const zz = (p) => [p[0], p[1], p[2] * zs];
+      const fwd = near ? 0 : 14 * Math.abs(c);
+      const zz = (p) => [p[0] + fwd, p[1] + (near ? 0 : 2 * Math.abs(c)), p[2] * zs];
       const f = zz(EAR.f), b = zz(EAR.b);
       let tip = v3.lerp(zz(EAR.tip), zz(EAR.tipBack), bk); tip = v3.add(tip, [lagx + tw * 10 + up * 6, lagy - up * 4 + Math.abs(tw) * 3, zs * tw * 8]);
-      const Q = [f, v3.lerp(f, tip, 0.55), tip, v3.lerp(b, tip, 0.55), b].map((p) => hp(p));
-      const shape = smooth([[Q[0].x, Q[0].y], [Q[1].x + (Q[1].x - Q[3].x) * 0.08, Q[1].y], [Q[2].x, Q[2].y], [Q[3].x - (Q[1].x - Q[3].x) * 0.08, Q[3].y], [Q[4].x, Q[4].y], [(Q[0].x + Q[4].x) / 2, (Q[0].y + Q[4].y) / 2 + 10]], true, 5);
-      let area = 0; for (let i = 0; i < 5; i++) { const a = Q[i], q = Q[(i + 1) % 5]; area += a.x * q.y - q.x * a.y; }
-      if (dry) return Math.abs(area);
-      // seen nearly edge-on an ear is only a thin stick: then it is hidden behind the head (the ears sit behind the head form)
-      if (!near && Math.abs(area) < 0.3 * earMax) return;
-      penLine(g, shape, { closed: true, color: INK, w: 3.2, alpha: 0.78, seed: s(31) + zs });
+      const Q = [f, v3.lerp(f, tip, 0.55), tip, v3.lerp(b, tip, 0.55), b].map((p) => hp(p)).map((q) => [q.x, q.y]);
+      const M = [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2], ax = [Q[2][0] - M[0], Q[2][1] - M[1]], al = Math.hypot(ax[0], ax[1]) || 1, A = [ax[0] / al, ax[1] / al], N = [-A[1], A[0]];
+      const S = Q.map((q) => (q[0] - M[0]) * A[0] + (q[1] - M[1]) * A[1]), Pp = Q.map((q) => (q[0] - M[0]) * N[0] + (q[1] - M[1]) * N[1]);
+      let area = 0; for (let i = 0; i < 5; i++) { const a = Q[i], q = Q[(i + 1) % 5]; area += a[0] * q[1] - q[0] * a[1]; }
+      return { zs, near, Q, M, A, N, S, Pp, W: Math.max(...Pp) - Math.min(...Pp), area };
+    };
+    const EQ = [earQ(-1), earQ(1)], Wref = Math.max(EQ[0].W, EQ[1].W), Aref = Math.max(Math.abs(EQ[0].area), Math.abs(EQ[1].area)) || 1;
+    { // never let the far ear hide behind the near one: its tip is kept at least ~0.9 ear-widths to the FACE side of the near
+      // ear's tip (where a turning head naturally shows it, from 3/4 to front), so in profile it peeks just beyond the near
+      // ear and never has to cross it (no crossing = no moment where it vanishes, at any yaw, pitch or roll)
+      const nE = EQ.find((E) => E.near), fE = EQ.find((E) => !E.near);
+      if (nE && fE) { // 'forward' = the head's own nose axis on screen (it pitches with the head); in a front view it shrinks to
+        // nothing, and so does the correction (the ears are well apart there anyway)
+        const o0 = hp([0, 0, 0]), o1 = hp([40, 0, 0]), ou = hp([0, -40, 0]), fb = [o1.x - o0.x, o1.y - o0.y], fl = Math.hypot(fb[0], fb[1]) || 1e-6, F = [fb[0] / fl, fb[1] / fl], wt = clamp((fl - 8) / 22);
+        const d = [fE.Q[2][0] - nE.Q[2][0], fE.Q[2][1] - nE.Q[2][1]], need = 0.9 * Wref, ahead = d[0] * F[0] + d[1] * F[1];
+        const ul = Math.hypot(ou.x - o0.x, ou.y - o0.y) || 1, A = [(ou.x - o0.x) / ul, (ou.y - o0.y) / ul], push = Math.max(0, need - ahead) * wt, sink = Math.max(0, -(d[0] * A[0] + d[1] * A[1]) - 0.12 * Wref) * wt; // and never sunk below the near tip
+        const mv = [F[0] * push + A[0] * sink, F[1] * push + A[1] * sink];
+        if (push || sink) { fE.Q = fE.Q.map(([x, y]) => [x + mv[0], y + mv[1]]); fE.M = [fE.M[0] + mv[0], fE.M[1] + mv[1]]; } } }
+    const earDraw = (E) => {
+      const minW = 0.58 * Wref, m = 1 - clamp(E.W / Math.max(1e-6, minW)), hh = minW / 2, sgm = E.Pp[0] - E.Pp[4] >= 0 ? 1 : -1;
+      const canon = [hh, 0.5 * hh, 0, -0.5 * hh, -hh].map((v) => v * sgm);
+      const Q = E.Q.map((q, i) => { const pp = lerp(E.Pp[i], canon[i], m); return [E.M[0] + E.A[0] * E.S[i] + E.N[0] * pp, E.M[1] + E.A[1] * E.S[i] + E.N[1] * pp]; });
+      const shape = smooth([Q[0], [Q[1][0] + (Q[1][0] - Q[3][0]) * 0.08, Q[1][1]], Q[2], [Q[3][0] - (Q[1][0] - Q[3][0]) * 0.08, Q[3][1]], Q[4], [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2 + 10]], true, 5);
+      penLine(g, shape, { closed: true, color: INK, w: 3.2, alpha: 0.78, seed: s(31) + E.zs });
       g.save(); path(g, shape); g.clip(); g.fillStyle = C.fur; g.fill(); drawSprite(g, hfield);
-      // the inside shows when the ear's front faces us (its area flips sign as it turns edge-on: no crossfade)
-      const front = area * sg * zs < 0;
-      if (front) { const m = [(Q[0].x + Q[4].x) / 2, (Q[0].y + Q[4].y) / 2 + 6], k = 0.66, IN = shape.map(([x, y]) => [m[0] + (x - m[0]) * k, m[1] + (y - m[1]) * k + 4]);
-        g.fillStyle = C.earIn; path(g, IN); g.fill(); pool(g, m[0], m[1] - 6, 18, 14, '#c98078', 0.4);
+      // the pink inside shows when the ear's front faces us; it SHRINKS to nothing as the ear turns edge-on (no crossfade)
+      const front = E.area * sg * E.zs < 0, ki = clamp(Math.abs(E.area) / (0.55 * Aref));
+      if (front && ki > 0.02) { const mm = [(Q[0][0] + Q[4][0]) / 2, (Q[0][1] + Q[4][1]) / 2 + 6], k = 0.66 * ki, IN = shape.map(([x, y]) => [mm[0] + (x - mm[0]) * k, mm[1] + (y - mm[1]) * k + 4]);
+        g.fillStyle = C.earIn; path(g, IN); g.fill(); pool(g, mm[0], mm[1] - 6, 18 * ki, 14 * ki, '#c98078', 0.4);
         g.strokeStyle = rgba(C.white, 0.95); g.lineWidth = 2.2; g.lineCap = 'round';
-        for (let i = -1; i <= 1; i++) { const a = [m[0] + i * 6, m[1] + 4], e = [lerp(m[0], Q[2].x, 0.55) + i * 5, lerp(m[1], Q[2].y, 0.55)]; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + e[0]) / 2 + i * 4, (a[1] + e[1]) / 2, e[0], e[1]); g.stroke(); } }
+        for (let i = -1; i <= 1; i++) { const a = [mm[0] + i * 6 * ki, mm[1] + 4], e = [lerp(mm[0], Q[2][0], 0.55 * ki) + i * 5 * ki, lerp(mm[1], Q[2][1], 0.55 * ki)]; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo((a[0] + e[0]) / 2 + i * 4 * ki, (a[1] + e[1]) / 2, e[0], e[1]); g.stroke(); } }
       g.restore();
     };
     const ed = (zs) => hp([EAR.f[0], EAR.f[1], EAR.f[2] * zs]).d;
-    earMax = Math.max(earDraw(-1, true), earDraw(1, true));
-    [-1, 1].sort((a, b) => ed(a) - ed(b)).forEach((zs) => earDraw(zs));
+    EQ.slice().sort((a, b) => ed(a.zs) - ed(b.zs)).forEach(earDraw);
     // the one fill
     g.save(); path(g, ring); g.clip();
-    drawSprite(g, hfield);
+    solid(g, C.fur); drawSprite(g, hfield);
     // the tabby M on the brow and stripes over the crown, cheek stripes (all points on the model)
     const brow = (x, y, z) => hp([x, y, z]);
     for (let k = -2; k <= 2; k++) { const a = brow(30, -44, k * 9), b = brow(46, -26, k * 7), cc = brow(52, -16, k * 5); if (b.d > -20 || as < 0.3) penLine(g, [[a.x, a.y], [b.x, b.y], [cc.x, cc.y]], { color: C.deep, w: 6, alpha: 0.55, weight: (u) => Math.sin(Math.PI * u), seed: k + 3 }); }
@@ -614,15 +654,39 @@ export function makeMarmalade3(res = 1, seed = 61) {
     g.restore();
   }
 
+  // where the tail comes out from behind the body: the first point (fractional, so it slides smoothly) that is down on the
+  // ground (it lands behind the hip, outside the body, then sweeps round the front along the ground); returns a clip region
+  // covering the grounded run of the tail from there (to the tip, or to where it lifts off again), or null
+  function tailFrontRegion(R) {
+    const T = R.tail, n = T.length - 1;
+    const ht = (i) => T.floor - T.P3[i][1], score = (i) => (44 - ht(i)) / 44;
+    let prev = score(0), i0 = -1, u = 0;
+    if (prev > 0) { i0 = 0; } else for (let i = 1; i <= n; i++) { const c = score(i); if (c > 0) { i0 = i; u = prev / (prev - c); break; } prev = c; }
+    if (i0 < 0) return null;
+    let i1 = n; for (let i = i0 + 1; i <= n; i++) if (ht(i) > 100) { i1 = i - 1; break; }   // where it lifts off the ground again
+    const P = (i) => [T[i].x, T[i].y], W = 64, pts = [];
+    const start = i0 === 0 ? P(0) : [lerp(T[i0 - 1].x, T[i0].x, u), lerp(T[i0 - 1].y, T[i0].y, u)];
+    const chain = [start]; for (let i = i0; i <= i1; i++) chain.push(P(i));
+    // a band W wide either side of the chain, its start edge square across the tail, and a round end beyond the tip
+    const L = [], Rr = [];
+    for (let i = 0; i < chain.length; i++) { const a = chain[Math.max(0, i - 1)], b = chain[Math.min(chain.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, N = [-dy / d * W, dx / d * W];
+      L.push([chain[i][0] + N[0], chain[i][1] + N[1]]); Rr.push([chain[i][0] - N[0], chain[i][1] - N[1]]); }
+    const e = chain[chain.length - 1], cap = []; for (let k = 0; k <= 16; k++) { const a = TAU * k / 16; cap.push([e[0] + W * Math.cos(a), e[1] + W * Math.sin(a)]); }
+    pts.push(...L, ...cap, ...Rr.reverse());
+    return pts;
+  }
+
   function paint(g, R) {
     g.save(); g.scale(-1, 1);
     const legs = Object.values(R.legs), far = legs.filter((l) => l.d < 0).sort((a, b) => a.d - b.d), near = legs.filter((l) => l.d >= 0).sort((a, b) => a.d - b.d);
-    const tailFront = R.pb.tWrap > 0.5;   // wrapped round the near side: in front of the body (it is down on the ground by then)
-    if (!tailFront) drawTail(g, R);
+    // the tail is always painted BEHIND the body first (it hangs from the far side of the hip); only the part that has come
+    // down to the ground and out from behind the body (and from there on, round the front) is painted again in front
+    const front = tailFrontRegion(R);
+    drawTail(g, R);
     for (const L of far) drawLeg(g, R, L, true);
     drawBody(g, R);
     for (const L of near) drawLeg(g, R, L, false);
-    if (tailFront) drawTail(g, R);
+    if (front) { g.save(); path(g, front); g.clip(); drawTail(g, R); g.restore(); }
     drawRuff(g, R);
     drawHead(g, R);
     drawZs(g, R);
@@ -636,12 +700,12 @@ export function makeMarmalade3(res = 1, seed = 61) {
   const headPt = (R, p) => { const h = R.head, q = headProj(p, h.pitch, R.phiH), r = rot([q.x * HS, q.y * HS], h.P.roll || 0); return [h.S.x + r[0], h.S.y + r[1]]; };
   const pawsOf = (R, o) => ['hindFar', 'foreFar', 'hindNear', 'foreNear'].map((n) => ({ ...toCaller([R.legs[n].paw.x, R.legs[n].paw.y], o), planted: R.legs[n].planted }));
   const api = (fn) => ({ one: (st = {}, o) => fn(rigFromState(st), o), at: (poseFn, t, o = {}) => fn(rigAt(poseFn, t, o).R, o) });
-  const H_ = api((R, o) => toCaller([R.head.S.x, R.head.S.y], o)), N_ = api((R, o) => toCaller(headPt(R, NOSE), o)), M_ = api((R, o) => toCaller(headPt(R, [69, 35, 0]), o)), PW = api(pawsOf);
+  const H_ = api((R, o) => toCaller([R.head.S.x, R.head.S.y], o)), N_ = api((R, o) => toCaller(headPt(R, NOSE), o)), M_ = api((R, o) => toCaller(headPt(R, [69, 35, 0]), o)), PW = api(pawsOf), TL = api((R, o) => { const q = R.tail[R.tail.length - 1]; return toCaller([q.x, q.y], o); });
   return {
     STRIDE, HOP,
     draw(g, st = {}) { paint(g, rigFromState(st)); },
     drawAt(g, poseFn, t, o = {}) { paint(g, rigAt(poseFn, t, o).R); },
-    paws: PW.one, pawsAt: PW.at, head: H_.one, headAt: H_.at, nose: N_.one, noseAt: N_.at, mouth: M_.one, mouthAt: M_.at,
+    paws: PW.one, pawsAt: PW.at, head: H_.one, headAt: H_.at, nose: N_.one, noseAt: N_.at, mouth: M_.one, mouthAt: M_.at, tailTip: TL.one, tailTipAt: TL.at,
     shadow(g, st = {}, height = 0) {
       // on the ground under him; during hopUp it slides to the cushion and shrinks away (the cushion has its own shadow)
       const p = solve(st, 0), tw = Math.abs(Math.cos(Math.PI * clamp(st.turn || 0))), k = 1 - clamp(p.hopX / HOP.d), x = -p.hopX;
