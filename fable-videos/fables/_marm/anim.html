@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// marmalade3 action reel (16 s): PAGE=anim.html node tools/render.js _marm --video --fps 30 --blur 5 --out build/_marm/marmalade3-actions.mp4
+//   (build/_marm/timeline.json duration 16). One pose function for the whole reel, so the springs see the real history.
+//   0-4.6 pads in, sleepy (distance-driven: the feet never slide)   4.7-7.3 the enormous yawn   7.5-8.7 hops up onto the cushion
+//   8.9-10.4 curls up   10.2- snores (an ear twitch and a tail flick now and then)   12.9-14.7 one eye peeks open   then back to sleep
+import { paper, pool, clamp } from '../../engine/watercolor.js';
+import { makeMarmalade3, walkRest, HOP, CUSHION } from '../../engine/characters/marmalade3.js';
+import { drawCushion } from '../../engine/characters/cat3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+let P, CAT;
+const GY = 900, SC = 0.9, X0 = 2160, XS = 1520;
+const label = (txt) => { g.save(); g.fillStyle = '#4a3a2c'; g.font = 'italic 36px Fell'; g.fillText(txt, 60, 80); g.restore(); };
+const sm = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const eased = (t, t0, t1, D, a = 0.25) => { const u = clamp((t - t0) / (t1 - t0)), v = 1 / (1 - a);
+  return D * (u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (a / 2 + (u - a))); };
+// he stops two strides short of the cushion to yawn (the stretch reaches well forward), then pads up to it and hops
+const T_STOP = 4.3, T_YAWN = 4.4, T_W2 = 7.1, T_HOP = 8.3, T_CURL = 9.7, T_SNORE = 11.0, T_PEEK = 13.3;
+let DP = 0;
+const pose = (t) => {
+  const D2 = 2 * CAT.STRIDE, d = eased(t, 0, T_STOP, DP - D2, 0.2) + eased(t, T_W2, T_W2 + 1.1, D2, 0.35);
+  const walking = t < T_STOP || (t > T_W2 && t < T_W2 + 1.1), wa = t < T_STOP ? 1 : t < T_W2 ? clamp(1 - (t - T_STOP) / 0.3) : t < T_W2 + 1.1 ? sm((t - T_W2) / 0.2) : clamp(1 - (t - T_W2 - 1.1) / 0.3);
+  const st = { t, walk: d / CAT.STRIDE, walkAmt: wa, pad: walking ? 1 : wa, d, sleepy: 0.7 };
+  if (t < T_HOP) return { ...st, bigYawn: (t - T_YAWN) / 2.6, sleepy: t > T_YAWN + 2.3 ? 0.7 + 0.3 * sm((t - T_YAWN - 2.3) / 0.3) : 0.7 };
+  const peek = sm((t - T_PEEK) / 0.45) * (1 - sm((t - T_PEEK - 1.4) / 0.4));
+  return { ...st, sleepy: 1, hopUp: Math.min(1, (t - T_HOP) / 1.2), curl: sm((t - T_CURL) / 1.5), snore: sm((t - T_SNORE) / 0.6) * (1 - peek), peek };
+};
+const NAMES = [[T_STOP, 'Marmalade pads in, sleepy (the feet never slide)'], [T_W2, 'an enormous yawn'], [T_HOP, 'pad, pad, up to the cushion'], [T_CURL, 'a lazy hop up onto the velvet cushion'],
+  [T_PEEK, '... curls up, and snores'], [T_PEEK + 1.9, 'one eye opens, lazily'], [99, '... and back to sleep']];
+window.FABLE = {
+  setup: async () => { P = paper(); CAT = makeMarmalade3(1.5, 61); DP = walkRest((X0 - XS) / SC / CAT.STRIDE) * CAT.STRIDE; },
+  frame: (t) => {
+    g.drawImage(P, 0, 0);
+    pool(g, 960, GY + 40, 1200, 50, '#b89c74', 0.25);
+    label(NAMES.find(([t1]) => t < t1)[1]);
+    const st = pose(t), x = X0 - DP * SC;   // the root after the walk; the walk itself moves him left by exactly d
+    g.save(); g.translate(x, GY); g.scale(SC, SC);
+    drawCushion(g, -HOP.d, 0, CUSHION.scale, 'back');
+    g.translate(DP - st.d, 0);
+    CAT.shadow(g, st); CAT.drawAt(g, pose, t, { since: 0 });
+    g.translate(st.d - DP, 0);
+    drawCushion(g, -HOP.d, 0, CUSHION.scale, 'front');
+    g.restore();
+  },
+};
+</script></body></html>

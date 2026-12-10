@@ -1,0 +1,89 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// marmalade3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _marm --stills 0   (needs build/_marm/timeline.json)
+//   ?vs       the chosen gate design (fables/_tcm/cat2.js, option B) beside the rig
+//   ?turn     side -> 3/4 -> front -> 3/4 -> other side; plus sit / yawn / curl at three yaws
+//   ?faces    expressions and the yawn, heads big (profile, 3/4, front)
+//   ?actions  every story pose, with a country mouse (cousins3) and puppy3 at the same scale
+import { paper, pool } from '../../engine/watercolor.js';
+import { makeMarmalade3, HOP, CUSHION } from '../../engine/characters/marmalade3.js';
+import { makeCousin3 } from '../../engine/characters/cousins3.js';
+import { makePuppy3 } from '../../engine/characters/puppy3.js';
+import { drawCushion, CUSHION_TOP } from '../../engine/characters/cat3.js';
+import { makeCat2, CAT2 } from '../_tcm/cat2.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'turn';
+let P, CAT, M, D, GATE;
+const label = (txt, x, y, sz = 22, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const hrule = (y, x0 = 30, x1 = 1890) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+function cat(st, x, y, s, face = 1, o = {}) { const q = { ...base, ...st }; g.save(); g.translate(x, y); g.scale(s * face, s);
+  if (o.cushion) drawCushion(g, -HOP.d, 0, CUSHION.scale, 'back');   // the cushion HOP.d ahead: hopUp lands him on it
+  if (!o.noShadow) CAT.shadow(g, q);
+  CAT.draw(g, q);
+  if (o.cushion) drawCushion(g, -HOP.d, 0, CUSHION.scale, 'front');
+  g.restore(); }
+function mouse(x, y, s, face = 1) { const q = { ...base, headTurn: 0.1 }; g.save(); g.translate(x, y); g.scale(s * face, s); M.shadow(g, q); M.draw(g, q); g.restore(); }
+function pup(x, y, s, face = 1) { const q = { ...base }; g.save(); g.translate(x, y); g.scale(s * face, s); D.shadow(g, q); D.draw(g, q); g.restore(); }
+function head(st, cx, cy, s, w, h) { const q = { ...base, ...st }, hp = CAT.head(q, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h / 2, w, h); g.clip(); cat(q, cx - hp.x, cy - hp.y, s, 1, { noShadow: true }); g.restore();
+  g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.strokeRect(cx - w / 2, cy - h / 2, w, h); g.restore(); }
+const SL = { sleepy: 0.7 };
+const SHEETS = {
+  turn() {
+    label('marmalade3: turning round (one 3D head and body; a true profile, 3/4, front)', 960, 40, 30);
+    const gy = 470, S = 0.56;
+    [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1].forEach((tu, i) => { const x = 140 + i * 272; cat({ ...SL, turn: tu }, x, gy, S, tu >= 1 ? -1 : 1, { }); label(`turn ${tu}`, x, gy + 36, 20); });
+    ground(30, 1890, gy); hrule(540);
+    const gy2 = 1000;
+    const row = [[{ ...SL, sit: 1 }, 'sit'], [{ ...SL, sit: 1, turn: 0.5 }, 'sit, front'], [{ bigYawn: 0.45 }, 'yawn, side'], [{ bigYawn: 0.45, headTurn: 0.35 }, 'yawn, 3/4'], [{ curl: 1 }, "curled"], [{ curl: 1, turn: 0.5 }, 'curled, front']];
+    row.forEach(([st, nm], i) => { const x = 170 + i * 315; cat(st, x, gy2, 0.62, 1, {}); label(nm, x, gy2 + 34, 20); });
+    ground(30, 1890, gy2);
+  },
+  faces() {
+    label('marmalade3: faces (profile, 3/4, front)', 960, 40, 30);
+    const E = [[{ sleepy: 0.7 }, 'sleepy (content)'], [{ happy: 1 }, 'happy'], [{ surprised: 1 }, 'surprised'], [{ curious: 1 }, 'curious'], [{ mouth: 0.6, sleepy: 0.4 }, 'talking (mouth .6)'], [{ bigYawn: 0.45 }, 'the yawn']];
+    const Y = [0, 0.32, 0.5];
+    E.forEach(([st, nm], i) => { const cx = 170 + i * 315; label(nm, cx, 84, 22);
+      Y.forEach((tu, j) => head({ ...st, ...(tu === 0.5 ? { turn: 0.5 } : { headTurn: tu }) }, cx, 240 + j * 300, 0.95, 300, 290)); });
+  },
+  vs() {
+    label('marmalade3 vs the chosen design (gate option B "Chunky fluffy ginger tabby")', 960, 40, 30);
+    const gy = 560; ground(40, 1880, gy);
+    g.save(); g.translate(300, gy); g.scale(0.95, 0.95); GATE.shadow(g, 230); GATE.side(g, { lid: 0.7 }); g.restore();
+    g.save(); g.translate(720, gy); g.scale(0.95, 0.95); GATE.shadow(g, 170); GATE.sit(g, { lid: 0.7 }); g.restore();
+    cat({ ...SL }, 1200, gy, 0.95); cat({ ...SL, sit: 1, headTurn: 0.35 }, 1640, gy, 0.95);
+    label('gate: side', 300, gy + 40); label('gate: sitting 3/4', 720, gy + 40); label('marmalade3: side (true profile)', 1200, gy + 40); label('marmalade3: sitting, head turned', 1640, gy + 40);
+    hrule(620);
+    const gy2 = 1010; ground(40, 1880, gy2);
+    g.save(); g.translate(330, gy2); g.scale(0.55, 0.55); GATE.side(g, { stretch: 1, yawn: 1, squeeze: 1, pitch: 0.36, tilt: 0.14, earsBack: 0.45, whisk: 1 }); g.restore();
+    cat({ bigYawn: 0.45 }, 800, gy2, 0.55); cat({ bigYawn: 0.45, headTurn: 0.4 }, 1200, gy2, 0.55);
+    cat({ hopUp: 1, curl: 1, snore: 1, t: 3.7 }, 1640, gy2, 0.5, 1, { cushion: true });
+    label('gate: the yawn', 330, gy2 + 36); label('rig: the yawn (side)', 800, gy2 + 36); label('rig: the yawn (3/4)', 1200, gy2 + 36); label('rig: asleep on the cushion, snoring', 1640, gy2 + 36);
+  },
+  actions() {
+    label('marmalade3 story poses (a country mouse and puppy3 at the same scale)', 960, 40, 30);
+    const S = 0.62, R1 = 400, R2 = 740, R3 = 1040;
+    const cells = [
+      [{ walk: 0.1, walkAmt: 1, pad: 1 }, 'pad (.1)'], [{ walk: 0.35, walkAmt: 1, pad: 1 }, 'pad (.35)'], [{ walk: 0.6, walkAmt: 1, pad: 1 }, 'pad (.6)'], [{ walk: 0.85, walkAmt: 1, pad: 1 }, 'pad (.85)'], [{ ...SL, sit: 1, headTurn: 0.3 }, 'sit'],
+      [{ bigYawn: 0.1 }, 'yawn: stretch'], [{ bigYawn: 0.3 }, 'yawn: opening'], [{ bigYawn: 0.45 }, 'yawn: the big yawn'], [{ bigYawn: 0.78 }, 'yawn: smack'], [{ bigYawn: 0.95 }, 'yawn: sleepy'],
+    ];
+    cells.forEach(([st, nm], i) => { const r = Math.floor(i / 5), x = 200 + (i % 5) * 380, y = r ? R2 : R1; cat(st, x, y, S); label(nm, x, y + 30, 19); });
+    ground(30, 1890, R1); ground(30, 1890, R2); hrule(R1 + 50); hrule(R2 + 50);
+    // hop up, curled + snore + peek on the cushion, then the mouse and the puppy at scale
+    const S3 = 0.42, cell = (st, i, nm) => { const x = 310 + i * 292; cat(st, x, R3, S3, 1, { cushion: true }); label(nm, x - HOP.d * S3 * 0.5, R3 + 30, 19); };
+    [0.3, 0.5, 0.75].forEach((u, i) => cell({ ...SL, hopUp: u }, i, `hop up (${u})`));
+    cell({ hopUp: 1, curl: 1, snore: 1, t: 3.7 }, 3, 'curled, snoring'); cell({ hopUp: 1, curl: 1, peek: 1 }, 4, 'peek');
+    mouse(1600, R3, S); pup(1690, R3, S, 1); label('mouse · puppy3', 1700, R3 + 30, 19);
+  },
+  dbg() { const st = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '{}')); cat(st, 960, 800, 1.4); ground(100, 1800, 800); },
+};
+window.FABLE = {
+  setup: async () => { P = paper(); CAT = makeMarmalade3(2, 61); M = makeCousin3(2, 61, { who: 'country' }); D = makePuppy3(2, 41); if (Q === 'vs') GATE = makeCat2(CAT2.B, 2); },
+  frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); },
+};
+</script></body></html>
