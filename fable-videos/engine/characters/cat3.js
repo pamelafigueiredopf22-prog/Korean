@@ -31,6 +31,20 @@
 //   pounce 0..1   phase of a playful pounce: 0-0.4 crouch with a bottom wiggle (eyes round, tail twitching), 0.42
 //                 spring, arc (pounceHeight, default 110), front paws land first at 0.72, soft squash, a pleased
 //                 sit-back by 1. Move the root horizontally by pounceX(u) * distance.
+//
+// ---- MARMALADE options (The Town Mouse and the Country Mouse). All default to 0, so Belling the Cat is unchanged.
+//   sleepy 0..1    kind, drowsy eyes: soft heavy upper lids whose edge sags gently (a relaxed curve, never a flat
+//                  'unimpressed' line), the eyes still twinkling under them, rosier cheeks
+//   pad 0..1       the slow sleepy pad (use with walk / walkAmt; walk = distance / STRIDE as usual, just give it less
+//                  distance per second): head low and swaying, heavy soft steps, sleepy eyes, tail low and lazy
+//   bigYawn 0..1   PHASE (~2.6 s) of an ENORMOUS comic yawn: a stretch forward into a bow, head up, the mouth opens
+//                  into one huge round 'O' (the jaw drops: the chin comes down with it), eyes squeezed shut, the
+//                  tongue curls; a little smack as it closes, then sleepy eyes. No teeth at all.
+//   snore 0..1     with sleep: slow deep breaths, the mouth puffs a little on the out-breath, little 'z's drift up
+//   peek 0..1      with sleep: a lazy one-eye-open peek (the near eye opens under a sleepy lid, an ear lifts)
+//   drawCushion(g, x, y, s, part)  a plump velvet cushion with a tassel at each corner, standing on y. Draw part
+//                  'back' first, then the cat translated up by CUSHION_TOP (the curled cat sinks into it), then
+//                  part 'front' (the cushion's front roll, over the cat's lowest fur).
 import { wash, pool, ellipse, smooth, bbox, sprite, drawSprite, shadeEdge, glaze, furEdge, rgba, shade, tint, clamp, lerp, ease,
   penLine, hatch, looseWash, blooms, soften, path, canvas } from '../watercolor.js';
 import { buttonEye, PAPER, INK } from './kit.js';
@@ -109,9 +123,66 @@ function catMouth(g, nx, ny, x, y, w, m, sm, deep = 12) {
   g.restore();
 }
 
+// Marmalade's ENORMOUS yawn: the jaw drops (a cream chin comes down with it), the mouth is one huge round 'O' under
+// the little 'w' lip, a pink tongue curling up at the tip. No teeth.
+function yawnMouth(g, nx, ny, x, y, w, m) {
+  const W = w * (0.9 + 0.75 * m), Dp = 8 + 50 * m, e = ease(m);
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  // the dropped chin: soft cream, round, its lower edge inked
+  g.fillStyle = rgba(CREAM, 0.97); g.beginPath(); g.ellipse(x, y + Dp * 0.62, W * 0.72, Dp * 0.62 + 6, 0, 0, 7); g.fill();
+  g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y + Dp * 0.62, W * 0.72, Dp * 0.62 + 6, 0, 0.15, Math.PI - 0.15); g.stroke();
+  g.strokeStyle = rgba(INK, 0.75); g.lineWidth = 1.5; g.beginPath(); g.moveTo(nx, ny); g.lineTo(x, y); g.stroke(); // philtrum
+  const O = () => { g.beginPath(); g.moveTo(x - W / 2, y); g.quadraticCurveTo(x - W * 0.25, y - 4 * e, x, y + 1); g.quadraticCurveTo(x + W * 0.25, y - 4 * e, x + W / 2, y);
+    g.bezierCurveTo(x + W * 0.62, y + Dp * 0.55, x + W * 0.4, y + Dp, x, y + Dp); g.bezierCurveTo(x - W * 0.4, y + Dp, x - W * 0.62, y + Dp * 0.55, x - W / 2, y); g.closePath(); };
+  O(); g.fillStyle = '#5c2622'; g.fill();
+  g.save(); g.clip();
+  g.fillStyle = '#7a3430'; g.beginPath(); g.ellipse(x, y + Dp * 0.3, W * 0.3, Dp * 0.22, 0, 0, 7); g.fill(); // soft throat shade
+  // the tongue: fills the bottom, its tip curling up at the front (a lighter curl)
+  const ty = y + Dp * 0.78; g.fillStyle = '#e08a84'; g.beginPath(); g.ellipse(x, ty + Dp * 0.12, W * 0.42, Dp * 0.34, 0, 0, 7); g.fill();
+  g.fillStyle = '#f0a8a0'; g.beginPath(); g.moveTo(x - W * 0.28, ty - Dp * 0.02); g.quadraticCurveTo(x, ty - Dp * 0.22 * e, x + W * 0.28, ty - Dp * 0.02); g.quadraticCurveTo(x, ty + Dp * 0.06, x - W * 0.28, ty - Dp * 0.02); g.fill();
+  g.strokeStyle = rgba('#b85a56', 0.6); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, ty - Dp * 0.05); g.lineTo(x, ty + Dp * 0.25); g.stroke();
+  g.restore();
+  O(); g.strokeStyle = rgba(INK, 0.8); g.lineWidth = 1.7; g.stroke();
+  g.restore();
+}
+// a plump velvet cushion (plum-rose, gold piping and tassels), standing on y; 'back' = the cushion, 'front' = its front roll
+export const CUSHION_TOP = 86;
+const CUSH = smooth([[-300, -52], [-262, -112], [-150, -140], [0, -148], [150, -140], [262, -112], [300, -52], [268, -14], [140, 2], [0, 5], [-140, 2], [-268, -14]]);
+const CUSH_F = smooth([[-292, -46], [-150, -72], [0, -78], [150, -72], [292, -46], [268, -14], [140, 2], [0, 5], [-140, 2], [-268, -14]]);
+const CUSH_SPR = new Map();
+function cushionSprite(part, res) {
+  const k = part + res; if (CUSH_SPR.has(k)) return CUSH_SPR.get(k);
+  const shape = part === 'front' ? CUSH_F : CUSH, VEL = '#a85a78';
+  const sp = sprite(bbox(shape.concat([[-330, 40], [330, 40]])), res, (g) => {
+    wash(g, shape, { color: VEL, opacity: 0.96, under: PAPER, seed: 91, edge: 0.2 });
+    blooms(g, shape, ['#b86a88', '#96486a', '#c07890'], { n: 8, seed: 92, alpha: 0.3 });
+    if (part === 'back') { glaze(g, shape, 0, -122, 210, 18, '#e0a8c0', 0.45); glaze(g, shape, -40, -20, 240, 22, '#6a2c48', 0.35); } // velvet sheen on the plump top, shade below
+    else glaze(g, shape, 0, -8, 240, 18, '#6a2c48', 0.4);
+    shadeEdge(g, shape, { color: '#4a1c32', alpha: 0.3, width: 20, dy: -8 });
+    soften(g, 0.8 * res);
+    if (part === 'back') { // gold piping round the seam, a button tuft in the middle
+      penLine(g, [[-296, -54], [-150, -78], [0, -84], [150, -78], [296, -54]], { color: '#d8b050', w: 4, alpha: 0.85, weight: () => 1 });
+      g.fillStyle = '#d8b050'; g.beginPath(); g.ellipse(0, -124, 9, 5, 0, 0, 7); g.fill(); g.strokeStyle = rgba(INK, 0.5); g.lineWidth = 1; g.stroke();
+      for (const a of [0.5, 2.6, 3.7, 5.8]) penLine(g, [[Math.cos(a) * 12, -124 + Math.sin(a) * 6], [Math.cos(a) * 40, -124 + Math.sin(a) * 14]], { color: '#6a2c48', w: 2, alpha: 0.35 });
+    } else penLine(g, [[-292, -48], [-150, -74], [0, -80], [150, -74], [292, -48]], { color: '#d8b050', w: 4, alpha: 0.85, weight: () => 1 });
+    penLine(g, shape, { closed: true, color: INK, w: 2.2, alpha: 0.75, seed: 93 });
+    // a gold tassel at each front corner
+    for (const sx of [-1, 1]) { const x0 = sx * 300, y0 = -50, T = smooth([[x0 - 7, y0 + 6], [x0 + 7, y0 + 6], [x0 + sx * 3 + 10, y0 + 40], [x0 + sx * 3 - 10, y0 + 40]]);
+      g.fillStyle = '#d8b050'; g.beginPath(); g.arc(x0, y0, 7, 0, 7); g.fill(); wash(g, T, { color: '#d8a840', opacity: 0.95, under: PAPER, seed: 94 + sx });
+      for (let i = -2; i <= 2; i++) penLine(g, [[x0 + i * 2.5, y0 + 10], [x0 + sx * 3 + i * 4, y0 + 39]], { color: '#8a6420', w: 1, alpha: 0.6 });
+      penLine(g, T, { closed: true, color: INK, w: 1.5, alpha: 0.7 }); }
+  }, { seed: 95, grain: 0.12 });
+  CUSH_SPR.set(k, sp); return sp;
+}
+export function drawCushion(g, x, y, s = 1, part = 'back', res = 2) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  if (part === 'back') pool(g, 0, 4, 330, 22, '#2a1e12', 0.3);
+  drawSprite(g, cushionSprite(part, res)); g.restore();
+}
+
 // ---- pose solver
 const DEF = { life: 1, eye: 0.86, smile: 0.6, pounceHeight: 110 };
-const PHASES = new Set(['walk', 'blink', 'yawn', 'stretch', 'pounce']);
+const PHASES = new Set(['walk', 'blink', 'yawn', 'stretch', 'pounce', 'bigYawn']);
 const filtered = makeFilter(PHASES, DEF);
 function solve(st, dl = 0) {
   const t = (st.t || 0) - dl, v = (k) => st[k] ?? DEF[k] ?? 0;
@@ -121,7 +192,9 @@ function solve(st, dl = 0) {
     paw: { fore: [0, 0], hind: [0, 0], foreLift: 0, hindLift: 0 }, hk: 0, sit: 0, sleep: 0, creep: 0 };
   const sit = clamp(v('sit')), sleep = clamp(v('sleep')), creep = clamp(v('creep')), wa = clamp(v('walkAmt'));
   const blink = v('blink'), yawn = v('yawn'), stretch = v('stretch'), pounce = v('pounce'), purr = Math.max(clamp(v('purr')), sleep);
-  const busy = clamp(Math.max(wa * 0.7, on(yawn), on(stretch), on(pounce), sleep, creep));
+  const pad = clamp(v('pad')), bigYawn = v('bigYawn'), snore = clamp(v('snore')), peek = clamp(v('peek'));
+  P.lid = Math.max(clamp(v('sleepy')), pad); P.bigY = 0; P.snoreFx = 0; P.peekN = 0; P.puff = 0;
+  const busy = clamp(Math.max(wa * 0.7, on(yawn), on(stretch), on(pounce), on(bigYawn), sleep, creep));
   const life = clamp(v('life')) * (1 - busy);
   // idle: breathing, glances, a slow blink now and then, ear twitches, tail curling and swaying
   const g1 = glance(t, 3.1, 4, 0.7), g2 = glance(t + 1.1, 4.3, 8, 0.9);
@@ -144,6 +217,12 @@ function solve(st, dl = 0) {
     P.ha -= wa * 0.03; P.nvy += wa * 3 * Math.cos(ph * 2 * TAU + 0.6);
     P.tSway += wa * 0.6 * Math.sin(ph * TAU); P.tLift -= wa * 0.1;
   }
+  // the slow sleepy pad: head low and swaying, heavy soft steps, tail low and lazy
+  if (pad > 0 && wa > 0) {
+    const ph = v('walk'), k = pad * wa;
+    P.by += k * (6 + 3 * Math.cos(ph * 2 * TAU)); P.nvy += k * 16; P.nvx += k * 4; P.ha -= k * 0.06; P.ha += k * 0.04 * Math.sin(ph * TAU);
+    P.hturn += k * 0.15 * Math.sin(ph * TAU * 0.5); P.tLift -= k * 0.25; P.tCurl -= k * 0.3; P.tSway *= 1 - 0.5 * k; P.earBack += k * 0.12; P.smile = lerp(P.smile, 0.72, k);
+  }
   if (creep > 0) { P.by += creep * 46; P.nvy += creep * 46; P.nvx += creep * 22; P.ha -= creep * 0.05; P.tLift -= creep * 0.35; P.tCurl -= creep * 0.4; P.earBack += creep * 0.1; P.creep = creep; P.hk += creep * 0.8; P.eye = lerp(P.eye, 0.8, creep); P.big += creep * 0.2; }
   // sit up
   if (sit > 0) { const k = ease(sit); P.sit = k; P.pitch -= k * 0.78; P.sx *= 1 - 0.2 * k; P.bx -= k * 62; P.by += k * 20; P.nvx -= k * 40; P.nvy += k * 18; P.ha += k * 0.06; P.tWrap = Math.max(P.tWrap, k * 0.8); }
@@ -163,6 +242,17 @@ function solve(st, dl = 0) {
     P.eye *= 1 - key(u, [[0.15, 0], [0.32, 1], [0.66, 1], [0.85, 0.4], [1, 0]]);
     P.earBack += key(u, [[0.2, 0], [0.36, 0.8], [0.64, 0.8], [0.84, 0]]);
     P.nvy -= 8 * bell(u, 0.2, 0.8); P.tCurl += 0.6 * bell(u, 0.2, 0.9);
+  }
+  // the enormous yawn (phase): stretch forward into a bow, head up, a huge round 'O', eyes squeezed, tongue curl
+  if (bigYawn > 0 && bigYawn < 1) {
+    const u = bigYawn, b = key(u, [[0, 0], [0.16, 1], [0.62, 1], [0.86, 0]]);
+    P.pitch += b * 0.16; P.by += b * 26; P.bx -= b * 22; P.nvy += b * 8; P.nvx += b * 22;
+    P.paw.fore = [64 * key(u, [[0.02, 0], [0.16, 1], [0.66, 1], [0.86, 0]]), 0]; P.paw.foreLift = bell(u, 0.02, 0.16) + bell(u, 0.66, 0.86);
+    P.tLift += b * 0.75; P.tCurl += b * 0.5;
+    const o = key(u, [[0.12, 0], [0.26, 0.35], [0.4, 1], [0.6, 1], [0.7, 0.08], [0.76, 0.22], [0.82, 0], [1, 0]]);
+    P.bigY = o; P.ha += key(u, [[0.1, 0], [0.22, -0.06], [0.4, 0.55], [0.6, 0.58], [0.8, 0.02], [1, 0]]);
+    P.eye *= 1 - key(u, [[0.14, 0], [0.3, 1], [0.7, 1], [0.86, 0.45], [1, 0.4]]); P.lid = Math.max(P.lid, key(u, [[0.7, 0], [0.86, 1], [1, 1]]));
+    P.earBack += 0.3 * bell(u, 0.2, 0.8); P.smile = lerp(P.smile, 0.85, key(u, [[0.7, 0], [0.85, 1], [1, 1]]));
   }
   // pounce (phase): playful
   if (pounce > 0 && pounce < 1) {
@@ -191,9 +281,13 @@ function solve(st, dl = 0) {
     P.eye *= 1 - key(sleep, [[0, 0], [0.45, 1]]); P.happy = lerp(P.happy, 0.0, k); P.big *= 1 - sleep; P.mouth *= 1 - k; P.smile = lerp(P.smile, 0.75, k);
     P.tWrap = Math.max(P.tWrap, k); P.tCurl *= 1 - k; P.tSway *= 1 - 0.8 * k; P.earBack = lerp(P.earBack, 0.25, k);
   }
+  // snoring (with sleep): deeper slow breaths, a little puff on the out-breath, 'z's; peek: one eye opens lazily
+  if (snore > 0 && P.sleep > 0) P.snoreFx = snore * P.sleep;
+  if (peek > 0 && P.sleep > 0) { const k = peek * P.sleep; P.peekN = k; P.twN += 0.25 * k; P.ha += 0.04 * k; P.tTwitch += 0.4 * k; }
   // breathing (slow, deeper asleep) and purring
-  const br = Math.sin(t * TAU * lerp(0.26, 0.17, P.sleep));
-  P.breath = br * (1 + 1.2 * P.sleep);
+  const br = Math.sin(t * TAU * lerp(0.26, 0.17 - 0.03 * P.snoreFx, P.sleep));
+  P.breath = br * (1 + 1.2 * P.sleep + 0.8 * P.snoreFx);
+  if (P.snoreFx > 0) P.puff = P.snoreFx * Math.max(0, -br) ** 2;
   P.purr = purr * 0.5 * Math.sin(t * TAU * 6.5);
   P.sy *= 1 + 0.012 * P.breath; P.sx *= 1 + 0.004 * P.breath;
   P.H = null;
@@ -364,9 +458,25 @@ export function makeCatRig(res = 1, seed = 61) {
     const big = clamp(P.big), R0 = 10.5 * (1 + 0.18 * big), eo = clamp(P.eye * (1 + 0.5 * big), 0, 1);
     const pN = H(-0.46, -0.08, 0.99), pF = H(0.46, -0.08, 0.99), ey = (pN.y + pF.y) / 2;
     const wN = clamp(0.55 + 0.45 * pN.z / (HR * 0.99), 0.6, 1), wF = Math.max(0.88 * wN, clamp(0.55 + 0.45 * pF.z / (HR * 0.99), 0.6, 1));
-    for (const [p, w, k] of [[pF, wF, 0.9], [pN, wN, 1]]) {
-      const ch = { x: p.x * 1.08, y: ey + 26 }; pool(g, ch.x, ch.y, 15 * w, 9, '#ec8a80', 0.4);
-      g.save(); g.translate(p.x, ey); g.scale(w * k, k); buttonEye(g, 0, 0, eo, { R: R0, happy: P.happy > 0.5 });
+    for (const [p, w, k, near] of [[pF, wF, 0.9, false], [pN, wN, 1, true]]) {
+      const ch = { x: p.x * 1.08, y: ey + 26 }; pool(g, ch.x, ch.y, 15 * w, 9, '#ec8a80', 0.4 + 0.12 * clamp(P.lid));
+      const pk = near && P.peekN > 0.05, lid = pk ? 1 : clamp(P.lid), eoE = pk ? Math.max(eo, P.peekN * 0.86) : eo;
+      g.save(); g.translate(p.x, ey); g.scale(w * k, k);
+      if (lid > 0.01 && eoE > 0.12 && P.happy <= 0.5) { // MARMALADE's kind sleepy eyes: a soft heavy lid with a gently sagging edge
+        const cover = pk ? 0.4 : clamp(lid * 0.6 + (1 - Math.min(1, eoE / 0.86)) * 0.3), ry = R0 * 0.95;
+        // the heavy lid's edge sags into a gentle smile-curve, so what shows of the eye is a soft contented crescent
+        // (like a slow blink caught halfway): never a flat 'unimpressed' line, never slanted
+        const edge = (x) => -ry + 2 * ry * cover * (0.55 + 0.45 * (1 - (x / R0) ** 2));
+        buttonEye(g, 0, 0, 1, { R: R0 });
+        g.save(); g.beginPath(); g.ellipse(0, 0, R0 + 2, ry + 2.5, 0, 0, 7); g.clip();
+        g.beginPath(); g.moveTo(-R0 - 4, -ry - 6); for (let i = 0; i <= 12; i++) { const x = -R0 - 3 + (2 * R0 + 6) * i / 12; g.lineTo(x, edge(x)); } g.lineTo(R0 + 4, -ry - 6); g.closePath();
+        g.fillStyle = '#eaa462'; g.fill(); g.restore();
+        g.strokeStyle = rgba('#6a3a22', 0.55); g.lineWidth = 1.5; g.lineCap = 'round'; g.beginPath();
+        for (let i = 0; i <= 12; i++) { const x = -R0 - 1 + (2 * R0 + 2) * i / 12; i ? g.lineTo(x, edge(x)) : g.moveTo(x, edge(x)); } g.stroke();
+        const hy = Math.max(edge(-R0 * 0.32) + 2.6, ry * 0.05); g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(-R0 * 0.32, hy, 2.2, 0, 7); g.fill(); // still a twinkle
+        g.restore(); continue;
+      }
+      buttonEye(g, 0, 0, pk ? eoE : eo, { R: R0, happy: P.happy > 0.5 });
       if (eo > 0.12 && P.happy <= 0.5) { // a soft upper lid: cosy, not sleepy-grumpy
         const ry = R0 * 0.95 * eo; g.strokeStyle = rgba('#7a4a2a', 0.45); g.lineWidth = 2.2; g.lineCap = 'round';
         g.beginPath(); g.moveTo(-R0 - 3, -ry * 0.15); g.quadraticCurveTo(0, -ry - 7, R0 + 3, -ry * 0.3); g.stroke(); }
@@ -380,7 +490,8 @@ export function makeCatRig(res = 1, seed = 61) {
     g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(-3, -5, 2.8, 1.5, 0, 0, 7); g.fill();
     g.restore();
     const mz = H(0, 0.46, 1.06);
-    catMouth(g, nz.x, nz.y + 5, mz.x, mz.y, 26 * nk, clamp(P.mouth), P.smile, P.mdeep);
+    if (P.bigY > 0.03) yawnMouth(g, nz.x, nz.y + 5, mz.x, mz.y, 26 * nk, clamp(P.bigY));
+    else catMouth(g, nz.x, nz.y + 5, mz.x, mz.y, 26 * nk, Math.max(clamp(P.mouth), 0.3 * (P.puff || 0)), P.smile, P.mdeep);
     g.save(); g.strokeStyle = rgba(INK, 0.34); g.lineWidth = 1.1; g.lineCap = 'round';
     const wt = Math.sin((P.tt || 0) * 1.7) * 0.03;
     for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) {
@@ -401,6 +512,11 @@ export function makeCatRig(res = 1, seed = 61) {
     g.save(); g.translate(R.N[0] + 4, R.N[1] + 34); g.rotate(pb.pitch * 0.6); g.scale(1, pb.sy); drawSprite(g, ruff); g.restore();
     drawLeg(g, L.foreNear, LEGSPR.foreNear, false);
     drawHead(g, R);
+    if (R.head.P.snoreFx > 0.02) { // little 'z's drifting up from the nose on each out-breath (drawn un-mirrored)
+      const hz = R.head.H, tt = R.head.P.tt || 0; g.save(); g.scale(-1, 1); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 2.4; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) { const f = fr(tt * 0.14 + i / 3), a = R.head.P.snoreFx * Math.sin(Math.PI * f) ** 1.5, sz = 9 + 9 * f, x = -hz[0] - 70 - 50 * f + 8 * Math.sin(f * 7), y = hz[1] - 60 - 120 * f;
+        if (a < 0.02) continue; g.globalAlpha = a; g.beginPath(); g.moveTo(x - sz, y - sz); g.lineTo(x + sz, y - sz); g.lineTo(x - sz, y + sz); g.lineTo(x + sz, y + sz); g.stroke(); }
+      g.restore(); }
     // wrapped round, the end of the tail lies in front of the paws
     const w = clamp((R.tail.wrap - 0.3) / 0.4);
     if (w > 0) bendStrips(g, tail, tailPts, TAIL_L, { from: Math.floor(lerp(TAIL_N, TAIL_N * 0.45, w)) });

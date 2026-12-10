@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="c" width="10" height="10"></canvas>
+<script type="module">
+// foot-slide check: PAGE=check.html node tools/render.js _pup --stills 0
+// For each paw, while it stays planted, how far does it drift on the page (walk in / cruise / stop; the bound at speed;
+// Marmalade's sleepy pad)?
+import { clamp } from '../../engine/watercolor.js';
+import { makePuppy3, walkRest } from '../../engine/characters/puppy3.js';
+import { makeCatRig } from '../../engine/characters/cat3.js';
+const report = [];
+const pup = makePuppy3(0.3, 41), cat = makeCatRig(0.3, 61);
+const eased = (t, T0, T1, D, a = 0.25) => { const u = clamp((t - T0) / (T1 - T0)), vmax = 1 / (1 - a); return D * (u < a ? vmax * u * u / (2 * a) : u > 1 - a ? 1 - vmax * (1 - u) ** 2 / (2 * a) : vmax * (a / 2 + (u - a))); };
+const cases = [
+  ['puppy walk', pup, 'pawsAt', pup.STRIDE, (d, t, S) => ({ t, life: 0, walk: d / S, walkAmt: t < 4.7 ? 1 : clamp(1 - (t - 4.7) / 0.4) }), (t) => eased(t, 0.2, 4.6, walkRest(6.3) * pup.STRIDE)],
+  ['puppy bound (cruise)', pup, 'pawsAt', pup.BSTRIDE, (d, t, S) => ({ t, life: 0, bound: d / S, boundAmt: 1 }), (t) => 470 * t],
+  ['cat sleepy pad', cat, 'pawsAt', cat.STRIDE, (d, t, S) => ({ t, life: 0, walk: d / S, walkAmt: t < 4.7 ? 1 : clamp(1 - (t - 4.7) / 0.4), pad: 1 }), (t) => eased(t, 0.2, 4.6, walkRest(4.3) * cat.STRIDE)],
+];
+for (const [name, M, fn, S, poseOf, dist] of cases) {
+  const pose = (t) => poseOf(dist(t), t, S);
+  const last = [null, null, null, null]; let worst = 0, worstAt = '', planted = 0;
+  for (let f = 0; f <= 180; f++) { const t = f / 30, x = 2000 - dist(t);
+    const ps = M[fn](pose, t, { x, y: 0, scale: 1, face: 1, since: 0 });
+    ps.forEach((p, i) => { if (p.planted) planted++; if (p.planted && last[i]) { const d = Math.hypot(p.x - last[i].x, p.y - last[i].y); if (d > worst) { worst = d; worstAt = `paw ${i} t=${t.toFixed(2)}`; } } last[i] = p.planted ? p : null; }); }
+  report.push(`${name}: worst frame-to-frame drift of a planted paw ${worst.toFixed(3)} units (${worstAt}; ${planted} planted samples)`);
+}
+console.error('[check] ' + report.join(' | '));
+window.FABLE = { setup: async () => {}, frame: () => {} };
+</script></body></html>

@@ -1,0 +1,98 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// puppy3 + Marmalade (cat3) sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _pup --stills 0   (needs build/_pup/timeline.json)
+//   ?vs       the approved gate design (fables/_tcm/puppy.js, option C) beside the new rig, side and front
+//   ?turn     the turn: side -> 3/4 -> front -> 3/4 -> other side (one-piece head, the paws step round)
+//   ?faces    expressions (heads, big)
+//   ?actions  every story pose, with a country mouse (cousins3) at the same scale
+//   ?cat      Marmalade's new poses (sleepy eyes, pad walk, enormous yawn, curled on a cushion snoring, one-eye peek)
+//   ?zoom     the head at 3x in profile, 3/4 and front (seam / centring check)
+import { paper, pool } from '../../engine/watercolor.js';
+import { makePuppy3 } from '../../engine/characters/puppy3.js';
+import { makeCousin3 } from '../../engine/characters/cousins3.js';
+import { makeCatRig, drawCushion, CUSHION_TOP } from '../../engine/characters/cat3.js';
+import { PUP, makePuppy } from '../_tcm/puppy.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'vs';
+let P, D, M, GATE, CAT;
+const label = (txt, x, y, sz = 24, al = 'left', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const hrule = (y, x0 = 30, x1 = 1890) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+function pup(st, x, y, s, face = 1, o = {}) { const q = { ...base, ...st }; g.save(); g.translate(x, y); g.scale(s * face, s); if (!o.noShadow) D.shadow(g, q); D.draw(g, q); g.restore(); }
+function cat(st, x, y, s, face = 1, o = {}) { const q = { ...base, ...st }; g.save(); g.translate(x, y); g.scale(s * face, s); if (o.cushion) { drawCushion(g, 0, 0, 1, 'back'); g.translate(0, -CUSHION_TOP); } else CAT.shadow(g, q); CAT.draw(g, q); if (o.cushion) { g.translate(0, CUSHION_TOP); drawCushion(g, 0, 0, 1, 'front'); } g.restore(); }
+function mouse(st, x, y, s, face = 1) { const q = { ...base, ...st }; g.save(); g.translate(x, y); g.scale(s * face, s); M.shadow(g, q); M.draw(g, q); g.restore(); }
+function head(st, cx, cy, s, w, h, who = 'pup') { const q = { ...base, ...st }, m = who === 'pup' ? D : CAT, hp = m.head ? m.head(q, { x: 0, y: 0, scale: s, face: 1 }) : m.headAt(() => q, q.t, { x: 0, y: 0, scale: s, face: 1 });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h / 2, w, h); g.clip(); (who === 'pup' ? pup : cat)(q, cx - hp.x, cy - hp.y, s, 1, { noShadow: true }); g.restore();
+  g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.strokeRect(cx - w / 2, cy - h / 2, w, h); g.restore(); }
+const SHEETS = {
+  vs() {
+    label('puppy3 vs the approved design (gate option C "Scruffy terrier pup")', 960, 46, 30, 'center');
+    const gy = 560; ground(40, 900, gy); ground(1020, 1880, gy);
+    g.save(); g.translate(250, gy); g.scale(1.25, 1.25); GATE.shadow(g); GATE.draw(g, {}, 0.55); g.restore();
+    g.save(); g.translate(680, gy - 230); g.scale(1.25, 1.25); GATE.drawHead(g, {}, 0); g.restore();
+    pup({}, 1260, gy, 1.25); pup({ turn: 0.5 }, 1680, gy, 1.25);
+    label('gate: 3/4', 250, gy + 40, 22, 'center'); label('gate: front face', 680, gy + 40, 22, 'center');
+    label('puppy3: side (head turned a little to us)', 1260, gy + 40, 22, 'center'); label('puppy3: front (turn 0.5)', 1680, gy + 40, 22, 'center');
+    hrule(640);
+    const y2 = 1010; ground(40, 1880, y2);
+    pup({ happy: 1 }, 260, y2, 1); pup({ woof: 0.45 }, 660, y2, 1); pup({ walk: 0.3, walkAmt: 1 }, 1060, y2, 1); pup({ bound: 0.45, boundAmt: 1 }, 1460, y2, 1); pup({ sit: 1, happy: 1 }, 1800, y2, 1);
+  },
+  turn() {
+    label('puppy3: turning round (one 3D head and body; the paws step round)', 960, 46, 30, 'center');
+    const T = [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1];
+    const gy = 520; ground(30, 1890, gy);
+    T.forEach((tu, i) => { pup({ turn: tu }, 150 + i * 270, gy, 0.95); label('turn ' + tu, 150 + i * 270, gy + 40, 20, 'center'); });
+    hrule(590);
+    const g2 = 1000; ground(30, 1890, g2);
+    [0, 0.25, 0.5].forEach((tu, i) => pup({ turn: tu, woof: 0.45 }, 200 + i * 300, g2, 1));
+    [0, 0.25, 0.5].forEach((tu, i) => pup({ turn: tu, curious: 1 }, 1100 + i * 300, g2, 1));
+    label('woof at turn 0 / .25 / .5', 500, g2 + 40, 20, 'center'); label('curious at turn 0 / .25 / .5', 1400, g2 + 40, 20, 'center');
+  },
+  faces() {
+    label('puppy3 expressions (all friendly; no teeth)', 960, 46, 30, 'center');
+    const F = [['neutral', {}], ['happy', { happy: 1 }], ['excited', { excited: 1 }], ['oops / surprised', { oops: 1 }], ['curious', { curious: 1 }],
+      ['woof!', { woof: 0.45 }], ['bump: eyes shut', { bump: 0.25 }], ['oops + blep', { bump: 0.85 }], ['talking (mouth .5)', { mouth: 0.5 }], ['sniffing', { sniff: 1 }]];
+    F.forEach(([n, st], i) => { const cx = 200 + (i % 5) * 380, cy = 280 + Math.floor(i / 5) * 470; head(st, cx, cy, 1.9, 350, 380); label(n, cx, cy + 222, 22, 'center'); });
+  },
+  actions() {
+    label('puppy3 story poses (a country mouse at the same scale)', 960, 40, 28, 'center');
+    const A = [['bound (.1)', { bound: 0.1, boundAmt: 1 }], ['bound (.35)', { bound: 0.35, boundAmt: 1 }], ['bound (.6)', { bound: 0.6, boundAmt: 1 }], ['bound (.85)', { bound: 0.85, boundAmt: 1 }], ['skid (.4)', { skid: 0.4 }],
+      ['skid squash (.82)', { skid: 0.82 }], ['bump (.16)', { bump: 0.16 }], ['woof (.45)', { woof: 0.45 }], ['sniff', { sniff: 1 }], ['wag', { wag: 1, t: 2.3 }],
+      ['play-bow', { playBow: 1 }], ['sit', { sit: 1, happy: 0.6 }], ['walk', { walk: 0.3, walkAmt: 1 }], ['excited', { excited: 1 }], ['curious', { curious: 1 }]];
+    const S = 0.72;
+    A.forEach(([n, st], i) => { const cx = 200 + (i % 5) * 380, gy = 330 + Math.floor(i / 5) * 340; ground(cx - 170, cx + 170, gy); pup(st, cx + 20, gy, S); label(n, cx, gy + 34, 20, 'center'); });
+    mouse({ happy: 0.4, headTurn: 0.2 }, 1560, 1010, S, -1);
+  },
+  dbg() { // ?dbg&[{state},...]  big single poses for checking
+    const L = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '[{}]'));
+    L.forEach((st, i) => { const cx = 1920 / (L.length + 1) * (i + 1); ground(cx - 300, cx + 300, 900); pup(st, cx, 900, Math.min(1.8, 3.6 / L.length)); label(JSON.stringify(st), cx, 960, 18, 'center'); });
+  },
+  zoom() {
+    label('puppy3 head at 3x: profile, 3/4, front (one form: no muzzle seam; centred face)', 960, 46, 28, 'center');
+    [[{ headTurn: 0 }, 'profile'], [{}, '3/4 (default)'], [{ turn: 0.5 }, 'front']].forEach(([st, n], i) => { head(st, 330 + i * 630, 560, 3.1, 600, 900); label(n, 330 + i * 630, 1050, 24, 'center'); });
+  },
+  cat() {
+    label('Marmalade (cat3) new poses: sleepy, pad, enormous yawn, curled on a cushion snoring, one-eye peek', 960, 44, 28, 'center');
+    const S = 0.62, r1 = 420, r2 = 900;
+    ground(30, 1890, r1); ground(30, 1890, r2);
+    cat({}, 200, r1, S); label('as Belling the Cat (unchanged)', 200, r1 + 36, 20, 'center');
+    cat({ sleepy: 1 }, 580, r1, S); label('sleepy eyes', 580, r1 + 36, 20, 'center');
+    cat({ walk: 0.3, walkAmt: 1, pad: 1 }, 960, r1, S); label('slow sleepy pad', 960, r1 + 36, 20, 'center');
+    cat({ bigYawn: 0.5 }, 1340, r1, S); label('enormous yawn (.5)', 1340, r1 + 36, 20, 'center');
+    cat({ bigYawn: 0.25 }, 1720, r1, S); label('yawn (.25): stretch', 1720, r1 + 36, 20, 'center');
+    cat({ sleep: 1, snore: 1, t: 2.0 }, 260, r2, S, 1, { cushion: true }); label('curled on a cushion, snoring', 260, r2 + 36, 20, 'center');
+    cat({ sleep: 1, snore: 1, t: 3.6 }, 720, r2, S, 1, { cushion: true }); label('snore (out-breath)', 720, r2 + 36, 20, 'center');
+    cat({ sleep: 1, peek: 1 }, 1180, r2, S, 1, { cushion: true }); label('a lazy one-eye-open peek', 1180, r2 + 36, 20, 'center');
+    head({ sleepy: 1 }, 1550, r2 - 150, 1.1, 260, 300, 'cat'); head({ bigYawn: 0.5 }, 1800, r2 - 150, 1.1, 230, 300, 'cat');
+    label('heads: sleepy / yawn', 1680, r2 + 36, 20, 'center');
+  },
+};
+window.FABLE = {
+  setup: async () => { P = paper(); D = makePuppy3(2, 41); if (Q === 'actions') M = makeCousin3(1.5, 61, { who: 'country' }); if (Q === 'vs') GATE = makePuppy(PUP.C, 2); if (Q === 'cat') CAT = makeCatRig(2); },
+  frame: () => { g.drawImage(P, 0, 0); SHEETS[Q](); },
+};
+</script></body></html>
