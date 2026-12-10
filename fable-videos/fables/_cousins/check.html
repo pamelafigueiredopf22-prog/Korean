@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body><canvas id="c" width="10" height="10"></canvas>
+<script type="module">
+// foot-slide check: PAGE=check.html node tools/render.js _cousins --stills 0
+// For each foot, while it stays planted, how far does it drift on the page (walk in, cruise, stop; scurry; both mice)?
+import { clamp } from '../../engine/watercolor.js';
+import { makeCousin3, walkRest } from '../../engine/characters/cousins3.js';
+const report = [];
+for (const [name, M, extra] of [['country walk', makeCousin3(0.3, 61, { who: 'country' }), {}], ['town walk', makeCousin3(0.3, 65, { who: 'town' }), {}], ['country scurry', makeCousin3(0.3, 61, { who: 'country' }), { scurry: 1 }], ['town scurry', makeCousin3(0.3, 65, { who: 'town' }), { scurry: 1 }]]) {
+  const S = M.STRIDE, D = walkRest(6.3) * S;
+  const dist = (t) => { const T0 = 0.2, T1 = 4.6, a = 0.25, u = clamp((t - T0) / (T1 - T0)), vmax = 1 / (1 - a);
+    return D * (u < a ? vmax * u * u / (2 * a) : u > 1 - a ? 1 - vmax * (1 - u) ** 2 / (2 * a) : vmax * (a / 2 + (u - a))); };
+  const pose = (t) => ({ t, life: 0, walk: dist(t) / S, walkAmt: t < 4.7 ? 1 : clamp(1 - (t - 4.7) / 0.4), ...extra });
+  const last = [null, null]; let worst = 0, worstAt = '', planted = 0;
+  for (let f = 0; f <= 180; f++) { const t = f / 30, x = 2000 - dist(t);
+    const ps = M.feetAt(pose, t, { x, y: 0, scale: 1, face: 1, since: 0 });
+    ps.forEach((p, i) => { if (p.planted) planted++; if (p.planted && last[i]) { const d = Math.abs(p.x - last[i].x); if (d > worst) { worst = d; worstAt = `foot ${i} t=${t.toFixed(2)}`; } } last[i] = p.planted ? p : null; }); }
+  report.push(`${name}: worst frame-to-frame drift of a planted foot ${worst.toFixed(3)} units (${worstAt}; ${planted} planted samples)`);
+}
+console.error('[check] ' + report.join(' | '));
+window.FABLE = { setup: async () => {}, frame: () => {} };
+</script></body></html>
