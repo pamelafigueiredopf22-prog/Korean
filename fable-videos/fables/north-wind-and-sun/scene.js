@@ -39,6 +39,7 @@
 //    sheepS, cams.{start, sheep, tree, stile, post, wind} (camX values), view.{wide, walk, tree (at cams.tree), sheep, sky
 //    (room for the Wind and the Sun over the road), stile, wind (at cams.wind: no tree, open sky on the right for the Wind
 //    to blow from)} (at cams.start unless noted). The tree's spots are in WORLD x: screen x = toScreen(x, camX).
+//    o.sheepLift: world px the sheep stand further up their meadow (their whole bodies clear the wall, for a close-up).
 //    o.noSheep [x0, x1]: leave out the sheep whose screen x falls in that range (keeps the field clear behind a face).
 //    drawSheep(g, t, x, y, s, { fluff, face, graze, seed }) is exported for close-ups.
 // 3. HOME   homeLayers / drawHome(g, t, c, mood, o)   moods 'evening' | 'goodnight'   (s6, s7 close)
@@ -482,8 +483,7 @@ function roadNear(g) {
     const b = LM.dz([[x - 14, 610], [x + 120, 610], [x + 146, 630], [x + 120, 650], [x - 14, 650]]); solid(g, b, '#efe4c8', 6661); outline(g, b, { w: 1.8 });
     solid(g, LM.dz([[x + 50, 640], [x + 50, 626], [x + 62, 616], [x + 74, 626], [x + 74, 640]]), '#c84a3a', 6662, { layers: 3 }); penLine(g, [[x + 6, 630], [x + 40, 630]], { w: 2, alpha: 0.7 });
     LM.tallGrass(g, x - 30, x + 30, y + 2, 40, 14, 6663, { sc: 1 }); }
-  // fallen apples in the grass under the tree, a few big daisy-clumps along the back verge (painted, closed buds)
-  for (const [ax, ay] of [[TX + 90, 812], [TX + 140, 818], [TX - 260, 808]]) { g.fillStyle = '#c03828'; g.beginPath(); g.arc(ax, ay - 8, 9, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,240,220,0.8)'; g.beginPath(); g.arc(ax - 3, ay - 11, 2.4, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.7); g.lineWidth = 1.2; g.beginPath(); g.arc(ax, ay - 8, 9, 0, TAU); g.stroke(); }
+  // (no fallen apples: on this wrapping verge they floated beside the cast) a few big daisy-clumps along the back verge (painted, closed buds)
   for (let k = 0; k < 18; k++) { const x = r.range(0, w); bladeTuftBack(g, x, 790 + r.range(-10, 20), r.range(30, 60), 6670 + k); }
 }
 function bladeTuftBack(g, x, y, h, seed) { const r = rng(seed); g.save(); g.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + r.gauss(0, 0.35), l = h * r.range(0.5, 1); g.strokeStyle = rgba(r.pick(['#5e7a3e', '#6e8a46', '#7a9a4e', '#4e6a34']), 0.85); g.lineWidth = r.range(2, 4); g.beginPath(); g.moveTo(x + r.gauss(0, 5), y); g.quadraticCurveTo(x + Math.cos(a) * l * 0.5, y + Math.sin(a) * l * 0.5, x + Math.cos(a) * l + r.gauss(0, 6), y + Math.sin(a) * l); g.stroke(); } g.restore(); }
@@ -573,7 +573,7 @@ export function drawRoad(g, t, c, mood = 'morning', o = {}) {
   // the sheep in their meadow (backs to the wind when it blows)
   { const off = camX * PAR.field, fl = clamp(o.fluff ?? wa), turn = (o.sheepTurn ?? (wa > 0.45 ? 1 : 0)) > 0.5;
     for (const s of B.sheep) for (const k of [-1, 0, 1]) { const x = s.x - off + k * SPER.field; if (x < -M - 200 || x > W + M + 200 || (o.noSheep && x > o.noSheep[0] && x < o.noSheep[1])) continue;
-      drawSheep(g, t, x, s.y, ROAD.sheepS * s.k, { fluff: fl, windDir: dir, face: turn ? -dir : s.f, graze: turn ? 0 : 0.5 + 0.5 * Math.sin(t * 0.4 + s.sd), seed: s.sd }); } }
+      drawSheep(g, t, x, s.y - (o.sheepLift || 0), ROAD.sheepS * s.k, { fluff: fl, windDir: dir, face: turn ? -dir : s.f, graze: turn ? 0 : 0.5 + 0.5 * Math.sin(t * 0.4 + s.sd), seed: s.sd }); } }
   // the hedges toss: sheared about their foot by the gust (plus a ripple)
   const hk = dir * (0.03 * gust + 0.025 * wa * Math.sin(t * 4.1)) + 0.006 * Math.sin(t * 0.8);
   { const o2 = ((camX % PER) + PER) % PER; for (let x = -o2 - PER; x < W + M + PER; x += PER) if (x + PER > -M - 40 && x < W + M + 40) { g.save(); g.transform(1, 0, hk, 1, x - hk * 792, 0); g.drawImage(L.hedge.c, 0, L.hedge.y0, PER, L.hedge.y1 - L.hedge.y0); g.restore(); } }

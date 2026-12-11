@@ -44,7 +44,7 @@ function camPath(t, v0, moves) {
 const cams = (v0, moves) => (t) => camPath(t, v0, moves);
 // a camera on (cx, ground gy) at zoom z, with that ground at screen y sy (so the cast stand clear of the caption band)
 const V = (cx, gy, z, sy = 800) => view(cx, gy - (sy - 540) / z, z);
-const HV = (v, dz = 1, dx = 0, dy = 0) => view(v.cx + dx, v.cy + dy, v.z * dz);
+const HV = (v, dz = 1, dx = 0, dy = 0) => view(v.cx + dx, v.cy + dy + (v.lift || 0) / (v.z * dz), v.z * dz);   // lift: screen px the subject rides up (clear of the caption)
 const wig = (t, a, b, f = 9) => hold(t, a, b, 0.25) * Math.sin((t - a) * f);
 // distance 0 -> D over [t0, t1]: speeding up over the fraction ai of the time, steady, slowing over the last ao
 function travel(t, t0, t1, D, ai = 0.25, ao = 0.25) {
@@ -98,6 +98,7 @@ function drawTitle(g, t) {
 
 // ================================================================ THE SKY (s1): 6.0 .. 51.9, and the cutaway (s2): 74 .. 89.4
 const SWX = SK.wind, SSX = SK.sun;
+SK.view.wind.lift = 90; SK.view.flop.lift = 220;   // the Wind's beard and cloud pillow ride clear of the caption band
 const windSky = {
   pose: (t) => ({ t, face: -1, smile: 0.7,
     puff: 0.8 * hold(t, 20.6, 21.6, 0.3) + 0.55 * hold(t, 84.1, 84.6, 0.15) + 0.7 * hold(t, 85.5, 86.1, 0.15),
@@ -230,7 +231,7 @@ const windRoad = {
   root: (t) => ({ x: WP.x, y: lerp(-260, WP.y, s5(span(t, WE[0], WE[1]))), s: WP.s }),
 };
 const BRS = (t) => 0.82 * sm(t, 95.2, 95.8) * (1 - sm(t, 120.2, 120.6)) + 0.08 * hold(t, 96.8, 97.6, 0.2) + 0.95 * sm(t, 125.8, 126.4) * (1 - sm(t, 150.6, 151.4)) + 0.32 * hold(t, 153.3, 153.8, 0.15);
-const WIND_CU = view(1560, 330, 2.0), WV0 = V(1060, RO.walkY(900, RO.cams.wind), 1.3, 780);
+const WIND_CU = view(1560, 375, 2.0), WV0 = V(1060, RO.walkY(900, RO.cams.wind), 1.3, 780);
 const shotWind = (g, t) => {
   S.paperBg(g);
   const gy = wgy(900);
@@ -245,8 +246,8 @@ const shotWind = (g, t) => {
     } });
 };
 // the sheep turn their woolly backs, all fluffed up like dandelions
-const shotSheep = (g, t) => { S.paperBg(g); SC.drawRoad(g, t, camPath(t, view(900, 690, 1.9), [[132.0, 136.8, view(960, 700, 2.2)]]), 'windy',
-  { camX: 0, windAmt: 1, dir: -1, sheepTurn: t > 132.95 ? 1 : 0, fluff: 0.25 + 0.75 * sm(t, 134.4, 135.6) }); };
+const shotSheep = (g, t) => { S.paperBg(g); SC.drawRoad(g, t, camPath(t, view(940, 640, 1.9), [[132.0, 136.8, view(970, 645, 2.1)]]), 'windy',
+  { camX: 0, sheepLift: 62, noSheep: [870, 1010], windAmt: 1, dir: -1, sheepTurn: t > 132.95 ? 1 : 0, fluff: 0.25 + 0.75 * sm(t, 134.4, 135.6) }); };
 
 // ================================================================ OUT OF PUFF, ON THE CLOUD (s3 end, s4 start): 155.5 .. 174.6
 const CB = SK.cloudBed;
@@ -306,7 +307,8 @@ const shotSun = (g, t) => {
 // ================================================================ UNDER THE APPLE TREE (s4 end, s5): 207.9 .. 220.4, 256.9 .. 267.6
 let TCX = RO.cams.tree;
 const TR = RO.tree;
-let TB_X = 720, TB_Y = TR.shade.y, TD_X = 980, TD_X0 = 1000, COAT_AT = null;   // he sits left of the trunk; Biscuit between him and it
+let TB_X = 720, TB_Y = TR.shade.y, TD_X = 980, TD_X0 = 1000, COAT_AT = null;
+const TD_GAP = 64, TD_LEAN = 30;   // Biscuit sits clear of the badger's arm; for his crunch he leans in (neck TD_LEAN units) and shuffles the rest   // he sits left of the trunk; Biscuit between him and it
 // at the cut he is standing under the low bough: he picks an apple, sits down with it in his lap, and offers it to Biscuit,
 // who sits up, steps in for his crunch and settles beside him
 const PICK = [207.95, 208.75], TC_APPLE = 208.42, BITE = 217.3, DSTEP = [214.35, 214.95];
@@ -318,14 +320,15 @@ const badgerTree = {
     mouth: bTalk(t) }),
   root: () => ({ x: TB_X, y: TB_Y, s: RS }),
 };
+const leanK = (t) => hold(t, 216.85, 217.95, 0.25);
 const tdD = (t) => travel(t, DSTEP[0], DSTEP[1], (TD_X0 - TD_X) / RS, 0.3, 0.4);
 const dogTree = {
   pose: (t) => ({ t, face: 1, sit: 1 - sm(t, 211.3, 212.4) + sm(t, 213.8, 214.3), lie: sm(t, 211.3, 212.4) * (1 - sm(t, 213.8, 214.3)) + sm(t, 218.8, 219.8),
     walk: tdD(t) / R.dog.STRIDE, walkAmt: gaitAmt(t, DSTEP[0], DSTEP[1], 0.2),
-    beg: hold(t, 215.1, 217.9, 0.35), excited: 0.4 * hold(t, 213.8, 214.8, 0.3), happy: 0.5 + 0.5 * hold(t, 217.8, 219.5, 0.3), headTurn: 0.3,
+    beg: hold(t, 215.1, 217.9, 0.35), excited: 0.4 * hold(t, 213.8, 214.8, 0.3), happy: 0.5 + 0.5 * hold(t, 217.8, 219.5, 0.3), headTurn: 0.3, headX: TD_LEAN * leanK(t),
     woof: phase(t, 217.15, 0.45) || phase(t, 217.65, 0.45), mouth: 0.5 * hold(t, 216.4, 216.9, 0.15), tongue: hold(t, 218.0, 219.0, 0.3),
     sleep: sm(t, 258.0, 259.6), wag: hold(t, 207.9, 210.0, 0.4) + 0.6 * hold(t, 214.4, 218.0, 0.4) }),
-  root: (t) => ({ x: TD_X0 - tdD(t) * RS, y: TB_Y + 2, s: RS }),
+  root: (t) => ({ x: TD_X0 - tdD(t) * RS - 26 * leanK(t), y: TB_Y + 2, s: RS }),
 };
 // the Wind and the Sun in the sky over the tree (the wide at the end of the lesson)
 const windTreeSky = { pose: (t) => ({ t, face: -1, gentle: 1, smile: 0.8 }), root: () => ({ x: 330, y: 200, s: 0.55 }) };
@@ -340,7 +343,7 @@ const treeShot = (camf, o = {}) => (g, t) => {
         h.save(); h.strokeStyle = '#5a4a2e'; h.lineWidth = 3.2; h.lineCap = 'round'; h.beginPath(); h.moveTo(a.x + 70, a.y - 150); h.quadraticCurveTo(a.x + 30 + sw, a.y - 90 - 40 * k, a.x + sw * (1 - k), a.y - 14 * RS - 40 * k); h.stroke();
         h.fillStyle = '#6e8a3e'; h.beginPath(); h.ellipse(a.x + 30, a.y - 82 - 30 * k, 16, 7, -0.6, 0, 7); h.fill(); h.restore();
         if (t < TC_APPLE) drawApple(h, a.x + sw, a.y, RS, false); }
-      drawCoat(h, 'folded', COAT_AT.x, COAT_AT.y, RS, { face: -1 });
+      drawCoat(h, 'folded', COAT_AT.x, COAT_AT.y, RS * 1.3, { face: -1 });
     },
     actors: (h) => { drawCast(h, [item(R.bad, badgerTree, t, o.since ?? 207.5), item(R.dog, dogTree, t, o.since ?? 207.5)]); } });
 };
@@ -491,7 +494,7 @@ window.FABLE = {
     COAT_AT = { x: TB_X - 150, y: TB_Y + 8 };
     { const hn = R.bad.hands({ ...badgerTree.pose(TC_APPLE), reach: 1 }, { x: TB_X, y: TB_Y, scale: RS }).near; APPLE_SRC = { x: hn.x + 2, y: hn.y - 12 * RS };
       const ho = R.bad.hands({ ...badgerTree.pose(216.5), offer: 1, reach: 0 }, { x: TB_X, y: TB_Y, scale: RS }).near;
-      const md = R.dog.mouth({ t: 0, face: 1, sit: 1, beg: 1 }, { x: 0, y: 0, scale: RS }); TD_X = ho.x + 14 - md.x; TD_X0 = TD_X + 120; }
+      const md = R.dog.mouth({ t: 0, face: 1, sit: 1, beg: 1 }, { x: 0, y: 0, scale: RS }); TD_X = ho.x + 14 - md.x + TD_GAP; TD_X0 = TD_X + 120; }
     console.warn('[story] spots', JSON.stringify({ BW_D, HAT0, HAT_REST, DW_X, REACH, APPLE_SRC, TD_X, TD_X0, COAT_AT }));
     const NV = (dz = 1, dx = 0, dy = 0) => HV(HO.view.fire, dz, dx, dy), CV = (v, dz = 1, dx = 0, dy = 0) => HV(CO.view[v], dz, dx, dy);
     const LONG = treeShot(cams(V(860, TB_Y, 1.5, 800), [[257.2, 259.6, V(860, TB_Y, 1.75, 800)], [260.2, 263.4, V(900, TB_Y, 1.1, 760)]]), { since: 256.5, sky: true, wind: (t) => 0.08 + 0.2 * hold(t, 257.1, 259.8, 0.5) });

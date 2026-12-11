@@ -260,13 +260,31 @@ function coatShape(kind) {
   // hang: held by the collar at (0, 0), hanging down
   return { body: smooth([[-16, 0], [16, 0], [30, 30], [38, 80], [40, 120], [6, 126], [-30, 122], [-36, 80], [-30, 30]]), sleeve: smooth([[22, 16], [36, 30], [42, 70], [36, 74], [26, 40]]) };
 }
+// the folded coat on the grass: a squared-off bundle, collar turned down at one end, one sleeve folded across the front
+// with its cuff, the button placket and a pocket flap, so it reads as a COAT at a glance, not a loaf
+function foldedCoat(g) {
+  const btn = (x, y, r = 4.4) => { g.fillStyle = C.button; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.65); g.lineWidth = 1.2; g.stroke(); };
+  const body = smooth([[-64, 0], [-68, -22], [-62, -50], [-30, -54], [30, -54], [62, -50], [68, -26], [66, 0], [0, 3]]);
+  inkFill(g, body, C.coat, { seed: 111, paint: (gg) => pool(gg, 0, -36, 60, 16, C.coatHi, 0.45) });
+  penLine(g, smooth([[-64, -24], [0, -27], [66, -25]], false), { color: INK, w: 1.5, alpha: 0.55 });            // the fold
+  penLine(g, smooth([[-30, -52], [-26, -30]], false), { color: INK, w: 1.3, alpha: 0.5 });                       // the placket
+  for (const bx of [-10, 14, 38]) btn(bx, -41);
+  inkFill(g, smooth([[22, -18], [56, -18], [56, -8], [22, -8]]), shade(C.coat, 0.12), { w: 1.8, seed: 116 });   // pocket flap
+  btn(39, -12, 3.2);
+  // the collar: a turned-down lapel at the left end
+  inkFill(g, smooth([[-66, -50], [-56, -66], [-30, -62], [-22, -50], [-36, -38], [-56, -36]]), C.coatHi, { w: 2.2, seed: 114 });
+  penLine(g, smooth([[-52, -60], [-40, -46]], false), { color: INK, w: 1.2, alpha: 0.55 });
+  // a sleeve folded across the front, its cuff turned up
+  inkFill(g, smooth([[64, -36], [40, -26], [-4, -16], [-30, -12], [-30, 0], [0, -2], [44, -10], [68, -20]]), C.coat, { w: 2.4, seed: 113 });
+  inkFill(g, smooth([[-30, -13], [-46, -12], [-46, 1], [-30, 1]]), shade(C.coat, 0.2), { w: 2, seed: 115 });
+}
 export function drawCoat(g, kind = 'folded', x = 0, y = 0, s = 1, o = {}) {
   const F = (o.face ?? 1) < 0 ? -1 : 1, sw = o.swing || 0;
   g.save(); g.translate(x, y); g.scale(-F * s, s); g.rotate(sw);
+  if (kind === 'folded') { foldedCoat(g); g.restore(); return; }
   const S = coatShape(kind);
   inkFill(g, S.body, C.coat, { seed: 111, paint: (gg) => { const b = bbox(S.body); pool(gg, (b.x0 + b.x1) / 2 - 10, b.y0 + b.h * 0.35, 40, 20, C.coatHi, 0.45); } });
   if (kind === 'spread') { penLine(g, smooth([[-110, -4], [0, -10], [110, -4]], false), { color: INK, w: 1.4, alpha: 0.45 }); for (const bx of [-20, 6, 32]) { g.fillStyle = C.button; g.beginPath(); g.arc(bx, -6, 3.8, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.stroke(); } }
-  if (kind === 'folded') { penLine(g, smooth([[-48, -14], [0, -17], [49, -14]], false), { color: INK, w: 1.4, alpha: 0.5 }); for (const bx of [-30, -4]) { g.fillStyle = C.button; g.beginPath(); g.arc(bx, -8, 4, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.stroke(); } }
   if (kind === 'hang') { penLine(g, [[2, 4], [4, 122]], { color: INK, w: 1.6, alpha: 0.6 }); for (const by of [24, 50, 76, 100]) { g.fillStyle = C.button; g.beginPath(); g.arc(-4, by, 4, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.stroke(); }
     inkFill(g, smooth([[-18, -4], [0, 8], [18, -4], [10, 14], [0, 18], [-10, 14]]), shade(C.coat, 0.15), { w: 2, seed: 112, shade: 0.1 }); }
   inkFill(g, S.sleeve, C.coat, { w: 2.4, seed: 113 });

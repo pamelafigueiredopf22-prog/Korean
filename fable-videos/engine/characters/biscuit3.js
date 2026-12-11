@@ -109,6 +109,7 @@ const STRIDE_I = 96, BSTRIDE_I = 210;
 export const STRIDE = STRIDE_I * SIZE;
 export const BSTRIDE = BSTRIDE_I * SIZE;
 const LIFT = 20, DUTY = 0.6, BDUTY = 0.3, BLIFT = 30, BH = 38;
+const EAR_PEEK = 30, EAR_MINW = 0.45;   // how far (head units) an ear behind the head always peeks past its outline; the least fraction of its true spread it keeps on screen
 export const walkRest = (p) => Math.ceil(p * 2 - 1e-6) / 2;
 export const boundRest = (p) => Math.ceil(p - 1e-6);
 
@@ -529,11 +530,31 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
     const ring = unionRing(sph, 0.02, 5);
     const lag = clamp(h.lagY * 0.022 - h.lagX * 0.01, -0.8, 0.8);
     // draw one ear flap from its 3D points; behind the head it is cut by the head's silhouette
-    const flap = (P3, A, B, zs, inner, col, tipK) => {
-      const Q = P3.map((p) => hp(p)), shape = smooth(Q.map((q) => [q.x, q.y]), true, 4);
+    const flap = (P3, A, B, zs, inner, col, tipK, SH, Lk) => {
+      const Q = P3.map((p) => hp(p));
+      // ...and never edge-on: fit the flap's screen image as an affine map of its own (a, b) shape coordinates; when that map
+      // nearly collapses (the flap turned side-on to us, laid back in the wind) open it back up to a minimum spread, so it
+      // stays a recognisable ear shape, never a stalk
+      { const n = Q.length; let Sa = 0, Sb = 0, Saa = 0, Sbb = 0, Sab = 0, X = [0, 0, 0], Y = [0, 0, 0];
+        SH.forEach(([a, b], i) => { Sa += a; Sb += b; Saa += a * a; Sbb += b * b; Sab += a * b; X[0] += Q[i].x; X[1] += a * Q[i].x; X[2] += b * Q[i].x; Y[0] += Q[i].y; Y[1] += a * Q[i].y; Y[2] += b * Q[i].y; });
+        const M = [[n, Sa, Sb], [Sa, Saa, Sab], [Sb, Sab, Sbb]], det3 = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        const D = det3(M), solve = (R) => [0, 1, 2].map((k) => det3(M.map((row, r) => row.map((v, c) => (c === k ? R[r] : v)))) / D);
+        const [, fx, vx] = solve(X), [, fy, vy] = solve(Y), cr = fx * vy - fy * vx, Lf = v3.len(v3.sub(A, B)), want = EAR_MINW * Lf * Lk;
+        if (Math.abs(cr) < want) { const sg = cr >= 0 ? 1 : -1, lf = Math.hypot(fx, fy) || 1, lv = Math.hypot(vx, vy) || 1;
+          if (lv / Lk >= lf / Lf) { const nx = -vy / lv * sg, ny = vx / lv * sg, k = (want - Math.abs(cr)) / lv; SH.forEach(([a], i) => { Q[i].x -= nx * k * a; Q[i].y -= ny * k * a; }); }
+          else { const nx = -fy / lf * sg, ny = fx / lf * sg, k = (want - Math.abs(cr)) / lf; SH.forEach(([, b], i) => { Q[i].x += nx * k * b; Q[i].y += ny * k * b; }); } } }
+      const dC = Q.reduce((a, q) => a + q.d, 0) / Q.length, occ = clamp(-dC / 14);
+      // BOTH EARS ALWAYS SHOW: an ear behind the head (a sitting pitch, laid back in the wind) could fall wholly inside the
+      // head's silhouette and vanish. Slide it out (away from the head's centre, biased up) until it peeks past the
+      // outline by EAR_PEEK units; its root stays hidden behind the head, so it reads as the same ear, just visible.
+      if (occ > 0.3) {
+        const cx = Q.reduce((a, q) => a + q.x, 0) / Q.length, cy = Q.reduce((a, q) => a + q.y, 0) / Q.length - 40, L = Math.hypot(cx, cy) || 1, ux = cx / L, uy = cy / L;
+        const sR = Math.max(...ring.map((p) => p[0] * ux + p[1] * uy)), sE = Math.max(...Q.map((q) => q.x * ux + q.y * uy)), need = (sR + EAR_PEEK - sE) * Math.min(1, (occ - 0.3) / 0.3);
+        if (need > 0) for (const q of Q) { q.x += ux * need; q.y += uy * need; }
+      }
+      const shape = smooth(Q.map((q) => [q.x, q.y]), true, 4);
       let area = 0; for (let i = 0; i < Q.length; i++) { const a = Q[i], b = Q[(i + 1) % Q.length]; area += a.x * b.y - b.x * a.y; }
       if (Math.abs(area) / 2 < 40) return;
-      const dC = Q.reduce((a, q) => a + q.d, 0) / Q.length, occ = clamp(-dC / 14);
       g.save();
       if (occ > 0.001) { g.beginPath(); g.rect(-400, -400, 800, 800); g.moveTo(ring[0][0] * occ, ring[0][1] * occ); for (const p of ring) g.lineTo(p[0] * occ, p[1] * occ); g.closePath(); g.clip('evenodd'); }
       penLine(g, shape, { closed: true, color: INK, w: 3.2 * LW / HS, alpha: 0.8, seed: s(31) + zs, weight: (q) => 0.5 + 0.6 * Math.max(0, Math.sin(q * TAU + 0.5)) });
@@ -548,15 +569,15 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
       if (zs === UP_SIDE * F) {
         // THE UP-EAR: a pricked flap standing from the crown; it lies back in the wind / when flung, droops when sleepy
         const A = [UP_A[0], UP_A[1], UP_A[2] * zs], B = [UP_B[0], UP_B[1], UP_B[2] * zs], fold = v3.sub(A, B), u = v3.norm(fold);
-        const back = clamp(P.earU * 0.6 + wind * 0.75 + lag * 0.5 + tw * 0.5 + fl * 0.15, -1, 1.1);
+        const back = clamp(P.earU * 0.6 + wind * 0.45 * (1 - 0.85 * (P.sitK || 0)) + lag * 0.5 + tw * 0.5 + fl * 0.15, -1, 1.1);   // the wind lays it back only part way: it never goes edge-on
         const Dup = [0.12, -1, 0.22 * zs], Ddroop = [0.3, -0.35, 0.9 * zs];
         const vd = back >= 0 ? Dup : v3.add(v3.mul(Dup, 1 + back), v3.mul(Ddroop, -back));
         const vdir = v3.norm(v3.sub(vd, v3.mul(u, v3.dot(vd, u))));
         // laid back (wind, flung): the whole ear turns back about the lateral axis through its base
-        const th = -1.15 * ease(clamp(back)), cth = Math.cos(th), sth = Math.sin(th), Mc = v3.mul(v3.add(A, B), 0.5);
+        const th = -0.85 * ease(clamp(back)), cth = Math.cos(th), sth = Math.sin(th), Mc = v3.mul(v3.add(A, B), 0.5);
         const P3 = UP_SHAPE.map(([a, b]) => { const p = v3.add(v3.add(B, v3.mul(fold, a)), v3.add(v3.mul(vdir, b * UP_L), v3.mul([12, 4, 0], b * b * b))), dx = p[0] - Mc[0], dy = p[1] - Mc[1];
           return [Mc[0] + dx * cth - dy * sth, Mc[1] + dx * sth + dy * cth, p[2]]; });
-        flap(P3, A, B, zs, false, C.ear, 6);
+        flap(P3, A, B, zs, false, C.ear, 6, UP_SHAPE, UP_L);
         return;
       }
       // THE DOWN-EAR: puppy3's folded flap; lifted it flies out sideways and back like a little flag, never pricks up
@@ -579,7 +600,7 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
       const vr = v3.norm(v3.sub(D0, v3.mul(u, v3.dot(D0, u)))), cr = v3.add(v3.add(B, v3.mul(fold, 0.5)), v3.mul(vr, 20));
       const nrm = v3.mul(v3.cross(fold, vdir), v3.dot(v3.cross(fold, vr), cr) < 0 ? -1 : 1);
       const nd = hp(nrm).d - hp([0, 0, 0]).d, inner = nd < 0 && f > 0.6;
-      flap(P3, A, B, zs, inner, C.ear, 5);
+      flap(P3, A, B, zs, inner, C.ear, 5, EAR_SHAPE, Lk);
     };
     // the one fill (opaque base first)
     g.save(); path(g, ring); g.clip();
