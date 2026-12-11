@@ -1564,6 +1564,24 @@ function grapes(g, x, y, seed) {
   for (let k = 0; k < 34; k++) { const a = r.range(-1, 1), gx = x + a * 120 * (1 - k / 60), gy = y - 70 - r.range(0, 90) * (1 - Math.abs(a) * 0.6); const gc = r() < 0.5 ? '#7a4a8a' : '#94a84a'; g.fillStyle = gc; g.beginPath(); g.ellipse(gx, gy, 16, 19, 0, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.4); g.lineWidth = 1; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(gx - 5, gy - 6, 4, 0, TAU); g.fill(); }
   solid(g, bowl, '#c8c8d4', seed + 1); roundShade(g, bowl, x - 130, x + 130, 1, 0.6); outline(g, bowl, { w: 1.6 });
 }
+// a little silver tazza (a low cake stand on a stem) standing on the cloth at mouse height: base y on the cloth, top the
+// plate's surface. Painted once per size and place; what sits on it (iced cakes, a sprig of grapes) is drawn by the story
+// on top, so a mouse can take one from it and it is gone from the stand.
+const TAZ = new Map();
+function tazza(g, x, base, top, rx, seed) {
+  dark(g, x + 8, base + 4, rx * 0.8, 10, '#6a5040', 0.35);
+  const foot = ellipse(x, base - 4, rx * 0.5, rx * 0.1, 30); solid(g, foot, '#d0d0d8', seed); outline(g, foot, { w: 1.2 });
+  const col = smooth([[x - rx * 0.38, base - 4], [x - 7, base - 22], [x - 6, top + 14], [x - rx * 0.2, top + 6], [x + rx * 0.2, top + 6], [x + 6, top + 14], [x + 7, base - 22], [x + rx * 0.38, base - 4]]);
+  solid(g, col, '#c8c8d0', seed + 1); roundShade(g, col, x - rx * 0.38, x + rx * 0.38, 1, 0.6); outline(g, col, { w: 1.2 });
+  const pl = ellipse(x, top, rx, rx * 0.17, 40); solid(g, pl, '#dcdce4', seed + 2);
+  g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.ellipse(x - rx * 0.3, top - 2, rx * 0.3, 2.5, 0, 0, TAU); g.fill(); outline(g, pl, { w: 1.4 });
+}
+export function drawTazza(g, x, base, top, rx, seed = 6230) {
+  const key = [x, base, top, rx].map((v) => Math.round(v)).join(',');
+  let S = TAZ.get(key);
+  if (!S) { S = spriteOf([x - rx - 24, top - rx * 0.3 - 12, x + rx + 24, base + 18], (gg) => tazza(gg, x, base, top, rx, seed)); TAZ.set(key, S); }
+  drawS(g, S);
+}
 function creamJug(g, x, y, seed) {
   dark(g, x + 16, y + 6, 110, 18, '#6a5040', 0.35);
   const body = smooth([[x - 70, y], [x - 92, y - 90], [x - 74, y - 170], [x - 96, y - 200], [x + 60, y - 196], [x + 66, y - 160], [x + 84, y - 80], [x + 66, y]]);
