@@ -46,15 +46,17 @@ const PET = new Map();
 function petalSprite(res, k, lit) {
   const key_ = [res, k, lit].join('|');
   if (!PET.has(key_)) {
-    const len = 0.66 * R, w = 0.42 * R, sh = petalShape(len, w), col = lit ? (k ? '#ffdc70' : '#ffb85a') : (k ? C.ray2 : C.ray);
+    const len = 0.66 * R, w = 0.42 * R, sh = petalShape(len, w), col = lit ? (k ? '#fad466' : '#f7ad4e') : (k ? C.ray2 : C.ray);
     PET.set(key_, sprite({ x0: -w * 0.6, y0: -len - 4, w: w * 1.2, h: len + 10 }, res, (g) => {
       g.save(); path(g, sh); g.clip();
-      g.fillStyle = lit ? '#ffeab0' : '#fbe6b0'; g.fillRect(-w, -len - 10, 2 * w, len + 20);
-      wash(g, sh, { color: col, opacity: lit ? 0.75 : 0.9, seed: 60 + k * 3 + (lit ? 1 : 0), edge: 0.2, bleed: 0.02, layers: 20 });
-      pool(g, 0, -len * 0.18, w * 0.5, len * 0.35, lit ? '#fff4d0' : shade(col, 0.2), lit ? 0.5 : 0.25);
+      g.fillStyle = '#fbe6b0'; g.fillRect(-w, -len - 10, 2 * w, len + 20);
+      wash(g, sh, { color: col, opacity: 0.9, seed: 60 + k * 3 + (lit ? 1 : 0), edge: 0.2, bleed: 0.02, layers: 20 });
+      pool(g, 0, -len * 0.18, w * 0.5, len * 0.35, lit ? '#ffd27a' : shade(col, 0.2), lit ? 0.35 : 0.25);
       pool(g, -w * 0.15, -len * 0.62, w * 0.25, len * 0.22, '#fff8e0', lit ? 0.7 : 0.45);
       g.restore();
-      penLine(g, sh, { closed: true, color: C.ink, w: 1.8, alpha: lit ? 0.5 : 0.62, seed: 61 + k, weight: (u) => 0.5 + 0.6 * Math.max(0, Math.sin(u * TAU * 2 + 0.6)) });
+      if (lit) { // a slightly lighter, warm-gold edge just inside the outline (the petal stays orange-gold)
+        g.save(); path(g, sh); g.clip(); g.strokeStyle = 'rgba(255,226,140,0.85)'; g.lineWidth = 7; g.filter = `blur(${(1.5 * res).toFixed(1)}px)`; path(g, sh); g.stroke(); g.restore(); }
+      penLine(g, sh, { closed: true, color: C.ink, w: 1.8, alpha: lit ? 0.58 : 0.62, seed: 61 + k, weight: (u) => 0.5 + 0.6 * Math.max(0, Math.sin(u * TAU * 2 + 0.6)) });
       penLine(g, [[0, -len * 0.12], [0, -len * 0.55]], { color: C.ink, w: 1.1, alpha: 0.22, seed: 3 });
     }, { seed: 62 + k, grain: 0.1, margin: 0.06 }));
   }
@@ -174,8 +176,8 @@ export function makeSun3(res = 1, seed = 7, opts = {}) {
     g.save(); if (F < 0) g.scale(-1, 1);
     // the glow round her (a soft radial wash: the only translucent part)
     const gr = R * (1.9 + 0.7 * P.glow);
-    pool(g, P.x, P.y, gr, gr, C.glow, 0.42 + 0.4 * P.glow);
-    if (P.glow > 0.02) { pool(g, P.x, P.y, R * (1.5 + 0.4 * P.glow), R * (1.5 + 0.4 * P.glow), '#ffe69a', 0.55 * P.glow); pool(g, P.x, P.y, gr * 1.35, gr * 1.35, '#fff6d8', 0.35 * P.glow); }
+    pool(g, P.x, P.y, gr, gr, C.glow, 0.42 + 0.5 * P.glow);
+    if (P.glow > 0.02) { pool(g, P.x, P.y, R * (1.55 + 0.5 * P.glow), R * (1.55 + 0.5 * P.glow), '#ffdf80', 0.75 * P.glow); pool(g, P.x, P.y, gr * 1.35, gr * 1.35, '#fff6d8', 0.35 * P.glow); }
     // the petals, behind the disc: they lag the face a little (springs) and turn slowly
     const lx = (Lg.x - P.x) * 0.7, ly = (Lg.y - P.y) * 0.7, lr = (Lg.roll - P.roll) * 0.7;
     g.save(); g.translate(P.x + lx, P.y + ly); g.rotate(P.roll + lr); g.scale(P.sc, P.sc);

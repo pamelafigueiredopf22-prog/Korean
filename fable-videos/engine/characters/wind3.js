@@ -59,7 +59,10 @@ const C = WIND, R = 100;
 
 // ---------------------------------------------------------------- the cloud curls (in head units, facing left)
 // hair: [angle on the crown (screen, about the head centre), radius, curl dir]; drawn behind the head, peeking out
-const HAIR = [[-2.62, 0.25, 1], [-2.1, 0.3, 1], [-1.55, 0.32, -1], [-1.0, 0.31, -1], [-0.5, 0.28, -1], [-0.08, 0.24, -1]];
+const HAIR = Array.from({ length: 7 }, (_, i) => { const a = -2.78 + i * (2.4 / 6); return [a, 0.27 + 0.03 * Math.sin(i * 1.9), a < -1.57 ? 1 : -1]; });
+// the curly fringe: smaller curls sitting ON the rim, painted over the head's outline from brow to brow, so the crown
+// is wrapped evenly in curls and no bare sphere edge shows
+const FRINGE = Array.from({ length: 8 }, (_, i) => { const a = -2.62 + i * (2.1 / 7); return [a, i % 2 ? 0.16 : 0.19, a < -1.57 ? 1 : -1]; });
 // tail: [x, y, r, dir] behind the head (far tip first)
 const TAIL = [[2.08, 0.28, 0.19, 0], [1.68, 0.08, 0.31, -1], [1.14, 0.2, 0.45, -1]];
 // beard: [x, y, r, dir] round the chin (drawn in this order, over the head)
@@ -89,6 +92,19 @@ const PUFFS = new Map();
 function puffSprite(res, r, dir, sd, o = {}) {
   const k = [res, r.toFixed(1), dir, sd, o.col || ''].join('|');
   if (!PUFFS.has(k)) PUFFS.set(k, sprite({ x0: -r, y0: -r, w: 2 * r, h: 2 * r }, res, (g) => paintPuff(g, r, dir, sd, o), { seed: sd, grain: 0.1, margin: 0.06 }));
+  return PUFFS.get(k);
+}
+// a little soft cloud of 'phew' (three overlapping puffs as ONE scalloped, opaque form)
+function miniCloud(res) {
+  const k = 'mini|' + res;
+  if (!PUFFS.has(k)) {
+    const P = [[-9, 2, 8], [0, -4, 10], [10, 2, 8], [1, 5, 8]], E = P.map(([x, y, r]) => ellipse(x, y, r, r * 0.9, 24));
+    PUFFS.set(k, sprite({ x0: -20, y0: -16, w: 40, h: 28 }, res * 1.5, (g) => {
+      for (const e of E) penLine(g, e, { closed: true, color: C.ink, w: 2.6, alpha: 0.7, seed: 4, weight: () => 1, wobble: 0.1 });
+      g.save(); g.beginPath(); for (const e of E) { g.moveTo(...e[0]); for (const q of e) g.lineTo(q[0], q[1]); g.closePath(); } g.clip();
+      g.fillStyle = '#f6f8fb'; g.fillRect(-30, -30, 60, 60); pool(g, 2, 7, 20, 7, C.sh, 0.4); pool(g, -4, -5, 8, 5, '#ffffff', 0.9); g.restore();
+    }, { seed: 4, grain: 0.08, margin: 0.1 }));
+  }
   return PUFFS.get(k);
 }
 const stamp = (g, s, x, y, k = 1, a = 0) => { g.save(); g.translate(x, y); if (a) g.rotate(a); if (k !== 1) g.scale(k, k); drawSprite(g, s); g.restore(); };
@@ -226,11 +242,15 @@ function leafShape(s) { return smooth([[-1, 0], [-0.45, -0.5], [0.4, -0.42], [1,
 export function drawBreath(g, from, to, t, strength = 1, o = {}) {
   strength = clamp(strength); if (strength < 0.02) return;
   const n = o.lines ?? 5, seed = o.seed ?? 3, sc = o.scale ?? 1, inkC = o.ink || '#5a6a8e';
-  const dx = to[0] - from[0], dy = to[1] - from[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+  const dx0 = to[0] - from[0], dy0 = to[1] - from[1], L0 = Math.hypot(dx0, dy0) || 1, ux = dx0 / L0, uy = dy0 / L0, nx = -uy, ny = ux;
+  // it starts just in front of the pursed lips, a narrow bundle (spread0) for one head-width (fan), then fans out
+  const st0 = o.start ?? 14 * sc; from = [from[0] + ux * st0, from[1] + uy * st0];
+  const L = Math.max(1, L0 - st0), uf = clamp((o.fan ?? 200 * sc) / L, 0.02, 0.6), spread0 = o.spread0 ?? 0.08;
   const reach = clamp(strength * 1.45), spread = (o.spread ?? 0.22) * L * (0.55 + 0.45 * strength), amp = (14 + 18 * strength) * sc;
   const waves = Math.max(1, L / (360 * sc)), glen = clamp(0.34 / waves, 0.1, 0.34), ng = Math.max(2, Math.round(0.75 / glen));
   const P = (lane, u, ph) => {
-    const off = lane * spread * Math.pow(u, 0.8) + Math.sin(u * 6.5 * waves - t * 4.2 + ph) * amp * Math.min(1, u * 4 * waves);
+    const off = lane * (spread0 * L * Math.min(u, uf) * 0.5 + spread * Math.pow(Math.max(0, (u - uf) / (1 - uf)), 0.8))
+      + Math.sin(u * 6.5 * waves - t * 4.2 + ph) * amp * (0.12 + 0.88 * sstep(u / uf)) * Math.min(1, u * 4 * waves);
     return [from[0] + ux * u * L + nx * off, from[1] + uy * u * L + ny * off];
   };
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
@@ -240,7 +260,7 @@ export function drawBreath(g, from, to, t, strength = 1, o = {}) {
     for (let k = 0; k <= 60; k++) pts.push(P(lane, reach * k / 60, ph));
     const bw = (26 + 22 * strength) * sc, Lb = [], Rb = [];
     pts.forEach((p, k) => { const a = pts[Math.max(0, k - 1)], b = pts[Math.min(60, k + 1)]; let ex = b[0] - a[0], ey = b[1] - a[1]; const d = Math.hypot(ex, ey) || 1;
-      const ww = bw * 0.5 * sstep(k / 60 * reach / 0.3) + 0.5; Lb.push([p[0] - ey / d * ww, p[1] + ex / d * ww]); Rb.push([p[0] + ey / d * ww, p[1] - ex / d * ww]); });
+      const ww = bw * 0.5 * sstep(k / 60 * reach / (uf * 1.5)) + 0.5; Lb.push([p[0] - ey / d * ww, p[1] + ex / d * ww]); Rb.push([p[0] + ey / d * ww, p[1] - ex / d * ww]); });
     g.fillStyle = 'rgba(255,255,255,0.15)'; path(g, Lb.concat(Rb.reverse())); g.fill();
   }
   // the gusts: tapered white wind lines with an ink edge travelling along the lanes, some curling at the front
@@ -252,13 +272,13 @@ export function drawBreath(g, from, to, t, strength = 1, o = {}) {
       const u1 = Math.min(head, reach), u0 = Math.max(0, head - len);
       if (u1 - u0 < 0.02) continue;
       const C = []; for (let m = 0; m <= 24; m++) C.push(P(lane, lerp(u0, u1, m / 24), ph));
-      const curl = (i + k) % 2 === 0 && head < reach;
+      const curl = (i + k) % 2 === 0 && head < reach && u1 > uf * 1.3;
       if (curl) { // a spiral at the front end, turning away from the centre line
         const [tx, ty] = C[C.length - 1], side = lane >= 0 ? 1 : -1, cr = (16 + 10 * strength) * sc;
         const cx = tx + nx * cr * side, cy = ty + ny * cr * side, a0 = Math.atan2(ty - cy, tx - cx);
         for (let m = 1; m <= 16; m++) { const u = m / 16, rr = cr * (1 - 0.65 * u), a = a0 + side * u * Math.PI * 1.6; C.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
       }
-      const W = (7 + 8 * strength) * sc * (1 - 0.35 * u0), Lp = [], Rp = [], N = C.length;
+      const W = (7 + 8 * strength) * sc * (1 - 0.35 * u0) * (0.55 + 0.45 * sstep(u0 / uf)), Lp = [], Rp = [], N = C.length;
       for (let m = 0; m < N; m++) {
         const a = C[Math.max(0, m - 1)], b = C[Math.min(N - 1, m + 1)]; let ex = b[0] - a[0], ey = b[1] - a[1]; const d = Math.hypot(ex, ey) || 1; ex /= d; ey /= d;
         const f = m / (N - 1), ww = W * 0.5 * Math.sin(Math.PI * Math.min(1, f * 1.1 + 0.04)) ** 0.7 + 0.4;
@@ -274,7 +294,7 @@ export function drawBreath(g, from, to, t, strength = 1, o = {}) {
   for (let j = 0; j < nl; j++) {
     const u = fr(t * (0.22 + 0.2 * strength) + j / nl + hash(j, seed + 9) * 0.2) * 1.02;
     if (u > reach) continue;
-    const grow = sstep((u - 0.1) / 0.1) * sstep((reach - u) / 0.08);
+    const grow = sstep((u - uf * 0.7) / 0.1) * sstep((reach - u) / 0.08);
     if (grow < 0.05) continue;
     const lane = (hash(j, seed + 11) - 0.5) * 1.6, [px, py] = P(lane, u, j * 2.3 + seed), sw = (16 + 10 * hash(j, 4)) * sc, wa = t * 3.1 + j * 2;
     const s = 12 * sc * grow;
@@ -294,12 +314,12 @@ export function makeWind3(res = 1, seed = 7, opts = {}) {
   const FACE0 = opts.face ?? 1, rs = Math.max(1, res) * 1.25;
   const field = headField(rs);
   const sp = { hair: HAIR.map(([, r, d], i) => puffSprite(rs, r * R, d, 40 + i)), tail: TAIL.map(([, , r, d], i) => puffSprite(rs, r * R, d, 50 + i)),
-    beard: BEARD.map(([, , r, d], i) => puffSprite(rs, r * R, d, 60 + i)), mini: puffSprite(rs, 9, 0, 70) };
+    beard: BEARD.map(([, , r, d], i) => puffSprite(rs, r * R, d, 60 + i)), fringe: FRINGE.map(([, r, d], i) => puffSprite(rs, r * R, d, 80 + i)), mini: miniCloud(rs) };
 
   // where the head sits and how the face looks (internal: facing left)
   function head(P) {
     const Y = P.yaw, pt = P.pitch, cs = 1 + 0.5 * P.cheek;
-    const cheeks = [-1, 1].map((s) => { const c = proj(s * 0.85, 0.27, 0.6 * R, Y, pt); return { s, x: c.x, y: c.y, d: c.d, r: 0.45 * R * cs }; });
+    const cheeks = [-1, 1].map((s) => { const c = proj(s * 0.85, 0.27, 0.6 * R * (1 + 0.12 * P.cheek), Y, pt); return { s, x: c.x + (s > 0 ? 0.16 * R * P.cheek : 0), y: c.y, d: c.d, r: 0.45 * R * cs }; });
     return { Y, pt, cs, cheeks, ring: unionRing([[0, 0, R], ...cheeks.map((c) => [c.x, c.y, c.r])], P.t) };
   }
   const local = (P, p) => { const q = rot([p[0] * P.sc, p[1] * P.sc], P.roll); return [P.x + q[0], P.y + q[1]]; };
@@ -319,7 +339,7 @@ export function makeWind3(res = 1, seed = 7, opts = {}) {
       stamp(g, sp.tail[i], p[0], p[1], 1 + 0.045 * bil, 0.05 * bil);
     });
     HAIR.forEach(([a, r], i) => {
-      const bil = Math.sin(t * 0.7 + i * 1.3), rr = 0.92 * R + 3 * bil;
+      const bil = Math.sin(t * 0.7 + i * 1.3), rr = 0.9 * R + 3 * bil;
       const p = follow([Math.cos(a) * rr + fc.x * 0.12, Math.sin(a) * rr * 0.97], 0.35 + 0.25 * Math.max(0, -Math.sin(a)));
       stamp(g, sp.hair[i], p[0], p[1], 1 + 0.035 * bil, 0.04 * bil);
     });
@@ -331,16 +351,27 @@ export function makeWind3(res = 1, seed = 7, opts = {}) {
     pool(g, fc.x, fc.y + 0.15 * R, 0.85 * R, 0.62 * R, '#fbe8e0', 0.28);
     pool(g, -0.36 * R, -0.46 * R, 0.62 * R, 0.4 * R, '#ffffff', 0.7);
     for (const c of Hd.cheeks) { const k = clamp((Hd.cs - 1) * 2.4);
-      if (k > 0.01) { pool(g, c.x + c.r * 0.15, c.y + c.r * 0.75, c.r * 0.95, c.r * 0.4, C.sh, 0.42 * k); pool(g, c.x + c.r * 0.55 * c.s, c.y + c.r * 0.2, c.r * 0.45, c.r * 0.7, C.sh, 0.22 * k); } }
+      if (k > 0.01) { // a soft painted crescent of shadow under the ball of the cheek (blurred fill, no ink line)
+        g.save(); g.filter = `blur(${(c.r * 0.09 * Math.hypot(...[g.getTransform().a, g.getTransform().b])).toFixed(1)}px)`;
+        g.beginPath(); g.rect(c.x - c.r * 1.2, c.y + c.r * 0.15, c.r * 2.4, c.r * 1.2); g.clip(); g.beginPath(); g.ellipse(c.x, c.y + c.r * 0.04, c.r * 0.94, c.r * 0.9, 0, 0, TAU); g.ellipse(c.x, c.y - c.r * 0.22, c.r * 1.02, c.r * 0.86, 0, 0, TAU, true);
+        g.fillStyle = rgba(C.sh, 0.55 * k); g.fill('evenodd'); g.restore();
+        pool(g, c.x - c.r * 0.12 * c.s, c.y + c.r * 0.82, c.r * 0.8, c.r * 0.22, C.sh, 0.3 * k); } }
     shadeEdge(g, ring, { color: C.sh, alpha: 0.4, width: 38, dx: -12, dy: -14 });
     g.restore();
     penLine(g, ring, { closed: true, color: C.ink, w: 2.6, alpha: 0.8, seed: 25, weight: (u) => 0.5 + 0.6 * Math.max(0, Math.sin(u * TAU * 6 + 1)) });
+    // ---- the curly fringe over the crown's outline (springs and billow like the hair)
+    FRINGE.forEach(([a], i) => {
+      const bil = Math.sin(t * 0.75 + i * 1.1), rr = 0.97 * R + 1.5 * bil;
+      const p = follow([Math.cos(a) * rr, Math.sin(a) * rr], 0.25 + 0.2 * Math.max(0, -Math.sin(a)));
+      stamp(g, sp.fringe[i], p[0], p[1], 1 + 0.03 * bil, 0.05 * bil);
+    });
     // ---- blush (rosier and redder with effort)
     const bc = mix(C.cheek, C.red, P.redK);
     for (const c of Hd.cheeks) { const k = clamp((Hd.cs - 1) * 2), q0 = proj(c.s * 0.6, 0.24, R, Hd.Y, Hd.pt), vis = clamp(q0.d / R * 1.8 + 0.25);
       const qx = lerp(q0.x, c.x + c.r * 0.05 * -c.s, k), qy = lerp(q0.y, c.y - c.r * 0.05, k), rr = lerp(0.19 * R, c.r * 0.62, k);
-      pool(g, qx, qy, rr, rr * 0.7, bc, Math.min(0.95, 0.8 * P.blush + 0.15 * k) * vis);
-      if (k > 0.05) pool(g, qx - rr * 0.35, qy - rr * 0.3, rr * 0.3, rr * 0.2, '#ffffff', 0.9 * k * vis); }
+      pool(g, qx, qy, rr, rr * 0.7, bc, Math.min(0.95, 0.8 * P.blush + 0.3 * k) * vis);
+      if (k > 0.05) { pool(g, qx - rr * 0.3, qy - rr * 0.42, rr * 0.5, rr * 0.3, '#ffffff', 0.95 * k * vis);
+        g.save(); g.fillStyle = rgba('#ffffff', 0.85 * k * vis); g.beginPath(); g.ellipse(qx - rr * 0.32, qy - rr * 0.45, rr * 0.16, rr * 0.09, -0.35, 0, TAU); g.fill(); g.restore(); } }
     // ---- eyes: equal buttons on the sphere (cheeks up when grinning)
     const eyeLat = -0.1 - 0.03 * P.boast - 0.03 * P.laugh;
     for (const s of [-1, 1]) {
@@ -374,7 +405,7 @@ export function makeWind3(res = 1, seed = 7, opts = {}) {
     if (P.flop > 0.4) {
       const q = proj(0.02, 0.41, R, Hd.Y, Hd.pt);
       for (let k = 0; k < 3; k++) { const u = fr(t * 0.5 + k / 3), s = Math.sin(u * Math.PI) * (1 - 0.4 * u) * (1.3 - 0.25 * k) * sstep((P.flop - 0.4) / 0.4);
-        if (s > 0.05) stamp(g, sp.mini, q.x - 22 - u * 70, q.y - 10 - u * 45 + 6 * Math.sin(u * 7), s); }
+        if (s > 0.05) stamp(g, sp.mini, q.x - 30 - u * 80, q.y - 12 - u * 50 + 6 * Math.sin(u * 7), s * 0.9, 0.2 * Math.sin(t + k)); }
     }
     g.restore(); g.restore();
   }
