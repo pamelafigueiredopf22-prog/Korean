@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// nws-walk: Mr Badger walking RIGHT with Biscuit trotting beside him (~6 s), then the hat blows off and Biscuit bounds
+// after it. Stills: PAGE='anim.html' node tools/render.js _badger --stills 1,3,7   Video: ... --video --fps 30 --out <mp4>
+// (build/_badger/timeline.json: {"duration": 9.5, "lines": []})
+import { paper, pool, clamp, lerp, ease } from '../../engine/watercolor.js';
+import { makeBadger3, drawHat } from '../../engine/characters/badger3.js';
+import { makeBiscuit3, BSTRIDE } from '../../engine/characters/biscuit3.js';
+const g = document.getElementById('c').getContext('2d');
+let B, D, PAPER;
+const S = 1.55, GY = 900, X0 = 200;
+const SPEED = 74;                       // badger units / s (a stroll)
+const T_HAT = 6.2;                      // the gust: the hat lifts off
+// the badger: walks, slows and stops as the hat flies
+const bx = (t) => { const tt = Math.min(t, T_HAT + 0.9); const slow = Math.max(0, tt - T_HAT); return SPEED * (Math.min(tt, T_HAT) + slow - slow * slow / 1.8); };
+const bWalkAmt = (t) => 1 - ease((t - T_HAT - 0.3) / 0.6);
+const badgerPose = (t) => { const d = bx(t), gust = clamp((t - T_HAT + 0.4) / 0.6), after = clamp((t - T_HAT) / 0.5);
+  return { t, face: -1, walk: d / B.STRIDE, walkAmt: bWalkAmt(t), mouth: t > 0.6 && t < 2.6 ? 0.35 + 0.3 * Math.sin(t * 17) * Math.sin(t * 5) : 0, happy: t < 5 ? 0.3 : 0,
+    windAmt: 0.25 + 0.75 * gust * (1 - clamp((t - T_HAT - 2) / 1)), windDir: -1, surprised: after * (1 - clamp((t - T_HAT - 1.6) / 0.6)), hat: t < T_HAT ? 1 : 0,
+    reach: after * (1 - clamp((t - T_HAT - 1.3) / 0.5)), wave: t > 1.6 && t < 3.6 ? Math.sin(Math.PI * (t - 1.6) / 2) : 0 }; };
+// Biscuit: trots beside (a little ahead), then bounds off after the hat
+const T_DOG = T_HAT + 0.35;
+const dTrot = (t) => SPEED * Math.min(t, T_DOG);
+const dBound = (t) => { const u = Math.max(0, t - T_DOG); return 250 * u + 34 * u * u; };
+const dogPose = (t) => { const b = clamp((t - T_DOG) / 0.35);
+  const trotPh = dTrot(t) / D.STRIDE, boundPh = dBound(t) / BSTRIDE;
+  return { t, face: -1, walk: trotPh, walkAmt: 1 - b, bound: boundPh, boundAmt: b, happy: 0.4, windAmt: 0.25 + 0.6 * clamp((t - T_HAT + 0.4) / 0.6) * 0, headTilt: t > 3.2 && t < 4.2 ? 0.25 * Math.sin(Math.PI * (t - 3.2)) : 0 }; };
+// the hat: lifts off his head and tumbles down the road (to the right), bouncing
+function hatAt(t) {
+  const u = t - T_HAT; if (u < 0) return null;
+  const h0 = B.hatAt(badgerPose, T_HAT - 0.01, { x: X0 + bx(T_HAT) * S, y: GY + 14, scale: S });
+  const r = u * 5.5, x = h0.x + S * (330 * u + 60 * u * u), hop = Math.abs(Math.sin(u * 3.2)) * 120 * Math.exp(-u * 0.6), fall = Math.min(1, u * 1.4);
+  const y = lerp(h0.y - 40 * Math.sin(Math.min(u, 1) * Math.PI), GY + 14 - S * (12 + 52 * Math.abs(Math.sin(r))) - hop, fall);
+  return { x, y, r };
+}
+window.FABLE = {
+  async setup() { PAPER = paper(); B = makeBadger3(2, 7, { face: -1 }); D = makeBiscuit3(2, 43, { face: -1 }); },
+  frame(t) {
+    g.drawImage(PAPER, 0, 0);
+    // the camera pans gently with them
+    const cam = Math.max(0, X0 + bx(t) * S - 760) + 520 * ease((t - T_HAT - 0.2) / 2.6);
+    g.save(); g.translate(-cam, 0);
+    // a road and a few grass tufts for the feet to read against (and to show nothing slides)
+    g.fillStyle = '#e6d8b8'; g.fillRect(cam - 50, GY, 2100, 200);
+    g.strokeStyle = 'rgba(90,70,50,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(cam - 50, GY + 2); g.lineTo(cam + 2100, GY + 2); g.stroke();
+    for (let x = -400; x < 4400; x += 137) { g.strokeStyle = 'rgba(90,120,60,0.6)'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, GY + 2); g.quadraticCurveTo(x - 4, GY - 14, x - 10, GY - 22); g.moveTo(x + 4, GY + 2); g.quadraticCurveTo(x + 6, GY - 16, x + 12, GY - 20); g.stroke(); }
+    // Biscuit on the far side of the road path (a little behind in depth: drawn first, slightly up)
+    const dxp = X0 + 290 + (dTrot(t) + dBound(t)) * S, dyp = GY - 4;
+    const hat = hatAt(t);
+    g.save(); g.translate(dxp, dyp); g.scale(S, S); D.shadow(g, dogPose(t)); D.drawAt(g, dogPose, t, { since: 0 }); g.restore();
+    const bxp = X0 + bx(t) * S;
+    g.save(); g.translate(bxp, GY + 14); g.scale(S, S); B.shadow(g, badgerPose(t)); B.drawAt(g, badgerPose, t, { since: 0 }); g.restore();
+    if (hat) drawHat(g, hat.x, hat.y, hat.r, S, { face: -1, windAmt: 1, t });
+    g.restore();
+  },
+};
+</script></body></html>
