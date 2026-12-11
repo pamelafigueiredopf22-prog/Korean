@@ -311,26 +311,28 @@ export function makeMarmalade3(res = 1, seed = 61) {
     return out;
   }
 
-  // tWrap re-timed so the tail TIP travels at an even pace along its whole path (the arc length of the tip vs tWrap, measured on the static curl,
-  // every 0.05), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
-  // tWrap re-timed so the tail TIP travels at an even pace along its whole path (the arc length of the tip vs tWrap,
-  // measured on the static curl, every 0.05), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
-  const WRAP_L = [0, 38, 77, 117, 158, 203, 249, 296, 344, 390, 428, 466, 504, 542, 580, 624, 697, 811, 979, 1097, 1140];   // (no step below ~38: where the tip itself rests, the rest of the tail still moves)
-  const evenWrap = (u) => { const L = u * WRAP_L[20]; let i = 0; while (i < 19 && WRAP_L[i + 1] < L) i++; return (i + (L - WRAP_L[i]) / (WRAP_L[i + 1] - WRAP_L[i])) / 20; };
+  // tWrap re-timed so the tail travels at an even pace along its whole path (the arc length vs tWrap, measured on the
+  // static curl), so no stretch of the lowering is quicker than the rest (blur 5 would ghost it)
+  // (every 0.01; stage 1 as before; stage 2 paced by the fastest-moving point of the WHOLE tail, so the swing round
+  //  behind him is slow and the soft settling after it is not rushed)
+  const WRAP_L = [0, 76, 152, 228, 304, 380, 458, 536, 614, 692, 770, 850, 930, 1010, 1090, 1170, 1252, 1334, 1416, 1498, 1580, 1670, 1760, 1850, 1940, 2030, 2122, 2214, 2306, 2398, 2490, 2584, 2678, 2772, 2866, 2960, 3056, 3152, 3248, 3344, 3440, 3532, 3624, 3716, 3808, 3900, 3976, 4052, 4128, 4204, 4280, 4302, 4332, 4369, 4406, 4438, 4459, 4474, 4500, 4515, 4530, 4548, 4572, 4655, 5012, 5439, 5897, 6369, 6838, 7287, 7705, 8071, 8187, 8228, 8261, 8288, 8312, 8333, 8351, 8369, 8390, 8412, 8436, 8460, 8484, 8506, 8527, 8547, 8568, 8589, 8611, 8633, 8654, 8675, 8691, 8706, 8721, 8735, 8750, 8765, 8780];
+  const WN = WRAP_L.length - 1, evenWrap = (u) => { const L = u * WRAP_L[WN]; let i = 0; while (i < WN - 1 && WRAP_L[i + 1] < L) i++; return (i + (L - WRAP_L[i]) / (WRAP_L[i + 1] - WRAP_L[i])) / WN; };
   // ---- the tail: a spring chain; curled up in a lazy question mark, or wrapped round the paws / round the body.
   // Lowering it (tWrap 0 -> 1) goes in two stages, so it never sweeps forward over his back:
   //  1 (tWrap 0-0.5)  it droops BACK and down behind the hip until it lies on the cushion behind him (turned by ANGLE,
   //                   through the back: a plain lerp between near-opposite directions flips in a frame)
-  //  2 (tWrap 0.5-1)  it ROLLS round: a soft U-turn (radius TURN_R) travels from its tip up to where it lands, so the
-  //                   part behind him shortens while the part lying forward across his front grows; coming round it
-  //                   rises onto the lower curve of his front, so the two runs never lie on top of each other and only
-  //                   the short U-turn ever points at us: the tail always reads (nearly) its full length.
-  // (CUSH_P: points on the cushion coming towards us can sit lower on screen; 0, as the cushion's front edge hides them)
-  const TURN_R = 42, CUSH_P = 0, RISE = 70;
+  //  2 (tWrap 0.5-1)  one simple sweep that never crosses itself: the tail (still one straight run from where it
+  //                   comes down under his haunch) swings round BEHIND him, so on screen it slides in under the haunch
+  //                   and out of sight, then comes out from under it along the cushion's front edge; only then does it
+  //                   bend: a soft turn at the haunch, forward along his front, the tip curling in over his toes. Where it
+  //                   comes down, it always leans the way the rest of it points on screen, so it never folds back.
+  //                   Sitting, the wrap is shorter and the tip curls further in, back towards his toes.
+  const TURN_R = 42, RISE = 6, CURL_R = 46, CURL_A = 1.1, SIT_SHORT = 0.2, SIT_CURL = 1.3, SIT_TIP = 1.1;
   function tailSolve(tails, pb, phiB, rdy) {
     const ck = pb.curlK, Mb = bodyMat(pb), root = ck > 0 ? [lerp(TAIL_ROOT[0], TAIL_ROOT_C[0], ck), lerp(TAIL_ROOT[1], TAIL_ROOT_C[1], ck)] : TAIL_ROOT;
-    const r0 = Mb(root), cB = Math.cos(phiB), ds = TAIL_L * (1 + 0.1 * clamp(pb.tWrap / 0.5) + 0.45 * clamp((pb.tWrap - 0.5) / 0.5)) / TAIL_N, floor = (pb.hopY || 0) - 18 + rdy;
+    const r0 = Mb(root), cB = Math.cos(phiB), ds = TAIL_L * (1 + 0.1 * clamp(pb.tWrap / 0.5) + 0.45 * clamp((pb.tWrap - 0.5) / 0.5)) * (1 - SIT_SHORT * (pb.sitK || 0)) / TAIL_N, sK = pb.sitK || 0, floor = (pb.hopY || 0) - 18 + rdy;
     const W2 = clamp((evenWrap(clamp(tails[0].P.tWrap)) - 0.5) / 0.5);   // stage 2's one shape (the springs' delays along the chain would tangle it)
+    const PB = Math.PI * (1 + sstep(W2 / 0.6));   // stage 2: the heading the tail swings through, round behind him from 'back' to 'forward'
     const seg = (i) => { const f = i / (TAIL_N - 1), tau = f * (tails.length - 1), j = Math.min(tails.length - 2, Math.floor(tau)); return { f, j, k: tau - j }; };
     // the hanging / tucking part, from the hip down to the cushion
     const baseDir = (P, f) => {
@@ -341,16 +343,19 @@ export function makeMarmalade3(res = 1, seed = 61) {
       const w1 = clamp(w / 0.5); let d1 = nrmA(ah - au); if (d1 > 0.6) d1 -= TAU;
       const an = au + d1 * w1, lxy = Math.hypot(U[0], U[1]), hang = v3.norm([Math.cos(an) * lxy, Math.sin(an) * lxy, U[2] * (1 - w1)]);
       if (w <= 0.5) return hang;
-      // late in stage 2 it tucks in under his haunch (down and towards us), so it lands under the bun and comes out from
-      // under it, never sticking out behind (or to the side, seen from the front)
-      const t2 = sstep((W2 - 0.45) / 0.55); return v3.norm(v3.lerp(hang, v3.norm([0.7, 1, 0.45]), t2));
+      // in stage 2 it tucks in under his haunch, so it lands under the bun and comes out from under it: first leaning
+      // the way the rest of it points on screen (so it never folds back on itself) and a little away from us (hidden
+      // behind him while it swings round), then, as it comes out along his front, towards us
+      const t2 = sstep(W2 / 0.3), tk = v3.lerp([0.5 * (Math.cos(PB) + 0.3 * Math.sin(PB)), 1, -0.35], [0.7, 1, 0.45], sstep((W2 - 0.55) / 0.45));
+      return v3.norm(v3.lerp(hang, v3.norm(tk), t2));
     };
     // stage 2 on the cushion, u along it from where it lands: back for b, a U-turn through 'towards us', then forward
     const pathDir = (P, f, u, Lf) => {
-      const fl = P.tFlick * clamp((f - 0.6) / 0.4) * 1.4 * sstep(W2 / 0.2), b = Lf * (1 - W2), Th = Math.PI * sstep(W2 / 0.3);
-      const p0 = Math.PI - 0.5 * Math.PI * sstep((W2 - 0.55) / 0.45);   // at the end it leaves the haunch already heading round towards us
-      const psi = u < b ? p0 : Math.max(Math.min(p0, Math.PI - Th), p0 - (u - b) / TURN_R);
-      const lift = 0.6 * sstep((W2 - 0.6) / 0.4) * clamp((f - 0.8) / 0.2) + fl;   // the tip curls up over his front paws
+      const fl = P.tFlick * clamp((f - 0.6) / 0.4) * 1.4 * sstep(W2 / 0.2);
+      const c = sstep((W2 - 0.55) / 0.45);
+      let psi = PB + c * Math.max(0, Math.PI / 2 - u / TURN_R);
+      const cA = CURL_A + SIT_CURL * sK, uc = u - (Lf - CURL_R * cA); if (uc > 0) psi -= c * Math.min(uc / CURL_R, cA);
+      const lift = (0.5 + SIT_TIP * sK) * c * clamp((f - 0.82) / 0.18) + fl;
       return v3.norm([Math.cos(psi), 0.04 - lift, Math.sin(psi)]);
     };
     const mixD = (fn, i) => { const { f, j, k } = seg(i); return v3.norm(v3.lerp(fn(tails[j].P, f), fn(tails[j + 1].P, f), k)); };
@@ -376,9 +381,9 @@ export function makeMarmalade3(res = 1, seed = 61) {
         q = [p[0] + hd[0] * hl, floor, p[2] + hd[1] * hl]; }
       p = q; P3.push(p);
     }
-    // coming round towards us it rises onto the lower curve of his front (by how far round it is: no kinks)
-    if (sc >= 0) for (let i = 0; i < P3.length; i++) { const q = P3[i], hz = lerp(RISE, 6, sstep((W2 - 0.6) / 0.4)) * sstep(q[2] / (2 * TURN_R)); if (i * ds > sc - ds) q[1] = Math.min(q[1], floor - hz * clamp((i * ds - sc + ds) / ds)); }
-    const pts = P3.map((q) => { const kf = clamp(1 - (floor - q[1]) / 50); return scr(toW([q[0], q[1] + CUSH_P * Math.max(0, q[2]) * kf, q[2]], phiB), cB); });
+    // coming round towards us it rides up a touch onto the lower curve of his front
+    if (sc >= 0) for (let i = 0; i < P3.length; i++) { const q = P3[i], hz = RISE * sstep(q[2] / (2 * TURN_R)); if (i * ds > sc - ds) q[1] = Math.min(q[1], floor - hz * clamp((i * ds - sc + ds) / ds)); }
+    const pts = P3.map((q) => scr(toW(q, phiB), cB));
     pts.P3 = P3; pts.floor = floor;
     return pts;
   }
@@ -728,11 +733,12 @@ export function makeMarmalade3(res = 1, seed = 61) {
   // outline: no straight cut), and beyond that wholly (lying across his front). Clips are chains of discs (round).
   function bodyFluffRing(R) { const ck = R.pb.curlK, belly = (x, y) => clamp(y / 60) * (1 - 0.5 * ck);
     return fluff(unionRing(R.spheres), (x, y) => 3 + 5 * belly(x, y) + 2 * clamp(-y / 60), s(70), { n: 80, lean: 0.55 }); }
+  const FAR_D = 30;   // (tail behind his far side, swinging round, stays hidden behind him)
   function tailFrontRegion(R) {
     const T = R.tail, n = T.length - 1, body = bodyFluffRing(R).map(([x, y]) => [x + R.bodyC.x, y + R.bodyC.y]);
     const inside = (x, y) => { let c = false; for (let i = 0, j = body.length - 1; i < body.length; j = i++) { const a = body[i], b = body[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     const dist = (x, y) => { let m = 1e9; for (const q of body) m = Math.min(m, Math.hypot(q[0] - x, q[1] - y)); return inside(x, y) ? -m : m; };
-    const ht = (i) => T.floor - T.P3[i][1], score = (i) => Math.min((60 - ht(i)) / 60, Math.max((dist(T[i].x, T[i].y) + 0.8 * tailRad(i / n)) / 20, (T[i].d - R.bodyC.d - 95) / 20));   // its lower part shows below the outline (or, seen from the front, it is nearer than his chest)
+    const ht = (i) => T.floor - T.P3[i][1], score = (i) => Math.min((60 - ht(i)) / 60, Math.max((dist(T[i].x, T[i].y) + 0.8 * tailRad(i / n)) / 20, (T[i].d - R.bodyC.d - 95) / 20), (T[i].d - R.bodyC.d + FAR_D) / 20);   // its lower part shows below the outline (or, seen from the front, it is nearer than his chest)
     let prev = score(0), i0 = -1, u = 0;
     if (prev > 0) { i0 = 0; } else for (let i = 1; i <= n; i++) { const c = score(i); if (c > 0) { i0 = i; u = prev / (prev - c); break; } prev = c; }
     if (i0 < 0) return null;
