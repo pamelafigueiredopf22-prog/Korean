@@ -154,10 +154,10 @@ const wgy = (x) => RO.walkY(x, WCX);
 const WA = (t) => clamp(0.12 + 0.88 * (sm(t, 96.3, 97.2) - 0.5 * bump(t, 120.4, 121.4, 125.3, 126.3) - sm(t, 150.6, 152.6)) + 0.25 * hold(t, 153.2, 153.8, 0.2));
 // the badger: strolls in and stops as the wind rises; the hat flies off behind him; he turns to watch Biscuit fetch it
 const BW = { x0: 520, x1: 900, w: [89.2, 96.6] };
-const TURN1 = [104.2, 105.0], TURN2 = [110.9, 111.7];
-const HAT_T = 103.25, HAND_T = [109.3, 109.75], HAT_ON = [115.4, 1.0];
+const TURN1 = [104.2, 105.0], TURN2 = [111.25, 112.05];
+const HAT_T = 103.25, HAND_T = [109.3, 109.75], HAT_ON = [110.05, 1.0];   // the hat goes straight back on, then he turns back into the wind
 let BW_D = 0, REACH = { x: 70, y: -110 };
-const STEP = [111.85, 113.1];
+const STEP = [112.2, 113.45];
 const bwD = (t) => travel(t, BW.w[0], BW.w[1], BW_D, 0, 0.45) + travel(t, STEP[0], STEP[1], R.bad.STRIDE, 0.3, 0.4);   // one more stride after the hand-off: room between them
 const bwX = (t) => BW.x0 + bwD(t) * RS;
 const bFace = (t) => (t < TURN1[1] || t >= TURN2[1] ? -1 : 1);
@@ -166,12 +166,12 @@ const badgerWind = {
   pose: (t) => { const f = bFace(t), wa = WA(t);
     return { t, face: f, turn: t < TURN1[1] ? sm(t, TURN1[0], TURN1[1]) : t < TURN2[1] ? sm(t, TURN2[0], TURN2[1]) : 0,
       walk: bwD(t) / R.bad.STRIDE, walkAmt: gaitAmt(t, BW.w[0], BW.w[1]) + gaitAmt(t, STEP[0], STEP[1], 0.25),
-      windAmt: wa * (f < 0 ? 1 : 0.7), windDir: f < 0 ? 1 : -1, smile: 0.7 - 0.3 * sm(t, 97, 98), happy: 0.3 * (1 - sm(t, 95, 96.5)) + 0.7 * hold(t, 109.0, 110.7, 0.3),
+      windAmt: wa * (f < 0 ? 1 : 0.3), windDir: f < 0 ? 1 : -1, smile: 0.7 - 0.3 * sm(t, 97, 98), happy: 0.3 * (1 - sm(t, 95, 96.5)) + 0.7 * hold(t, 109.0, 110.7, 0.3),
       lean: 0.24 * sm(t, 96.6, 97.6) * (f < 0 ? 1 : 0) * (1 - 0.6 * bump(t, 120.4, 121.4, 125.3, 126.3)) * (1 - sm(t, 150.8, 152.8)),
       surprised: hold(t, 103.4, 105.4, 0.25) + 0.7 * hold(t, 108.5, 108.95, 0.15),
       chilly: 0.8 * sm(t, 97.4, 99.0) * (1 - 0.8 * hold(t, 103.3, 110.6, 0.4)) + 0.2 * hold(t, 111.2, 114.4, 0.4),
       hat: t < HAT_T ? 1 : t >= HAT_ON[0] + HAT_ON[1] ? 1 : 0, holdHat: t >= HAND_T[1] && t < HAT_ON[0] + HAT_ON[1] ? 1 : 0, hatOn: phase(t, HAT_ON[0], HAT_ON[1]),
-      hatPull: hold(t, 116.45, 117.3, 0.3), reach: hold(t, 109.0, 109.9, 0.4), reachX: REACH.x, reachY: REACH.y,
+      hatPull: hold(t, 115.6, 117.1, 0.3), reach: hold(t, 109.0, 109.9, 0.4), reachX: REACH.x, reachY: REACH.y,
       clutch: (hold(t, 117.7, 121.2, 0.4) + hold(t, 126.0, 152.2, 0.5) + 0.6 * hold(t, 99.2, 102.9, 0.3)) * (1 - hold(t, 143.15, 145.85, 0.3)),
       scarfWind: hold(t, 143.25, 145.8, 0.3), scarfUp: 0.72 * sm(t, 143.4, 145.6) + 0.28 * sm(t, 146.2, 147.3),
       headTurn: 0.18 + 0.35 * hold(t, 105.0, 108.4, 0.4), mouth: bTalk(t) }; },
@@ -472,7 +472,7 @@ window.FABLE = {
     await S.setup(document.getElementById('c'));
     R.bad = makeBadger3(2, 7); R.dog = makeBiscuit3(2, 43); R.wind = makeWind3(2, 7); R.sun = makeSun3(2, 7);
     BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false);
-    for (const [set, moods] of Object.entries(SC.SETS)) for (const m of moods) if (!(set === 'sky' && m === 'sunset')) SC.layersFor(set, m);
+    // the sets paint their layers on first use (cached per mood): a worker rendering one range only paints what it shows
     // the windy road: he strolls in and stops on a resting step
     BW_D = Math.ceil((BW.x1 - BW.x0) / RS / R.bad.STRIDE * 2) / 2 * R.bad.STRIDE;
     // the hat: where it leaves his head, where it comes to rest (back down the road, clear of Biscuit)
