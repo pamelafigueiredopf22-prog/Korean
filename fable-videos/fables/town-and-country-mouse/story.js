@@ -1,414 +1,773 @@
-// The Town Mouse and the Country Mouse: scenes, staging and timing.
-import { W, H, rng, canvas, wash, pool, strokes, ellipse, smooth, sprite, drawSprite, bbox, noise1, rgba, shade, tint, mix,
-  clamp, lerp, ease, span, glaze, shadeEdge, penLine, hatch, path, ribbon } from '../../engine/watercolor.js';
-import { PAL, foliage, trunk, grass, flower, berries, mushroom, fern, hills, cloud, leaf, plant, cottage } from '../../engine/scenery.js';
-import { M, MY, LW, LH, INK, layer, cam, drawLayer, fireflies, motes, nightGrade, sunlight, stars, moon, zzz, makeStage } from '../../engine/stage.js';
-import { makeMouse2, makeCat } from '../../engine/characters/mice.js';
+// The Town Mouse and the Country Mouse: shots, camera, timing and acting (cousins3 mice, puppy3, marmalade3 + cat3's
+// cushion, the maid prop) on the painted sets of scene.js.
+//
+// Same architecture as fables/ant-and-grasshopper/story.js. The cast are rigs drawn with drawAt (follow-through) from a
+// pose FUNCTION of time, so every number eases and nothing pops. Each place is one continuous performance (the country
+// morning, supper in the burrow, the tabletop feast, the dining floor with Marmalade and the puppy, the mousehole, the
+// way home, goodnight); the shots are cameras on it, eased, cut or dissolved. Gaits are distance-driven (the root moves
+// by exactly gait phase x stride x scale), so feet stay planted. Mouths follow the voice envelopes (country c*, town t*).
+// Beat times were measured from the voice envelopes (build/town-and-country-mouse/timeline.json, 24 Hz speech runs).
+// The mice are framed with the sets' hero views (mice ~25-35% of the frame), the ground kept above the caption band.
+import { W, H, canvas, clamp, lerp, span, ease } from '../../engine/watercolor.js';
+import { cam, makeStage } from '../../engine/stage.js';
+import { makeCousin3, walkRest, drawProp, tumbleOffset } from '../../engine/characters/cousins3.js';
+import { makePuppy3, skidX } from '../../engine/characters/puppy3.js';
+import { makeMarmalade3, walkRest as catRest, HOP, CUSHION } from '../../engine/characters/marmalade3.js';
+import { drawCushion } from '../../engine/characters/cat3.js';
+import * as SC from './scene.js';
+const { view, COUNTRY: CO, BURROW: BU, JOURNEY: JO, TOWN: TW, DINING: DN, TABLE: TB, HOLE: HO } = SC;
 
-let S, cm, tm, cat, P = {};
-const line = (id) => S.line(id);
-const say = (id, t) => S.talking(id, t);
-const CM = { sleeve: '#a898c0' }, TM = { sleeve: '#3e5a8a' };
-const GROUND = 860;
+let S;
+const R = {};
+const cTalk = (t) => S.talk(['c01', 'c02', 'c03', 'c04', 'c05', 'c06', 'c07', 'c08'], t);
+const tTalk = (t) => S.talk(['t01', 't02', 't03', 't04', 't05', 't06'], t);
 
-// ---------------------------------------------------------------- helpers
-function skyL(top, mid, bottom, sun) {
-  return layer((g) => { const grd = g.createLinearGradient(0, -MY, 0, 820); grd.addColorStop(0, top); grd.addColorStop(0.6, mid); grd.addColorStop(1, bottom); g.fillStyle = grd; g.fillRect(-M, -MY, LW, LH); if (sun) pool(g, ...sun, 600, 300, '#fde2a4', 0.5); });
+// ---------------------------------------------------------------- timing helpers
+const s5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const sm = (t, a, b) => s5((t - a) / (b - a));
+const bump = (t, a, b, c, d) => sm(t, a, b) * (1 - sm(t, c, d));
+const hold = (t, a, b, r = 0.4) => bump(t, a - r, a, b, b + r);
+const phase = (t, a, len) => { const u = (t - a) / len; return u > 0 && u < 1 ? u : 0; };
+const mixv = (a, b, k) => { const z = Math.exp(lerp(Math.log(a.z), Math.log(b.z), k)); return { z, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; };
+function camPath(t, v0, moves) {
+  let c = typeof v0 === 'function' ? v0(t) : v0;
+  for (const m of moves) {
+    if (m.cut !== undefined) { if (t >= m.cut) c = typeof m.v === 'function' ? m.v(t) : m.v; continue; }
+    c = mixv(c, typeof m[2] === 'function' ? m[2](t) : m[2], sm(t, m[0], m[1]));
+  }
+  return c;
 }
-function soften(c, px) { const o = canvas(LW, LH); const g = o.getContext('2d'); g.filter = `blur(${px}px)`; g.drawImage(c, 0, 0); return o; }
-function wheat(g, x, y, h, col = '#d8b45a') {
-  penLine(g, [[x, y], [x + 4, y - h * 0.5], [x + 2, y - h]], { color: shade(col, 0.25), w: 2, alpha: 0.85 });
-  for (let k = 0; k < 7; k++) { const yy = y - h + k * 7; for (const sd of [-1, 1]) { g.fillStyle = rgba(k % 2 ? col : tint(col, 0.2), 0.95); g.beginPath(); g.ellipse(x + 2 + sd * 4, yy, 3.4, 6, sd * 0.4, 0, 7); g.fill(); } }
+const cams = (v0, moves) => (t) => camPath(t, v0, moves);
+// a camera on (cx, ground gy) at zoom z, with that ground at screen y sy (so the cast stand clear of the caption band)
+const V = (cx, gy, z, sy = 800) => view(cx, gy - (sy - 540) / z, z);
+const HV = (v, dz = 1) => view(v.cx, v.cy, v.z * dz);
+const wig = (t, a, b, f = 9) => hold(t, a, b, 0.25) * Math.sin((t - a) * f);
+// distance 0 -> D over [t0, t1]: speeding up over the fraction ai of the time, steady, slowing over the last ao
+function travel(t, t0, t1, D, ai = 0.25, ao = 0.25) {
+  const u = clamp((t - t0) / (t1 - t0)), area = 1 - ai / 2 - ao / 2;
+  let s;
+  if (ai > 0 && u < ai) s = u * u / (2 * ai);
+  else if (u < 1 - ao || ao <= 0) s = ai / 2 + (Math.min(u, 1) - ai);
+  else { const r = 1 - u; s = area - r * r / (2 * ao); }
+  return D * s / area;
 }
-function burrowDoor(g, x, y, o = {}) { // round wooden door in a stone arch, a window, a lantern
-  for (let k = 0; k < 9; k++) { const a = Math.PI * (1 + k / 8), sx = x + Math.cos(a) * 82, sy = y - 70 + Math.sin(a) * 86 * (k === 0 || k === 8 ? 0.4 : 1);
-    const st = ellipse(sx, sy, 16, 12, 12, a + Math.PI / 2); wash(g, st, { color: '#b8ae9c', opacity: 0.97, seed: 80 + k, under: true, layers: 8 }); penLine(g, st, { closed: true, w: 1.1, alpha: 0.6 }); }
-  const door = smooth([[x - 62, y], [x - 62, y - 70], [x - 36, y - 110], [x, y - 120], [x + 36, y - 110], [x + 62, y - 70], [x + 62, y]]);
-  wash(g, door, { color: '#7a8a5a', opacity: 0.98, seed: 60, under: true });
-  for (let k = 1; k < 4; k++) penLine(g, [[x - 62 + k * 31, y + 2], [x - 62 + k * 31, y - 104 + Math.abs(k - 2) * 8]], { w: 1.3, alpha: 0.5 });
-  penLine(g, door, { closed: true, w: 2.1, alpha: 0.85 });
-  g.fillStyle = '#e8c070'; g.beginPath(); g.arc(x + 44, y - 50, 5.5, 0, 7); g.fill();
-  wash(g, smooth([[x - 80, y], [x + 80, y], [x + 92, y + 18], [x - 92, y + 18]]), { color: '#a49884', opacity: 0.97, seed: 62, under: true });
-}
+const gaitAmt = (t, t0, t1, out = 0.35) => bump(t, t0 - 0.12, t0 + 0.12, t1, t1 + out);
+// a walk of about px pixels at scale s that ends on a resting step (units)
+const wdist = (px, s, stride) => walkRest(Math.abs(px) / s / stride) * stride;
 
-// ---------------------------------------------------------------- places
-function paintCountry() {
-  const Q = {};
-  Q.sky = skyL('#bcd2dc', '#f1dcb6', '#f5e2b8', [1300, 420]);
-  Q.far = soften(layer((g) => {
-    hills(g, 620, 60, '#b9b991', { seed: 4, opacity: 0.6, bumps: 3 });
-    const r = rng(3); for (let i = 0; i < 260; i++) wheat(g, r.range(-80, W + 80), r.range(660, 760), r.range(50, 80), '#e2c070');
-  }), 4);
-  Q.ground = layer((g) => {
-    const r = rng(5);
-    // the wheat field behind
-    for (let i = 0; i < 160; i++) wheat(g, r.range(560, W + 80), r.range(740, 830), r.range(120, 200));
-    // the lane
-    wash(g, smooth([[-M - 50, 840], [800, 826], [W + M + 50, 840], [W + M + 50, LH], [-M - 50, LH]]), { color: '#c8b07a', opacity: 0.95, seed: 6 });
-    strokes(g, [[-M, 840], [W + M, 840], [W + M, LH], [-M, LH]], { color: '#8a7448', count: 700, len: 6, width: 1.3, alpha: 0.35, seed: 7, dir: () => r() * 3 });
-    for (let i = 0; i < 70; i++) grass(g, r.range(-80, W + 80), r.range(850, 1100), { seed: 8 + i, h: 30 + r() * 30, n: 6, alpha: 0.6 });
-    // the old hedge bank, with roots and the burrow
-    const bank = smooth([[-M - 60, 870], [-M - 60, 420], [100, 400], [320, 430], [520, 520], [640, 700], [680, 870]]);
-    wash(g, bank, { color: '#8a7a54', opacity: 0.97, seed: 9, under: true });
-    shadeEdge(g, bank, { color: '#3e3420', alpha: 0.4, width: 60, dx: 26 });
-    for (let k = 0; k < 9; k++) foliage(g, -60 + k * 80, 400 + Math.max(0, k - 4) * 40, 90, 70, { seed: 10 + k, colors: [PAL.moss, '#6f8a46', PAL.olive, '#5f7a3e'], blobs: 6, opacity: 0.92 });
-    for (const [pts, w] of [[[[-M - 60, 520], [140, 500], [320, 540], [520, 600], [660, 760], [700, 870]], 46], [[[60, 520], [20, 600], [-30, 680]], 16], [[[420, 560], [460, 640], [470, 720]], 14]])
-      trunk(g, pts, w, w * 0.6, { seed: 20 + w, under: true });
-    burrowDoor(g, 300, 870);
-    const win = ellipse(470, 700, 26, 26, 20); wash(g, win, { color: '#7a8a90', opacity: 0.95, seed: 61, under: true }); penLine(g, [[444, 700], [496, 700]], { w: 2, alpha: 0.8 }); penLine(g, [[470, 674], [470, 726]], { w: 2, alpha: 0.8 }); penLine(g, win, { closed: true, w: 2.2, alpha: 0.8 });
-    for (const [x, sc] of [[120, 1], [150, 0.7], [560, 0.8]]) mushroom(g, x, 870, { seed: x, s: sc });
-    for (let k = 0; k < 8; k++) flower(g, 400 + k * 24, 862 - (k % 2) * 6, { seed: 30 + k, size: 8, color: k % 2 ? PAL.pink : '#f8f0dc', stem: 18 });
-    berries(g, 600, 820, { seed: 40, size: 7, n: 5 });
-  });
-  return Q;
+// ---------------------------------------------------------------- drawing the cast
+// A = { pose(t), root(t) -> {x, y, s, face, rot?} }; face +1: as drawn (facing LEFT), -1: mirrored (facing RIGHT)
+function drawRig(g, rig, A, t, since, o = {}) {
+  const r = A.root(t);
+  g.save(); g.translate(r.x, r.y); if (r.rot) g.rotate(r.rot); g.scale(r.face * r.s, r.s);
+  if (o.shadow !== false && !o.only) rig.shadow(g, A.pose(t));
+  rig.drawAt(g, A.pose, t, { since, only: o.only });
+  g.restore();
 }
-function paintBurrowIn() {
-  return layer((g) => {
-    const r = rng(90);
-    g.fillStyle = '#5a3e2a'; g.fillRect(-M, -MY, LW, LH);
-    const room = smooth([[60, 1000], [40, 600], [200, 250], [600, 90], [1100, 70], [1600, 160], [1860, 420], [1880, 1000]]);
-    wash(g, room, { color: '#8a6a4a', opacity: 0.97, seed: 91, under: true });
-    glaze(g, room, 960, 560, 800, 420, '#c09060', 0.6);
-    strokes(g, room, { color: '#5a3e2a', count: 600, len: 7, width: 1.5, alpha: 0.35, seed: 92, dir: () => r() * 3 });
-    for (let k = 0; k < 14; k++) { const x = r.range(200, 1700), y0 = 120 + Math.abs(x - 1000) * 0.18; penLine(g, [[x, y0], [x + r.gauss(0, 6), y0 + 40], [x + r.gauss(0, 10), y0 + r.range(60, 120)]], { color: '#6a4a32', w: r.range(2, 3.4), alpha: 0.85 }); }
-    wash(g, smooth([[40, 880], [960, 860], [1880, 880], [1880, 1100], [40, 1100]]), { color: '#9a7a56', opacity: 0.97, seed: 93 });
-    wash(g, ellipse(960, 930, 420, 60, 30), { color: '#6f8a4a', opacity: 0.8, seed: 94 }); // a mossy rug
-    // round window looking out at the sky
-    const win = ellipse(1400, 300, 90, 90, 30); wash(g, win, { color: '#c8d6e2', opacity: 0.97, seed: 97, under: true });
-    penLine(g, [[1310, 300], [1490, 300]], { w: 3, alpha: 0.85 }); penLine(g, [[1400, 210], [1400, 390]], { w: 3, alpha: 0.85 }); penLine(g, win, { closed: true, w: 3, alpha: 0.85 });
-    // dried flowers and a little shelf
-    trunk(g, [[260, 420], [560, 420]], 14, 14, { seed: 95, under: true });
-    for (let k = 0; k < 5; k++) { const x = 290 + k * 60; wash(g, ellipse(x, 398, 16, 20, 14), { color: r.pick(['#b8503a', '#d8a050', '#8a6a9a']), opacity: 0.9, seed: x, under: true, layers: 8 }); }
-    // the table with a leaf plate
-    trunk(g, [[760, 800], [1160, 800]], 22, 22, { seed: 100, under: true });
-    for (const x of [800, 1120]) trunk(g, [[x, 800], [x, 880]], 12, 12, { seed: 101 + x, under: true });
-    // the moss bed
-    const bed = smooth([[1460, 880], [1460, 780], [1800, 780], [1800, 880]]);
-    wash(g, bed, { color: '#7a5236', opacity: 0.97, seed: 103, under: true }); penLine(g, bed, { closed: true, w: 2, alpha: 0.7 });
-    wash(g, smooth([[1470, 790], [1790, 790], [1796, 820], [1468, 826]]), { color: '#8fa252', opacity: 0.95, seed: 104 });
-    for (let k = 0; k < 20; k++) { g.fillStyle = rgba(r.pick(['#7f9a4a', '#a0b45e', '#6f8a40']), 0.8); g.beginPath(); g.arc(r.range(1480, 1780), r.range(784, 812), r.range(4, 9), 0, 7); g.fill(); }
-  });
+const item = (rig, A, t, since, on = true, o = {}) => ({ on, y: on ? (o.y ?? A.root(t).y) : 0, draw: (g) => drawRig(g, rig, A, t, since, o) });
+function drawCast(g, list) { list.filter((a) => a && a.on).sort((a, b) => a.y - b.y).forEach((a) => a.draw(g)); }
+const oOf = (A, t, since) => { const r = A.root(t); return { x: r.x, y: r.y, scale: r.s, face: r.face, since }; };
+// a mouse peeping over a rim (the cup's front lip / the mousehole's sill): its head, the rim's front, then its paws
+function peepAt(g, rig, A, t, since, rimY, front, o = {}) {
+  const r = A.root(t), q = A.pose(t), p = rig.paws({ ...q, peep: 1 }, { x: 0, y: 0, scale: r.s, face: r.face }), yy = rimY - (p.near.y + p.far.y) / 2 + 2 + (q.sink || 0);
+  const B = { pose: A.pose, root: (tt) => ({ ...A.root(tt), y: yy }) };
+  if (o.full) drawRig(g, rig, B, t, since, { shadow: false }); else drawRig(g, rig, B, t, since, { only: 'head' });
+  if (front) front(g);
+  if ((q.peep ?? 1) > 0.5) drawRig(g, rig, B, t, since, { only: 'paws' });
 }
-function seedsSupper(g, x, y) { // a leaf plate with barley seeds, blackberries and a piece of corn
-  const lf = smooth([[x - 110, y], [x - 60, y - 22], [x + 60, y - 22], [x + 110, y], [x + 60, y + 14], [x - 60, y + 14]]);
-  wash(g, lf, { color: '#7f9a4a', opacity: 0.95, seed: 200, under: true, layers: 10 }); penLine(g, lf, { closed: true, w: 1.4, alpha: 0.7 });
-  for (let k = 0; k < 9; k++) { g.fillStyle = '#d8c08a'; g.beginPath(); g.ellipse(x - 80 + k * 9, y - 6 - (k % 2) * 4, 4, 6.5, 0.5, 0, 7); g.fill(); }
-  for (let k = 0; k < 3; k++) berries(g, x + k * 26, y - 14, { seed: 210 + k, size: 7, n: 3, color: '#3a2a4a' });
-  const corn = smooth([[x + 64, y - 10], [x + 96, y - 22], [x + 100, y - 8], [x + 70, y + 2]]); wash(g, corn, { color: '#e8c050', opacity: 0.95, seed: 220, under: true, layers: 8 }); penLine(g, corn, { closed: true, w: 1.2, alpha: 0.7 });
-}
-function paintJourney() {
-  const Q = {};
-  Q.sky = skyL('#bcd2dc', '#f1dcb6', '#f5e2b8', [500, 400]);
-  Q.land = layer((g) => {
-    const r = rng(300);
-    hills(g, 640, 70, '#b9b991', { seed: 31, opacity: 0.7, bumps: 2 });
-    // the town far away on the right: roofs and a church spire
-    for (let k = 0; k < 9; k++) { const x = 1380 + k * 60, h = r.range(60, 120); wash(g, smooth([[x, 640], [x, 640 - h], [x + 26, 620 - h - 20], [x + 52, 640 - h], [x + 52, 640]]), { color: mix(r.pick(['#c8a080', '#b89070', '#d8b8a0']), '#e6dccc', 0.5), opacity: 0.85, seed: 310 + k, layers: 10 }); }
-    wash(g, smooth([[1700, 640], [1700, 470], [1716, 400], [1732, 470], [1732, 640]]), { color: mix('#a89080', '#e6dccc', 0.5), opacity: 0.85, seed: 330 });
-    hills(g, 720, 50, '#a9b07e', { seed: 32, opacity: 0.8, bumps: 3 });
-    // the winding lane over the hill
-    wash(g, smooth([[-M, 900], [300, 860], [700, 800], [1000, 760], [1300, 700], [1500, 680], [1520, 690], [1310, 716], [1010, 780], [710, 830], [310, 900], [-M, 960]]), { color: '#d8c090', opacity: 0.9, seed: 33 });
-    for (let i = 0; i < 120; i++) grass(g, r.range(-80, W + 80), r.range(760, 1100), { seed: 340 + i, h: 24, n: 6, alpha: 0.55 });
-    for (let i = 0; i < 40; i++) flower(g, r.range(0, W), r.range(800, 1060), { seed: 500 + i, size: 6, color: r.pick([PAL.pink, '#f8f0dc', '#e8a04a']), stem: 12 });
-    // a hedge and a gate on the way
-    for (let k = 0; k < 7; k++) foliage(g, -40 + k * 120, 760 - k * 6, 80, 50, { seed: 600 + k, colors: [PAL.moss, '#6f8a46', PAL.olive], blobs: 5, opacity: 0.9 });
-  });
-  return Q;
-}
-function paintTownHouse() {
-  const Q = {};
-  Q.sky = skyL('#c4d4de', '#ecdcc4', '#f2e2c4', [1500, 300]);
-  Q.house = layer((g) => {
-    const r = rng(700);
-    wash(g, smooth([[-M, 860], [W + M, 860], [W + M, LH], [-M, LH]]), { color: '#a8a49c', opacity: 0.97, seed: 701 }); // cobbled street
-    for (let i = 0; i < 260; i++) { const x = r.range(-M, W + M), y = r.range(870, LH); g.strokeStyle = rgba('#6a665e', 0.4); g.lineWidth = 1.2; g.beginPath(); g.ellipse(x, y, 18, 8, 0, 0, 7); g.stroke(); }
-    // the grand house: tall, with columns, big windows, steps and a door
-    const wall = [[260, 860], [260, 120], [1660, 120], [1660, 860]];
-    wash(g, wall, { color: '#e8dccb', opacity: 0.97, seed: 702, under: true, bleed: 0.008 });
-    shadeEdge(g, wall, { color: '#8a7a66', alpha: 0.35, width: 80, dy: 40 });
-    for (let k = 0; k < 14; k++) penLine(g, [[260, 160 + k * 52], [1660, 160 + k * 52]], { sharp: true, w: 0.9, alpha: 0.18 });
-    wash(g, [[220, 140], [1700, 140], [1700, 100], [220, 100]], { color: '#c8baa6', opacity: 0.97, seed: 703, under: true }); // cornice
-    for (const x of [340, 560, 1360, 1580]) { // tall windows
-      const w = [[x - 70, 760], [x - 70, 300], [x + 70, 300], [x + 70, 760]];
-      wash(g, w, { color: '#5d6c78', opacity: 0.95, seed: x, under: true });
-      glaze(g, w, x - 30, 360, 40, 60, '#c8dce4', 0.6);
-      wash(g, smooth([[x - 66, 600], [x + 66, 600], [x + 66, 760], [x - 66, 760]]), { color: '#e6b86a', opacity: 0.35, seed: x + 1, edge: 0 }); // warm light inside
-      penLine(g, [[x, 300], [x, 760]], { sharp: true, w: 3, alpha: 0.85 }); for (const y of [420, 540, 650]) penLine(g, [[x - 70, y], [x + 70, y]], { sharp: true, w: 2.5, alpha: 0.85 });
-      penLine(g, w, { closed: true, sharp: true, w: 3, alpha: 0.9 });
-      wash(g, [[x - 86, 300], [x + 86, 300], [x + 86, 276], [x - 86, 276]], { color: '#c8baa6', opacity: 0.97, seed: x + 2, under: true });
-      wash(g, [[x - 80, 760], [x + 80, 760], [x + 80, 780], [x - 80, 780]], { color: '#c8baa6', opacity: 0.97, seed: x + 3, under: true });
-    }
-    for (const x of [760, 1160]) { const c = [[x - 30, 860], [x - 30, 180], [x + 30, 180], [x + 30, 860]]; wash(g, c, { color: '#f2ead8', opacity: 0.97, seed: x, under: true }); shadeEdge(g, c, { color: '#8a7a66', alpha: 0.4, width: 30, dx: 14 }); penLine(g, c, { closed: true, sharp: true, w: 2, alpha: 0.7 }); }
-    const door = smooth([[880, 860], [880, 480], [920, 420], [960, 404], [1000, 420], [1040, 480], [1040, 860]]);
-    wash(g, door, { color: '#3e5a4a', opacity: 0.98, seed: 710, under: true }); penLine(g, door, { closed: true, w: 3, alpha: 0.9 });
-    for (const y of [560, 720]) for (const x of [904, 984]) penLine(g, [[x, y], [x + 32, y], [x + 32, y + 100], [x, y + 100]], { closed: true, sharp: true, w: 1.6, alpha: 0.6 });
-    g.fillStyle = '#d8b050'; g.beginPath(); g.arc(1018, 680, 9, 0, 7); g.fill();
-    for (let k = 0; k < 3; k++) wash(g, [[840 - k * 30, 860 + k * 20], [1080 + k * 30, 860 + k * 20], [1080 + k * 30, 880 + k * 20], [840 - k * 30, 880 + k * 20]], { color: '#c8c0b2', opacity: 0.97, seed: 720 + k, under: true });
-    for (const x of [600, 1320]) { const pot = smooth([[x - 30, 860], [x - 40, 790], [x + 40, 790], [x + 30, 860]]); wash(g, pot, { color: '#b86a4a', opacity: 0.95, seed: x, under: true }); foliage(g, x, 740, 60, 60, { seed: x + 1, colors: [PAL.moss, PAL.deep], blobs: 5, opacity: 0.92 }); }
-    // the mouse hole by the steps
-    wash(g, smooth([[1150, 862], [1150, 838], [1166, 826], [1182, 838], [1182, 862]]), { color: '#2a1e16', opacity: 0.97, seed: 730 });
-  });
-  return Q;
-}
-function paintTable() { // the dining room at mouse size: on top of the long table
-  let backL;
-  const front = layer((g) => {
-    const r = rng(800);
-    // the room behind, soft
-    const room = layer((h) => {
-      h.fillStyle = '#d8c4a8'; h.fillRect(-M, -MY, LW, LH);
-      for (let k = 0; k < 12; k++) wash(h, [[k * 180 - 60, -MY], [k * 180 + 30, -MY], [k * 180 + 30, 640], [k * 180 - 60, 640]], { color: k % 2 ? '#c8a888' : '#d8b898', opacity: 0.6, seed: 810 + k, edge: 0 }); // wallpaper stripes
-      for (const x of [380, 1500]) { const f = [[x - 140, 120], [x + 140, 120], [x + 140, 420], [x - 140, 420]]; wash(h, f, { color: '#b8945a', opacity: 0.9, seed: x, under: true }); wash(h, [[x - 120, 140], [x + 120, 140], [x + 120, 400], [x - 120, 400]], { color: '#8aa0a8', opacity: 0.9, seed: x + 1 }); } // paintings
-      for (const x of [700, 1200]) { pool(h, x, 180, 70, 70, '#ffd890', 0.6); } // chandelier glow
-    });
-    backL = canvas(LW, LH); { const b = backL.getContext('2d'); b.filter = 'blur(10px)'; b.drawImage(room, 0, 0); }
-    // the tablecloth: white with a lace edge, stretching to the front
-    const cloth = smooth([[-M - 50, 700], [W + M + 50, 690], [W + M + 50, LH], [-M - 50, LH]]);
-    wash(g, cloth, { color: '#f4efe6', opacity: 0.98, seed: 820, under: true });
-    for (let k = 0; k < 10; k++) penLine(g, [[k * 220 - 60, 700], [k * 220 + 40, LH]], { color: '#d8d0c4', w: 2, alpha: 0.6 });
-    shadeEdge(g, cloth, { color: '#a89a8a', alpha: 0.3, width: 80, dy: -30 });
-    // the feast: a cream cake, a wedge of cheese, a wobbly red jelly (drawn live), a candlestick
-    const plate = (x, y, w) => { const p = ellipse(x, y, w, w * 0.22, 30); wash(g, p, { color: '#ffffff', opacity: 0.98, seed: x, under: true }); penLine(g, p, { closed: true, w: 1.6, alpha: 0.6 }); pool(g, x, y + 10, w * 1.1, w * 0.2, '#8a7a6a', 0.2); };
-    plate(420, 840, 210); plate(1520, 850, 190);
-    // the cake
-    const cake = smooth([[260, 840], [260, 640], [580, 640], [580, 840]]);
-    wash(g, cake, { color: '#f0d8a8', opacity: 0.98, seed: 830, under: true });
-    wash(g, [[260, 720], [580, 720], [580, 740], [260, 740]], { color: '#c84a5a', opacity: 0.9, seed: 831 }); // jam layer
-    wash(g, smooth([[250, 650], [300, 600], [540, 600], [590, 650], [560, 680], [520, 660], [480, 690], [430, 664], [380, 694], [330, 662], [280, 688]]), { color: '#fbf6ee', opacity: 0.98, seed: 832, under: true }); // cream
-    for (let k = 0; k < 4; k++) { berries(g, 300 + k * 80, 596, { seed: 840 + k, size: 9, n: 1, color: '#c0303a' }); }
-    penLine(g, cake, { closed: true, sharp: true, w: 2, alpha: 0.6 });
-    // the cheese wedge with holes
-    const ch = smooth([[1380, 850], [1380, 720], [1660, 640], [1660, 850]]);
-    wash(g, ch, { color: '#f2c84e', opacity: 0.98, seed: 850, under: true }); shadeEdge(g, ch, { color: '#b88a2a', alpha: 0.4, width: 30, dx: 10 });
-    for (const [x, y, rr] of [[1450, 780, 14], [1540, 740, 18], [1600, 800, 12], [1500, 820, 9], [1620, 700, 10]]) { g.fillStyle = '#c89a3a'; g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, 0, 0, 7); g.fill(); }
-    penLine(g, ch, { closed: true, sharp: true, w: 2, alpha: 0.6 });
-    // a candlestick far back
-    wash(g, [[1100, 690], [1130, 690], [1130, 300], [1100, 300]], { color: '#f6efe0', opacity: 0.97, seed: 860, under: true });
-    wash(g, smooth([[1060, 700], [1170, 700], [1150, 680], [1080, 680]]), { color: '#d8b050', opacity: 0.97, seed: 861, under: true });
-    // crumbs
-    for (let k = 0; k < 30; k++) { g.fillStyle = rgba('#e8c890', 0.9); g.beginPath(); g.arc(r.range(200, 1700), r.range(860, 1000), r.range(2, 5), 0, 7); g.fill(); }
-  });
-  return { back: backL, front };
-}
-function jelly(g, x, y, t, wob) {
-  const k = Math.sin(t * 14) * wob, sh = smooth([[x - 110 - k * 6, y], [x - 96 + k * 8, y - 150], [x - 60, y - 180 - k * 4], [x + 60, y - 180 + k * 4], [x + 96 - k * 8, y - 150], [x + 110 + k * 6, y]]);
-  const p = ellipse(x, y, 170, 36, 30); g.fillStyle = '#ffffff'; path(g, p); g.fill(); g.strokeStyle = rgba(INK, 0.4); g.lineWidth = 1.5; path(g, p); g.stroke();
-  g.save(); g.globalAlpha = 0.85; g.fillStyle = '#d83a4a'; path(g, sh); g.fill(); g.restore();
-  g.save(); g.globalAlpha = 0.5; g.fillStyle = '#ff9aa0'; g.beginPath(); g.ellipse(x - 40, y - 120, 20, 40, 0.2, 0, 7); g.fill(); g.restore();
-  penLine(g, sh, { closed: true, color: '#7a1a24', w: 2, alpha: 0.7 });
-}
-function paintFloor() { // the wall and floor below the table, with the mouse hole
-  return layer((g) => {
-    const wall = [[-M, -MY], [W + M, -MY], [W + M, 820], [-M, 820]];
-    wash(g, wall, { color: '#d8c4a8', opacity: 0.97, seed: 900, under: true });
-    for (let k = 0; k < 12; k++) wash(g, [[k * 180 - 60, -MY], [k * 180 + 30, -MY], [k * 180 + 30, 760], [k * 180 - 60, 760]], { color: k % 2 ? '#c8a888' : '#d8b898', opacity: 0.6, seed: 910 + k, edge: 0 });
-    wash(g, [[-M, 760], [W + M, 760], [W + M, 830], [-M, 830]], { color: '#f2ead8', opacity: 0.97, seed: 920, under: true }); // skirting board
-    penLine(g, [[-M, 760], [W + M, 760]], { sharp: true, w: 2, alpha: 0.6 });
-    wash(g, [[-M, 830], [W + M, 830], [W + M, LH], [-M, LH]], { color: '#a8784a', opacity: 0.97, seed: 921, under: true }); // floorboards
-    for (let k = 0; k < 8; k++) penLine(g, [[-M, 860 + k * 40], [W + M, 860 + k * 40]], { sharp: true, w: 1.4, alpha: 0.4 });
-    // the hanging tablecloth on the left, with lace
-    const cloth = smooth([[-M - 40, -MY], [520, -MY], [540, 400], [500, 700], [-M - 40, 720]]);
-    wash(g, cloth, { color: '#f4efe6', opacity: 0.98, seed: 930, under: true });
-    for (let k = 0; k < 6; k++) penLine(g, [[k * 100, -MY], [k * 100 + 20, 700]], { color: '#d8d0c4', w: 2, alpha: 0.6 });
-    for (let k = 0; k < 14; k++) { g.fillStyle = '#ffffff'; g.beginPath(); g.arc(-60 + k * 42, 712 - k * 0.5, 14, 0, Math.PI); g.fill(); g.strokeStyle = rgba(INK, 0.3); g.lineWidth = 1; g.stroke(); }
-    // the mouse hole in the skirting
-    const hole = smooth([[1380, 830], [1380, 740], [1420, 690], [1470, 676], [1520, 690], [1560, 740], [1560, 830]]);
-    wash(g, hole, { color: '#21160f', opacity: 0.98, seed: 940, under: true }); penLine(g, hole, { closed: true, w: 2, alpha: 0.7 });
-  });
-}
-function paintHole() {
-  return layer((g) => {
-    g.fillStyle = '#2a1e16'; g.fillRect(-M, -MY, LW, LH);
-    const tunnel = smooth([[-M, 1000], [-M, 400], [300, 240], [900, 200], [1500, 260], [W + M, 420], [W + M, 1000]]);
-    wash(g, tunnel, { color: '#5a4230', opacity: 0.95, seed: 950, under: true });
-    strokes(g, tunnel, { color: '#2a1e16', count: 500, len: 8, width: 1.5, alpha: 0.4, seed: 951, dir: () => 0.3 });
-    // the bright arch of the way out (on the right), where the room is
-    const out = smooth([[1500, 900], [1500, 600], [1580, 500], [1680, 480], [1780, 500], [1860, 600], [1860, 900]]);
-    wash(g, out, { color: '#f2dcb4', opacity: 0.97, seed: 952, under: true }); glaze(g, out, 1680, 700, 160, 200, '#fff4dc', 0.8);
-    wash(g, [[-M, 900], [W + M, 900], [W + M, LH], [-M, LH]], { color: '#3a2a1e', opacity: 0.97, seed: 953 });
-    for (let k = 0; k < 20; k++) { const x = 100 + k * 90, y = 900 + (k % 3) * 30; g.fillStyle = rgba('#6a5240', 0.7); g.beginPath(); g.ellipse(x, y, 14, 7, 0, 0, 7); g.fill(); }
-  });
+const peepY = (rig, q, rimY, s, face) => { const p = rig.paws({ ...q, peep: 1 }, { x: 0, y: 0, scale: s, face }); return rimY - (p.near.y + p.far.y) / 2 + 2; };
+// free props: drawn in rig space (the rig faces RIGHT inside, mirrored to face LEFT), so a held prop and its free copy match
+function propAt(g, name, p, s, face, rot = 0) { g.save(); g.translate(p.x, p.y); g.scale(-face, 1); drawProp(g, name, 0, 0, s, { rot }); g.restore(); }
+const arcLerp = (a, b, u, lift = 30) => ({ x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) - lift * Math.sin(Math.PI * u) });
+const propItem = (y, draw) => ({ on: true, y, draw });
+// little sparkles (the town mouse's shining whiskers)
+function sparkle(g, x, y, k, t) {
+  if (k <= 0.01) return;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 4; i++) {
+    const a = k * Math.max(0, Math.sin(t * 5 + i * 1.9)), px = x + [-14, 10, 22, -4][i], py = y + [-6, -12, 6, 10][i], r = 6 + 4 * a;
+    if (a < 0.05) continue;
+    g.strokeStyle = `rgba(255,250,220,${0.9 * a})`; g.lineWidth = 1.6; g.beginPath(); g.moveTo(px - r, py); g.lineTo(px + r, py); g.moveTo(px, py - r); g.lineTo(px, py + r); g.stroke();
+  }
+  g.restore();
 }
 
-// ---------------------------------------------------------------- staging
-const C1 = (g, x, y, sc, flip, st) => { g.save(); g.translate(x, y); g.scale(sc * flip, sc); cm.draw(g, { ...CM, ...st }); g.restore(); };
-const T1 = (g, x, y, sc, flip, st) => { g.save(); g.translate(x, y); g.scale(sc * flip, sc); tm.draw(g, { ...TM, ...st }); g.restore(); };
-function base(g, c, layers) { S.paperBg(g); for (const [img, p] of layers) drawLayer(g, c, img, p); cam(g, c, 1); }
-function finishLight(g, o = {}) { sunlight(g, o.sun ?? 1, o.sunset || 0); if (o.sunset) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(255,170,150,${0.45 * o.sunset})`; g.fillRect(0, 0, W, H); g.restore(); } nightGrade(g, o.night || 0); }
-
+// ================================================================ TITLE CARD (0 .. 6.6)
+const titleC = (t) => ({ t, wave: bump(t, 2.3, 2.7, 4.6, 5.2), happy: 0.6 * bump(t, 2.4, 2.8, 4.4, 5.0), smile: 0.85, headTurn: 0.3 });
+const titleT = (t) => ({ t, bow: bump(t, 2.0, 2.6, 4.2, 4.9), smile: 0.8, headTurn: 0.2, pocketBerry: 0 });
 function drawTitle(g, t) {
-  S.paperBg(g); g.fillStyle = 'rgba(250,214,160,0.2)'; g.fillRect(0, 0, W, H);
-  const c = { z: 1 + t * 0.004, x: 0, y: 0 }; cam(g, c, 1);
-  wash(g, smooth([[300, 900], [960, 880], [1620, 902], [1620, 930], [300, 934]]), { color: '#a9ae7f', opacity: 0.4, seed: 7, edge: 0 });
-  g.save(); g.textAlign = 'center'; g.fillStyle = INK;
-  const a1 = span(t, 0.6, 2.4), a2 = span(t, 1.4, 3.2), a3 = span(t, 2.4, 4.0);
-  g.globalAlpha = a1 * 0.9; g.font = '110px "Fell"'; g.fillText('The Town Mouse', 960, 340 + (1 - a1) * 10);
-  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Country Mouse', 960, 470 + (1 - a2) * 10);
-  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 560);
+  S.paperBg(g); g.fillStyle = 'rgba(250,220,160,0.12)'; g.fillRect(0, 0, W, H);
+  cam(g, { z: 1 + t * 0.004, x: 0, y: 0 }, 1);
+  g.save(); g.textAlign = 'center'; g.fillStyle = '#4a3226';
+  const a1 = span(t, 0.5, 2.2), a2 = span(t, 1.2, 3.0), a3 = span(t, 2.2, 3.8);
+  g.globalAlpha = a1 * 0.9; g.font = '104px "Fell"'; g.fillText('The Town Mouse', 960, 240 + (1 - a1) * 10);
+  g.globalAlpha = a2 * 0.9; g.font = 'italic 96px "Fell"'; g.fillText('& the Country Mouse', 960, 350 + (1 - a2) * 10);
+  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 435);
   g.restore();
-  C1(g, 820, 900, 1.0, 1, { t, smile: 0.7, eyes: 1 - S.blink(t, 3), breath: Math.sin(t * 1.4) });
-  T1(g, 1100, 900, 1.0, -1, { t, smile: 0.7, eyes: 1 - S.blink(t, 5), arms: 'wave' });
-}
-function drawCountry(g, t) {
-  const n03 = line('n03'), t01 = line('t01'), c01 = line('c01');
-  const k = clamp((t - 6) / (c01.end - 6));
-  const c = { z: 1.05 + 0.25 * ease(span(t, n03.start, t01.start)), x: lerp(0, 60, ease(k)), y: lerp(60, 130, ease(span(t, n03.start, t01.start))) };
-  base(g, c, [[P.country.sky, 0.15], [P.country.far, 0.35], [P.country.ground, 1]]);
-  // the country mouse at her door, sweeping, then welcoming
-  const delight = S.mood(t, 'c01', 0.3, 1);
-  C1(g, 470, GROUND + 6, 1.15, 1, { t, smile: 0.6 + delight * 0.3, mouth: say('c01', t) * 0.85, eyes: 1 - S.blink(t, 3), browUp: Math.max(span(t, n03.start + 3, n03.start + 4), delight * 0.6),
-    arms: delight > 0.5 ? 'open' : say('c01', t) > 0 ? 'wave' : 'rest', happy: delight > 0.5 && say('c01', t) < 0.05 && Math.sin(t) > 0.6, breath: Math.sin(t * 1.4), hop: Math.abs(Math.sin(t * 8)) * 8 * span(t, t01.end, t01.end + 0.3) * (1 - span(t, c01.start + 1, c01.start + 1.5)) });
-  // the town mouse comes hurrying down the lane
-  const inT = n03.start + 2.5, stopT = t01.start + 0.4;
-  const tx = lerp(2150, 830, clamp((t - inT) / (stopT - inT)));
-  if (t > inT) T1(g, tx, GROUND + 6, 1.15, -1, { t, walk: t < stopT ? t * 2.2 : null, smile: 0.7, mouth: say('t01', t) * 0.85, eyes: 1 - S.blink(t, 5), arms: say('t01', t) > 0.1 ? 'wave' : 'rest', browUp: S.mood(t, 't01') * 0.6 });
-  finishLight(g);
-}
-function drawSupper(g, t) {
-  const n04 = line('n04'), t02 = line('t02'), t03 = line('t03'), c02 = line('c02');
-  const c = { z: 1.42, x: 0, y: 160 };
-  base(g, c, [[P.burrow, 1]]);
-  seedsSupper(g, 960, 790);
-  const unimpressed = S.mood(t, 't02', 0.3, 0.8), eager = S.mood(t, 't03', 0.3, 0.6), curious = S.mood(t, 'c02', 0.3, 1.2);
-  C1(g, 690, 880, 1.0, 1, { t, smile: 0.6 - unimpressed * 0.3 + curious * 0.3, mouth: say('c02', t) * 0.85, eyes: 1 - S.blink(t, 3), browUp: Math.max(curious, eager * 0.6), sad: unimpressed * 0.5,
-    arms: span(t, n04.start, n04.start + 1) * (1 - span(t, n04.end, n04.end + 1)) > 0.5 ? 'open' : curious > 0.5 ? 'open' : 'rest', hop: curious * Math.abs(Math.sin(t * 7)) * 8 * (t > c02.start + 1.5 ? 1 : 0) });
-  T1(g, 1240, 880, 1.0, -1, { t, smile: 0.6 - unimpressed * 0.5 + eager * 0.3, mouth: Math.max(say('t02', t), say('t03', t)) * 0.85, eyes: (1 - S.blink(t, 5)) * (1 - 0.35 * unimpressed), sad: unimpressed * 0.4,
-    browUp: eager, arms: eager > 0.5 ? 'open' : unimpressed > 0.5 ? 'hug' : 'rest', headTilt: unimpressed * 0.1 });
-  g.setTransform(1, 0, 0, 1, 0, 0); g.save(); g.globalCompositeOperation = 'lighter'; pool(g, 1100, 300, 300, 200, '#ffe0a0', 0.15); g.restore();
-}
-function drawJourney(g, t) {
-  const n05 = line('n05');
-  const k = clamp((t - n05.start + 1) / (n05.end - n05.start + 2.5));
-  const c = { z: 1.0 + 0.1 * ease(k), x: lerp(-30, 60, k), y: 40 };
-  base(g, c, [[P.journey.sky, 0.15], [P.journey.land, 1]]);
-  // two little mice walking up the lane toward the town
-  const u = ease(k), x = lerp(-40, 1460, u), y = lerp(920, 700, u), sc = lerp(0.5, 0.18, u);
-  T1(g, x + 40 * sc / 0.5, y, sc, 1, { t, walk: t * 2, smile: 0.7 });
-  C1(g, x, y + 6, sc, 1, { t, walk: t * 2 + 0.3, smile: 0.7 });
-  finishLight(g);
-}
-function drawTownHouse(g, t) {
-  const n06 = line('n06');
-  const k = clamp((t - n06.start + 1) / (n06.end - n06.start + 2.5));
-  const c = { z: 1.0 + 0.12 * ease(k), x: 120 * ease(k), y: 60 * ease(k) };
-  base(g, c, [[P.town.sky, 0.15], [P.town.house, 1]]);
-  const u = clamp((t - (n06.start - 0.5)) / 6);
-  T1(g, lerp(260, 1120, ease(u)), 870, 0.3, 1, { t, walk: u < 1 ? t * 2.2 : null, smile: 0.7, arms: u >= 1 ? 'point' : 'rest' });
-  C1(g, lerp(200, 1080, ease(u)), 872, 0.3, 1, { t, walk: u < 1 ? t * 2.2 + 0.3 : null, smile: 0.6, browUp: u >= 1 ? 1 : 0.4 });
-  finishLight(g, { sun: 0.7 });
-}
-function drawFeast(g, t) {
-  const n07 = line('n07'), t04 = line('t04'), c03 = line('c03'), n08 = line('n08'), n09 = line('n09'), t05 = line('t05');
-  const c = { z: 1.0, x: 0, y: 30 };
-  base(g, c, [[P.table.back, 1]]);
-  const catT = n09.start - 0.2, runT = t05.start + 0.4;
-  // the cat: pads in behind the table, big and sleepy, and yawns
-  if (t > n08.start + 2) {
-    const k = clamp((t - (n08.start + 2)) / 4);
-    // she is enormous at mouse size: she rises behind the far edge of the table, so only her top half shows
-    g.save(); g.beginPath(); g.rect(-M - 200, -MY - 200, LW + 400, 700 + MY + 200); g.clip();
-    g.translate(lerp(-900, 120, ease(k)), 1260 - 160 * ease(k)); g.scale(2.3, 2.3);
-    cat.draw(g, { t, walk: k < 1 ? t * 0.8 : null, yawn: span(t, n09.start + 2.5, n09.start + 3.2) * (1 - span(t, n09.start + 4.2, n09.start + 4.8)), eyes: 0.35 });
-    g.restore();
+  // the pair slide in with the paper (no see-through: they are opaque from the first frame, rising from below)
+  const up = (1 - s5(span(t, 0.2, 1.6))) * 380;
+  for (const [rig, pf, x, f] of [[R.C, titleC, 800, -1], [R.T, titleT, 1120, 1]]) {
+    g.save(); g.translate(x, 900 + up); g.scale(f * 1.1, 1.1); rig.shadow(g, pf(t)); rig.drawAt(g, pf, t, { since: 0 }); g.restore();
   }
-  drawLayer(g, c, P.table.front, 1); cam(g, c, 1);
-  jelly(g, 960, 860, t, 0.3 + (t > catT ? 1 : 0));
-  const amazed = S.mood(t, 'c03', 0.3, 1.2), fright = span(t, n08.start + 2.5, n08.start + 3);
-  if (t < runT) {
-    T1(g, 1180, 910, 1.0, -1, { t, smile: 0.8 * (1 - fright), mouth: Math.max(say('t04', t), say('t05', t)) * 0.85, eyes: 1 - S.blink(t, 5), arms: say('t04', t) > 0.1 ? 'open' : fright > 0.5 ? 'point' : 'rest', browUp: Math.max(fright, S.mood(t, 't05')), headTilt: fright * 0.25 });
-    C1(g, 760, 910, 1.0, 1, { t, smile: 0.6 + amazed * 0.3 - fright * 0.5, mouth: say('c03', t) * 0.85, eyes: 1 - S.blink(t, 3), browUp: Math.max(amazed, fright), arms: t > n08.start && t < n08.start + 2.5 ? 'eat' : amazed > 0.5 ? 'open' : 'rest',
-      hold: t > n08.start && t < n08.start + 2.8 ? (g2, h) => { g2.fillStyle = '#f0d8a8'; g2.beginPath(); g2.arc(h[0] + 4, h[1] - 4, 7, 0, 7); g2.fill(); } : null, headTilt: fright * -0.2 });
-  } else { // scurry, scurry, scurry, off the far edge of the table
-    const u = (t - runT) * 600;
-    T1(g, 1180 + u, 910, 1.0, 1, { t, walk: t * 4, run: 1 });
-    C1(g, 760 + u * 0.95, 910, 1.0, 1, { t, walk: t * 4 + 0.4, run: 1 });
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0); g.save(); g.globalCompositeOperation = 'lighter'; pool(g, 1115, 260, 60, 80, '#ffd890', 0.5 + 0.1 * Math.sin(t * 7)); g.restore(); // the candle flame
-}
-function drawFloor(g, t) {
-  const n10 = line('n10');
-  const c = { z: 1.0, x: 0, y: 30 };
-  base(g, c, [[P.floor, 1]]);
-  const t0 = n10.start + 2.2;
-  // sliding down the tablecloth, then running to the hole
-  const lane = (delay, dx) => {
-    const u = t - t0 - delay;
-    if (u < 0) return null;
-    if (u < 1.2) return { x: 420 + dx, y: lerp(300, 880, u / 1.2), slide: true };
-    const v = (u - 1.2) * 520;
-    return { x: 420 + dx + v, y: 880, slide: false, in: 420 + dx + v > 1440 };
-  };
-  for (const [fn, delay, dx] of [[T1, 0, 30], [C1, 0.5, 0]]) {
-    const p = lane(delay, dx); if (!p || p.in) continue;
-    fn(g, p.x, p.y, 0.9, 1, p.slide ? { t, eyes: 0, happy: true, smile: 0.8, arms: 'open' } : { t, walk: t * 4, run: 1 });
-  }
-}
-function drawHole(g, t) {
-  const n11 = line('n11'), c04 = line('c04'), c05 = line('c05'), t06 = line('t06');
-  const c = { z: 1.15, x: 0, y: 90 };
-  base(g, c, [[P.hole, 1]]);
-  // the cat's shadow and big eye at the doorway, then gone
-  const peek = span(t, n11.start + 1, n11.start + 2) * (1 - span(t, n11.start + 6, n11.start + 7));
-  if (peek > 0) { g.save(); g.globalAlpha = peek * 0.7; pool(g, 1690, 660, 200, 220, '#3a2a1e', 0.8); g.restore();
-    g.save(); g.globalAlpha = peek; g.fillStyle = '#e8b040'; g.beginPath(); g.ellipse(1680, 640, 26, 16 * peek, 0, 0, 7); g.fill(); g.fillStyle = '#1a120c'; g.beginPath(); g.ellipse(1680, 640, 6, 14 * peek, 0, 0, 7); g.fill(); g.restore(); }
-  const thump = t < n11.start + 6.5 ? Math.max(0, Math.sin(t * 9)) * 3 : 0;
-  const calm = span(t, n11.start + 7, n11.start + 8.5), sure = S.mood(t, 'c05', 0.3, 1);
-  C1(g, 760, 920, 1.05, 1, { t, eyes: (1 - S.blink(t, 3)), browUp: (1 - calm) * 0.9, sad: 0.3 * (1 - calm), smile: 0.3 + calm * 0.3 + sure * 0.2, mouth: Math.max(say('c04', t), say('c05', t)) * 0.85,
-    arms: (1 - calm) > 0.5 ? 'hug' : 'rest', hop: thump, headTilt: (1 - calm) * 0.15 });
-  T1(g, 1120, 920, 1.05, -1, { t, eyes: (1 - S.blink(t, 5)) * (1 - 0.25 * S.mood(t, 't06')), browUp: (1 - calm) * 0.9, smile: 0.3 + calm * 0.3 + S.mood(t, 't06') * 0.3, mouth: say('t06', t) * 0.85,
-    arms: (1 - calm) > 0.5 ? 'hug' : 'rest', hop: thump * 0.8, headTilt: -S.mood(t, 't06') * 0.08 });
-}
-function drawHome(g, t) {
-  const n12 = line('n12'), n13 = line('n13');
-  const k = clamp((t - n12.start + 1) / (n12.end - n12.start + 2));
-  const c = { z: 1.05 + 0.25 * ease(k), x: lerp(200, 60, ease(k)), y: lerp(60, 130, ease(k)) };
-  S.paperBg(g); drawLayer(g, c, P.sunset, 0.15); drawLayer(g, c, P.country.far, 0.35); drawLayer(g, c, P.country.ground, 1); cam(g, c, 1);
-  const u = clamp((t - (n12.start - 0.5)) / (n12.end - n12.start + 2));
-  C1(g, lerp(1700, 470, u), GROUND + 6, 1.15, -1, { t, walk: u < 1 ? t * 1.8 : null, smile: 0.7, eyes: 1 - S.blink(t, 3), happy: u >= 1 });
-  finishLight(g, { sunset: 1 });
-}
-function drawNightIn(g, t) {
-  const n13 = line('n13'), n14 = line('n14'), n15 = line('n15'), n16 = line('n16');
-  const k = clamp((t - n13.start) / (S.TL.duration - n13.start));
-  const c = { z: 1.42 - 0.12 * ease(k), x: 380, y: 160 - 40 * ease(k) };
-  base(g, c, [[P.burrow, 1]]);
-  // the window: night sky and stars
-  g.save(); g.beginPath(); g.arc(1400, 300, 86, 0, 7); g.clip(); g.fillStyle = '#3a4880'; g.fillRect(1300, 200, 200, 200);
-  for (let i = 0; i < 12; i++) { const a = 0.4 + 0.6 * Math.abs(Math.sin(t * (0.5 + i * 0.1) + i)); g.fillStyle = `rgba(255,248,220,${a * span(t, n15.start + i * 0.3, n15.start + i * 0.3 + 1)})`; g.beginPath(); g.arc(1330 + (i * 37) % 140, 240 + (i * 53) % 130, 2.4, 0, 7); g.fill(); }
-  g.restore();
-  // a few blackberries, then into bed
-  const bedT = n13.start + 4.5;
-  if (t < bedT) C1(g, 1300, 880, 1.0, 1, { t, arms: 'eat', smile: 0.7, eyes: 1 - S.blink(t, 3), hold: (g2, h) => berries(g2, h[0], h[1], { seed: 9, size: 6, n: 1, color: '#3a2a4a' }) });
-  else {
-    g.save(); g.translate(1620, 800); g.scale(1.0, 1.0); cm.drawSleep(g, { breath: Math.sin(t * 0.9) }); g.restore();
-    const blanket = smooth([[1500, 790], [1780, 786], [1790, 830], [1496, 836]]);
-    wash(g, blanket, { color: '#a898c0', opacity: 0.95, seed: 300, under: true, layers: 10 }); penLine(g, blanket, { closed: true, w: 1.6, alpha: 0.7 });
-    zzz(g, t, 1640, 690, bedT + 1, S.TL.duration + 10);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  nightGrade(g, 0.45 * span(t, n13.start, n15.start));
-  g.save(); g.globalCompositeOperation = 'lighter'; pool(g, 960, 700, 500, 300, '#ffd090', 0.08); g.restore();
-  const a = span(t, n16.end + 2.5, n16.end + 5) * (1 - span(t, S.TL.duration - 12, S.TL.duration - 7));
-  if (a > 0) { g.save(); g.textAlign = 'center'; g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 760, 330); g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 760, 385); g.restore(); }
 }
 
-// ---------------------------------------------------------------- entry points
-let SCENES;
+// ================================================================ COUNTRY MORNING (s1, s2): 6.6 .. 66.4
+const DOOR_X = CO.doorstep.x, DOOR_Y = CO.doorstep.y;
+const cyOf = (x) => CO.walkY(x);
+// ---- A: at home on the doorstep (6.6 .. 28.25)
+const herHome = {
+  pose: (t) => ({ t, smile: 0.75,
+    wave: hold(t, 16.3, 17.9, 0.35), happy: 0.6 * hold(t, 16.2, 18.2, 0.3) + 0.8 * hold(t, 25.2, 27.1, 0.35),
+    headTurn: 0.45 * hold(t, 15.9, 18.4, 0.5) + 0.3 * hold(t, 22.8, 24.8, 0.4) + 0.2,
+    gaze: 0.7 * hold(t, 19.0, 22.2, 0.5), headTilt: 0.25 * hold(t, 19.0, 22.2, 0.5),
+    delight: 0.8 * hold(t, 22.9, 24.6, 0.3), tummy: 0.8 * hold(t, 25.2, 27.1, 0.35), headRoll: 0.1 * wig(t, 25.3, 27.0, 2.2) }),
+  root: () => ({ x: DOOR_X, y: DOOR_Y, s: CO.s, face: -1 }),
+};
+const doorA = (t) => sm(t, 22.9, 23.9) * (1 - sm(t, 27.3, 28.1));
+// ---- B: acorns (28.25 .. 30.55): walking along with an acorn
+const B0 = 600, BD = () => wdist(220, CO.s, R.C.STRIDE);
+const herB = {
+  pose: (t) => { const d = travel(t, 28.0, 30.3, BD(), 0, 0.3); return { t, walk: d / R.C.STRIDE, walkAmt: gaitAmt(t, 28.0, 30.3), carry: 1, prop: 'acorn', smile: 0.85, happy: 0.3, headTurn: 0.25 }; },
+  root: (t) => { const x = B0 + travel(t, 28.0, 30.3, BD(), 0, 0.3) * CO.s; return { x, y: cyOf(x), s: CO.s, face: -1 }; },
+};
+// ---- C: barley (30.55 .. 32.0): a stalk over her shoulder
+const C0 = 940, CD_ = () => wdist(110, CO.s, R.C.STRIDE);
+const herC = {
+  pose: (t) => { const d = travel(t, 30.3, 31.7, CD_(), 0, 0.4); return { t, walk: d / R.C.STRIDE, walkAmt: gaitAmt(t, 30.3, 31.7), carry: 1, prop: 'barley', smile: 0.85, delight: 0.4, headTurn: 0.3 }; },
+  root: (t) => { const x = C0 + travel(t, 30.3, 31.7, CD_(), 0, 0.4) * CO.s; return { x, y: cyOf(x), s: CO.s, face: -1 }; },
+};
+// ---- D: the brambles (32.0 .. 41.55): picks the fattest blackberries; c01
+const PX = CO.pick.x - 70;
+const herD = {
+  pose: (t) => ({ t, smile: 0.85, point: hold(t, 32.25, 32.6, 0.25), pointUp: 1, carry: sm(t, 32.55, 32.8), prop: 'blackberry',
+    gaze: 0.5 * hold(t, 32.1, 32.6, 0.25), headTurn: 0.15 + 0.4 * hold(t, 34.4, 41.0, 0.5),
+    delight: 0.8 * hold(t, 34.6, 37.8, 0.4) + 0.9 * hold(t, 39.0, 40.7, 0.3), happy: 0.9 * hold(t, 38.0, 38.7, 0.2) + 0.4 * hold(t, 33.0, 34.2, 0.3),
+    headRoll: 0.12 * wig(t, 38.0, 38.7, 4), hop: phase(t, 39.35, 0.75), hopHeight: 24, mouth: cTalk(t) }),
+  root: () => ({ x: PX, y: cyOf(PX), s: CO.s, face: -1 }),
+};
+// ---- E: the visit (41.55 .. 66.4): he struts in from the right; the bow, the greeting; she welcomes him in
+const TV = { x0: 1600, x1: 760, w: [41.6, 48.0] };
+let TV_D = 0;
+const tvD = (t) => travel(t, TV.w[0], TV.w[1], TV_D, 0.1, 0.3);
+const himE = {
+  pose: (t) => ({ t, walk: tvD(t) / R.T.STRIDE, walkAmt: gaitAmt(t, TV.w[0], TV.w[1]), smile: 0.75,
+    sniffy: 0.25 * (1 - hold(t, 51.4, 59.6, 0.4)) + 0.4 * hold(t, 48.2, 50.6, 0.3), present: 0.55 * hold(t, 48.3, 50.6, 0.35) + hold(t, 54.0, 56.0, 0.35),
+    headTilt: 0.2 * hold(t, 48.3, 50.6, 0.35), headTurn: 0.2 + 0.25 * hold(t, 46.0, 50.8, 0.5),
+    bow: hold(t, 51.55, 53.2, 0.4), explain: hold(t, 56.9, 59.3, 0.3), delight: 0.5 * hold(t, 54.0, 56.0, 0.3),
+    happy: 0.5 * hold(t, 60.1, 61.0, 0.2) + 0.4 * hold(t, 64.2, 66.3, 0.3), nod: hold(t, 64.4, 65.4, 0.3), mouth: tTalk(t), pocketBerry: 0 }),
+  root: (t) => { const x = TV.x0 - tvD(t) * CO.s; return { x, y: cyOf(x), s: CO.s, face: 1 }; },
+};
+const herE = {
+  pose: (t) => ({ t, smile: 0.8, headTurn: 0.15 + 0.3 * hold(t, 42.0, 45.0, 0.6),
+    delight: 0.7 * hold(t, 51.6, 59.4, 0.5) + hold(t, 60.1, 63.0, 0.3), surprise: 0.6 * hold(t, 43.2, 44.6, 0.3),
+    hop: phase(t, 60.15, 0.7), hopHeight: 26, clap: hold(t, 61.0, 62.3, 0.25), wave: hold(t, 63.0, 64.6, 0.3),
+    present: hold(t, 64.7, 66.2, 0.3), happy: 0.5 * hold(t, 64.7, 66.3, 0.3), mouth: cTalk(t) }),
+  root: () => ({ x: DOOR_X, y: DOOR_Y, s: CO.s, face: -1 }),
+};
+const doorE = (t) => sm(t, 63.2, 64.1);
+function countryMorning(camf, cast, o = {}) {
+  return (g, t) => {
+    S.paperBg(g);
+    SC.drawCountry(g, t, camf(t), 'morning', { door: o.door ? o.door(t) : 0, puff: o.puff ? o.puff(t) : 0,
+      actors: (h) => drawCast(h, cast(t)), after: (h) => { if (o.after) o.after(h, t); } });
+  };
+}
+const shotA = countryMorning(cams(view(960, 540, 1.0), [[7.2, 11.2, view(1120, 500, 1.08)], [11.5, 15.0, view(820, 660, 1.14)], [15.4, 18.2, V(470, DOOR_Y, 1.9)],
+  [18.8, 21.6, view(500, 560, 1.5)], [22.4, 24.2, V(440, DOOR_Y, 1.85)], [24.8, 28.2, V(450, DOOR_Y, 2.0)]]),
+(t) => [item(R.C, herHome, t, 6.6)], { door: doorA, puff: (t) => 0.8 * hold(t, 25.1, 27.2, 0.4) });
+const shotB = countryMorning(cams(V(700, 812, 1.9), [[28.3, 30.5, V(780, 814, 1.95)]]), (t) => [item(R.C, herB, t, 28.2)]);
+const shotC = countryMorning(cams(V(960, 822, 1.9), [[30.6, 32.0, V(1000, 824, 1.95)]]), (t) => [item(R.C, herC, t, 30.5)]);
+const shotD = countryMorning(cams(V(1180, 828, 1.75, 790), [[34.4, 37.4, V(1130, 828, 2.2, 790)], [38.8, 41.4, V(1140, 828, 2.35, 790)]]), (t) => [item(R.C, herD, t, 31.9)]);
+const TRACK_T = (t) => { const r = himE.root(t); return V(clamp(r.x + 40, 700, 1400), r.y, 2.2, 800); };
+const shotE = countryMorning(cams(view(820, 560, 1.15), [[43.0, 45.8, view(980, 600, 1.35)], [45.9, 47.9, TRACK_T], [48.0, 50.8, V(770, 812, 2.4, 800)],
+  { cut: 51.4, v: V(590, 811, 1.75, 800) }, [51.6, 59.4, V(600, 811, 1.82, 800)],
+  { cut: 60.0, v: V(440, DOOR_Y, 2.35, 800) }, [60.1, 62.8, V(440, DOOR_Y, 2.45, 800)],
+  { cut: 62.9, v: V(590, 811, 1.75, 800) }, [63.0, 66.4, V(560, 811, 1.85, 800)]]),
+(t) => [item(R.C, herE, t, 41.5), item(R.T, himE, t, 41.5)], { door: doorE, puff: (t) => 0.6 * hold(t, 64.0, 66.4, 0.4),
+  after: (h, t) => { if (t > 48 && t < 51) { const n = R.T.noseAt(himE.pose, t, oOf(himE, t, 41.5)); sparkle(h, n.x + 10, n.y, hold(t, 48.3, 50.6, 0.3), t); } } });
+
+// ================================================================ SUPPER IN THE BURROW (s3): 66.4 .. 108
+const BS = BU.s;
+const HW = { x0: 300, w: [66.6, 69.7] };
+let HW_D = 0;
+const hwD = (t) => travel(t, HW.w[0], HW.w[1], HW_D, 0.15, 0.35);
+const PL = [70.0, 70.7];                                     // she lays the leaf of supper on the stump table
+const LEAF_T = { x: 770, y: 706 };
+let LEAF0 = null;
+const herSup = {
+  pose: (t) => ({ t, walk: hwD(t) / R.C.STRIDE, walkAmt: gaitAmt(t, HW.w[0], HW.w[1]), carry: 1 - sm(t, PL[1] - 0.1, PL[1] + 0.4), prop: t < PL[0] ? 'leaf' : null,
+    lean: 0.3 * bump(t, PL[0] - 0.4, PL[0], PL[1], PL[1] + 0.4), smile: 0.8 - 0.4 * hold(t, 85.0, 92.4, 0.5),
+    present: hold(t, 71.3, 73.9, 0.35), happy: 0.6 * hold(t, 74.4, 76.7, 0.3), delight: 0.4 * hold(t, 77.8, 84.0, 0.5) + 0.8 * hold(t, 95.6, 99.8, 0.5) + hold(t, 101.7, 103.0, 0.3),
+    headTurn: 0.25 + 0.2 * hold(t, 74.4, 76.7, 0.4), worry: 0.35 * hold(t, 85.0, 92.3, 0.5), headRoll: -0.12 * hold(t, 89.0, 92.3, 0.4),
+    eyeBig: 0.5 * hold(t, 95.6, 102.8, 0.5), surprise: hold(t, 100.45, 101.1, 0.2), thoughtful: hold(t, 103.4, 104.2, 0.25), shy: hold(t, 104.3, 105.8, 0.3),
+    cheer: hold(t, 106.2, 107.4, 0.25), hop: phase(t, 106.3, 0.7), hopHeight: 26, mouth: cTalk(t) }),
+  root: (t) => ({ x: HW.x0 + hwD(t) * BS, y: BU.host.y, s: BS, face: -1 }),
+};
+const TG = { x0: BU.guest.x, w: [77.6, 78.5] };
+const tgD = (t) => travel(t, TG.w[0], TG.w[1], R.T.STRIDE, 0.3, 0.4);
+const himSup = {
+  pose: (t) => ({ t, walk: tgD(t) / R.T.STRIDE, walkAmt: gaitAmt(t, TG.w[0], TG.w[1], 0.2), smile: 0.6 + 0.3 * hold(t, 105.8, 108, 0.4), pocketBerry: 0,
+    ceiling: hold(t, 67.5, 70.4, 0.5), sniffy: 0.3 * hold(t, 66.5, 77.0, 0.5) + hold(t, 80.5, 88.0, 0.3) + 0.4 * hold(t, 88.0, 92.5, 0.3),
+    lean: 0.28 * hold(t, 78.2, 79.3, 0.35) + 0.22 * hold(t, 88.1, 88.7, 0.25), nibble: sm(t, 79.0, 79.4) * (1 - sm(t, 88.3, 88.7)),
+    headTilt: 0.25 * hold(t, 84.7, 87.8, 0.3), shrug: hold(t, 90.3, 91.1, 0.25), cheeks: 0.4 * hold(t, 91.9, 92.4, 0.15),
+    present: hold(t, 92.9, 95.3, 0.35) + hold(t, 97.0, 99.6, 0.3), explain: hold(t, 95.6, 96.9, 0.25), delight: 0.6 * hold(t, 95.6, 99.6, 0.4),
+    happy: 0.6 * hold(t, 98.7, 99.5, 0.2) + 0.5 * hold(t, 106.3, 107.6, 0.3), cheer: 0.8 * hold(t, 106.35, 107.4, 0.25), nod: hold(t, 104.4, 105.6, 0.3),
+    headTurn: 0.2 + 0.2 * hold(t, 92.9, 99.6, 0.5), mouth: tTalk(t) }),
+  root: (t) => ({ x: TG.x0 - tgD(t) * BS, y: BU.guest.y, s: BS, face: 1 }),
+};
+function burrowSupper(camf) {
+  return (g, t) => {
+    S.paperBg(g);
+    SC.drawBurrow(g, t, camf(t), 'day', { supper: false, actors: (h) => {
+      // the leaf of supper: in her paws, then slid onto the stump (the same size all the way)
+      if (t >= PL[0]) { const u = ease(clamp((t - PL[0]) / (PL[1] - PL[0]))); propAt(h, 'leaf', arcLerp(LEAF0, LEAF_T, u, 14), 1.6 * BS, -1); }
+      drawCast(h, [item(R.C, herSup, t, 66.4), item(R.T, himSup, t, 66.4)]);
+    } });
+  };
+}
+const shotSup = burrowSupper(cams(V(770, 838, 1.45), [[67.0, 76.5, V(740, 838, 1.55)],
+  { cut: 77.6, v: V(900, 840, 2.1, 790) }, [77.7, 88.8, V(910, 840, 2.2, 790)],
+  { cut: 89.0, v: V(560, 838, 2.3, 790) },
+  { cut: 92.8, v: V(940, 840, 2.0, 790) }, [92.9, 100.0, V(930, 840, 2.1, 790)],
+  { cut: 100.2, v: V(560, 838, 2.2, 790) }, [100.3, 105.8, V(580, 838, 2.35, 790)],
+  { cut: 105.9, v: V(770, 838, 1.5) }]));
+
+// ================================================================ OFF THEY SCAMPER (n07): 107.9 .. 117.9
+const LS = { h: [107.6, 112.4, 700, 1950], t1: [107.6, 109.8, 760], t2: [114.5, 116.9, 1950] };
+const lsD = (t, a, b, D, ai = 0.15, ao = 0.15) => travel(t, a, b, D, ai, ao);
+let LS_D = {};
+const herLeave = {
+  pose: (t) => ({ t, walk: lsD(t, LS.h[0], LS.h[1], LS_D.h, 0, 0) / R.C.STRIDE, walkAmt: 1, scurry: 1, smile: 0.85, delight: 0.5 }),
+  root: (t) => { const x = LS.h[2] + lsD(t, LS.h[0], LS.h[1], LS_D.h, 0, 0) * CO.s; return { x, y: cyOf(x), s: CO.s, face: -1 }; },
+};
+const PICKX = CO.pick.x;
+const tlx = (t) => LS.t1[2] + (lsD(t, LS.t1[0], LS.t1[1], LS_D.t1, 0, 0.35) + lsD(t, LS.t2[0], LS.t2[1], LS_D.t2, 0.3, 0)) * CO.s;
+const himLeave = {
+  pose: (t) => { const d = lsD(t, LS.t1[0], LS.t1[1], LS_D.t1, 0, 0.35) + lsD(t, LS.t2[0], LS.t2[1], LS_D.t2, 0.3, 0);
+    return { t, walk: d / R.T.STRIDE, walkAmt: gaitAmt(t, LS.t1[0], LS.t1[1], 0.25) + gaitAmt(t, LS.t2[0], LS.t2[1]), scurry: 1 - hold(t, 109.8, 114.5, 0.3),
+      headTurn: 0.3 * wig(t, 109.9, 110.5, 7) + 0.45 * hold(t, 112.4, 114.5, 0.4), point: hold(t, 110.4, 110.85, 0.2), pointUp: 1, gaze: 0.6 * hold(t, 110.3, 110.9, 0.2),
+      tuck: phase(t, 110.9, 1.4), pocketBerry: t >= 112.3 ? 1 : 0, pat: hold(t, 112.4, 113.2, 0.2),
+      happy: hold(t, 113.4, 114.4, 0.25), smile: 0.7 + 0.3 * hold(t, 112.4, 114.6, 0.3), sniffy: 0.3 * hold(t, 113.4, 114.4, 0.3) }; },
+  root: (t) => { const x = tlx(t); return { x, y: cyOf(x), s: CO.s, face: -1 }; },
+};
+const shotLeave = (g, t) => {
+  S.paperBg(g);
+  SC.drawCountry(g, t, camPath(t, V(1180, 828, 1.6, 795), [[109.9, 111.0, V(1180, 828, 2.15, 795)], [113.6, 116.2, V(1300, 828, 1.6, 795)]]), 'late',
+    { actors: (h) => drawCast(h, [item(R.C, herLeave, t, 107.5, herLeave.root(t).x < 2150), item(R.T, himLeave, t, 107.5, tlx(t) < 2150)]) });
+};
+
+// ================================================================ THE JOURNEY (s4, s5 start): 117.9 .. 129
+const jDist = (t) => { const a = 120.9, r = 1.5, v = JO.speed; return t < a ? 0 : t < a + r ? v * (t - a) ** 2 / (2 * r) : v * (r / 2 + (t - a - r)); };
+const ARR = [125.0, 128.6];                                  // the arrival: slowing to a stop by the town
+const aDist = (t) => { const v = JO.speed * 0.8, T = ARR[1] - ARR[0], u = clamp((t - ARR[0]) / T); return v * T * (u - u * u / 2); };
+const rider = (seat, who, base) => ({
+  pose: (t) => ({ t, ride: 1, bump: base.dist(t) / 110 + (who === 'town' ? 0.4 : 0), ...base.st(t) }),
+  root: (t) => ({ x: seat.x + (base.dx || 0), y: seat.y + (base.dy ? base.dy(t) : 0), s: seat.s, face: 1 }),
+});
+const hideDy = (t) => 70 * (1 - sm(t, 120.7, 121.3)) * sm(t, 117.0, 117.4);
+const goC = rider(JO.seats[0], 'country', { dist: jDist, dy: hideDy, st: (t) => ({ delight: 0.9 * sm(t, 121.0, 121.4), happy: 0.6 * hold(t, 122.5, 124.4, 0.3), eyeBig: 0.4 * (1 - sm(t, 120.8, 121.2)), headTurn: 0.25, mouth: 0 }) });
+const goT = rider(JO.seats[1], 'town', { dist: jDist, dy: hideDy, st: (t) => ({ pocketBerry: 1, sniffy: 0.3, smile: 0.8, happy: 0.5 * hold(t, 122.5, 124.4, 0.3), headTurn: 0.2 }) });
+const arC = rider(JO.seats[0], 'country', { dist: aDist, st: (t) => ({ delight: 0.9, eyeBig: 0.5, surprise: 0.4 * hold(t, 126.0, 127.4, 0.4), headTurn: 0.2, gaze: 0.3 }) });
+const arT = rider(JO.seats[1], 'town', { dist: aDist, st: (t) => ({ pocketBerry: 1, smile: 0.9, present: 0.5 * hold(t, 126.2, 128.2, 0.4), headTurn: 0.3 }) });
+const shotGo = (g, t) => { S.paperBg(g); SC.drawJourney(g, t, camPath(t, HV(JO.view.basket), [[121.6, 124.6, HV(JO.view.ride)]]), 'day', { dist: jDist(t),
+  actors: (h) => { drawRig(h, R.T, goT, t, 117.5, { shadow: false }); drawRig(h, R.C, goC, t, 117.5, { shadow: false }); } }); };
+const shotArrive = (g, t) => { S.paperBg(g); SC.drawJourney(g, t, camPath(t, HV(JO.view.ride), [[125.4, 128.6, HV(JO.view.basket, 0.95)]]), 'arrival', { dist: 4000 + aDist(t),
+  actors: (h) => { drawRig(h, R.T, arT, t, 125.0, { shadow: false }); drawRig(h, R.C, arC, t, 125.0, { shadow: false }); } }); };
+
+// ================================================================ THE CRACK IN THE WALL (n09): 128.4 .. 132
+// along the wall's foot, then up and in through the crack (drawn twice: inside the crack's dark, and over the wall
+// only where the mouse is still out in front of it, so it squeezes in without popping)
+const CK = TW.crack, CK_IN = { x: CK.x - 40, y: CK.y + 16 }, CK_EDGE = CK.x + CK.w / 2 - 4;
+function crackPath(x0, t0, t1, t2) {                       // walk from x0 to the crack mouth (t0..t1), then in (t1..t2)
+  const P0 = { x: x0, y: TW.creep.y }, P1 = { x: CK_EDGE + 50, y: TW.creep.y };
+  const L1 = (P0.x - P1.x) / TW.s, L2 = Math.hypot(P1.x - CK_IN.x, P1.y - CK_IN.y) / TW.s;
+  const at = (t) => { if (t < t1) { const d = travel(t, t0, t1, L1, 0.2, 0); return { d, x: P0.x - d * TW.s, y: P0.y }; }
+    const d2 = travel(t, t1, t2, L2, 0, 0.5), k = d2 / L2; return { d: L1 + d2, x: lerp(P1.x, CK_IN.x, k), y: lerp(P1.y, CK_IN.y, k) }; };
+  return at;
+}
+const ckT = crackPath(1120, 128.3, 129.7, 130.9), ckC = crackPath(1330, 128.6, 130.5, 131.7);
+const creeper = (rig, at, st) => ({ pose: (t) => ({ t, walk: at(t).d / rig.STRIDE, walkAmt: 1, crouch: 0.35, earsBack: 0.3, ...st(t) }), root: (t) => { const p = at(t); return { x: p.x, y: p.y, s: TW.s, face: 1 }; } });
+let CR_T, CR_C;
+const shotCrack = (g, t) => {
+  S.paperBg(g);
+  const both = (h, clipOut) => { for (const [rig, A, on] of [[R.C, CR_C, t < 132], [R.T, CR_T, t < 131.2]]) { if (!on) continue;
+    h.save(); if (clipOut) { h.beginPath(); h.rect(CK_EDGE, -2000, 6000, 6000); h.rect(-2000, CK.y + 2, 8000, 4000); h.clip(); }
+    drawRig(h, rig, A, t, 128.2, { shadow: clipOut && A.root(t).x > CK_EDGE }); h.restore(); } };
+  SC.drawTown(g, t, camPath(t, HV(TW.view.crack), [[128.6, 131.6, HV(TW.view.crack, 1.06)]]), 'night', { inCrack: (h) => both(h, false), actors: (h) => both(h, true) });
+};
+
+// ================================================================ THE GRAND DINING ROOM: peeping out of the hole (131.6 .. 134.3)
+const Hh = DN.hole;
+const peepIn = (dx, st) => ({ pose: (t) => ({ t, peep: 1, ...st(t) }), root: () => ({ x: Hh.x + dx, y: Hh.y, s: Hh.s * 1.05, face: 1 }) });
+const PEEP_T = peepIn(-26, (t) => ({ pocketBerry: 1, delight: 0.6, smile: 0.9, headTurn: 0.3 }));
+const PEEP_C = peepIn(30, (t) => ({ delight: 0.9, eyeBig: 0.6, headTurn: 0.35 + 0.1 * Math.sin(t * 1.4) }));
+const shotHoleWide = (g, t) => { S.paperBg(g); SC.drawDining(g, t, camPath(t, view(960, 540, 1.0), [[131.8, 134.3, view(1060, 540, 1.25)]]), 'party', {
+  hole: (h, sill) => { const pr = [[R.T, PEEP_T], [R.C, PEEP_C]].map(([rig, A]) => [rig, { pose: A.pose, root: (tt) => ({ ...A.root(tt), y: peepY(rig, A.pose(tt), Hh.y, A.root(tt).s, 1) }) }]);
+    for (const [rig, A] of pr) drawRig(h, rig, A, t, 131, { only: 'head' }); sill(h); for (const [rig, A] of pr) drawRig(h, rig, A, t, 131, { only: 'paws' }); } }); };
+
+// ================================================================ THE FEAST ON THE TABLETOP (s5, s6 start, s7): 134.3 .. 231
+const TY = TB.floorY;
+// ---- 134.3 .. 160.8: wonder; c04; t03
+const herFeast = {
+  pose: (t) => ({ t, smile: 0.9, delight: 0.9 * hold(t, 134.4, 147.8, 0.6) + hold(t, 148.6, 153.8, 0.3), eyeBig: 0.6 * hold(t, 134.4, 153.8, 0.6),
+    headTurn: 0.45, point: hold(t, 138.2, 139.3, 0.25) + 0.9 * hold(t, 139.8, 140.9, 0.25), pointUp: t < 139.6 ? 0 : 1,
+    clap: hold(t, 150.9, 153.4, 0.3), happy: 0.5 * hold(t, 159.4, 160.6, 0.3), mouth: cTalk(t) }),
+  root: () => ({ x: 640, y: TY + 2, s: TB.s, face: 1 }),
+};
+const himFeast = {
+  pose: (t) => ({ t, smile: 0.85, pocketBerry: 1, sniffy: 0.2, headTurn: 0.35, present: 0.8 * hold(t, 142.4, 146.4, 0.4) + hold(t, 154.4, 157.0, 0.35),
+    point: hold(t, 157.1, 158.7, 0.25), happy: hold(t, 159.4, 160.7, 0.25), headTilt: 0.2 * hold(t, 159.4, 160.7, 0.25), delight: 0.5 * hold(t, 134.4, 141.0, 0.5),
+    mouth: tTalk(t) }),
+  root: () => ({ x: 900, y: TY + 4, s: TB.s, face: 1 }),
+};
+// ---- 160.8 .. 167.3: she steps to the cake stand, takes an iced cake and one BIG bite; "but just then..."
+const CW = { w: [160.9, 161.7] };
+let CW_D = 0;
+const cwD = (t) => travel(t, CW.w[0], CW.w[1], CW_D, 0.3, 0.4);
+const BITE = [163.25, 1.6];
+const herCake = {
+  pose: (t) => { const after = t >= BITE[0] + BITE[1];
+    return { t, walk: cwD(t) / R.C.STRIDE, walkAmt: gaitAmt(t, CW.w[0], CW.w[1], 0.25), smile: 0.9, point: hold(t, 161.75, 162.15, 0.2), pointUp: 1, gaze: 0.6 * hold(t, 161.7, 162.2, 0.2),
+      carry: sm(t, 162.05, 162.35), prop: after ? 'cakeBitten' : 'cake', bite: phase(t, BITE[0], BITE[1]), crumbs: after ? 1 : 0,
+      delight: 0.7 * hold(t, 162.2, 163.2, 0.2), cheeks: 0.6 * hold(t, BITE[0] + 1.4, 165.0, 0.2),
+      startle: 0.5 * hold(t, 165.15, 165.6, 0.15), listen: hold(t, 165.4, 168, 0.3), earsBack: 0, headTurn: 0.3 + 0.3 * hold(t, 165.3, 168, 0.3) }; },
+  root: (t) => ({ x: 640 + cwD(t) * TB.s, y: TY + 2, s: TB.s, face: -1 }),
+};
+const himCake = {
+  pose: (t) => ({ t, smile: 0.85, pocketBerry: 1, happy: hold(t, 159.4, 160.7, 0.25), headTilt: 0.2 * hold(t, 159.4, 160.7, 0.25), delight: 0.6 * hold(t, 163.3, 164.9, 0.3),
+    surprise: hold(t, 165.2, 168, 0.2), listen: hold(t, 165.6, 168, 0.3), headTurn: 0.3 - 0.25 * hold(t, 165.3, 168, 0.3), mouth: tTalk(t) }),
+  root: () => ({ x: 900, y: TY + 4, s: TB.s, face: 1 }),
+};
+// ---- 178.0 .. 181.6: "The cat! Quick, cousin, into the mousehole!" (both facing left, toward the table's edge)
+const CAKE_DROP = [180.45, 180.85];
+let CAKE0 = null, CAKE_REST = { x: 690, y: TY - 8 };
+const OFFT = [180.85, 181.7];
+const herQuick = {
+  pose: (t) => { const d = travel(t, OFFT[0], OFFT[1] + 0.6, 260, 0.4, 0);
+    return { t, smile: 0.4, startle: hold(t, 178.15, 179.0, 0.15), worry: 0.85 * sm(t, 178.4, 178.9), eyeBig: 0.6, crumbs: 1, carry: 1 - sm(t, CAKE_DROP[0], CAKE_DROP[1]), prop: t < CAKE_DROP[0] ? 'cakeBitten' : null,
+      headTurn: 0.55 * hold(t, 178.0, 180.4, 0.3), walk: d / R.C.STRIDE, walkAmt: sm(t, OFFT[0] - 0.1, OFFT[0] + 0.1), scurry: sm(t, OFFT[0] - 0.1, OFFT[0] + 0.1) }; },
+  root: (t) => ({ x: 720 - travel(t, OFFT[0], OFFT[1] + 0.6, 260, 0.4, 0) * TB.s, y: TY + 2, s: TB.s, face: 1 }),
+};
+const himQuick = {
+  pose: (t) => { const d = travel(t, OFFT[0] - 0.1, OFFT[1] + 0.5, 260, 0.4, 0);
+    return { t, pocketBerry: 1, startle: hold(t, 178.1, 178.9, 0.15), point: hold(t, 178.4, 179.5, 0.25), worry: 0.8 * sm(t, 179.2, 179.6), wave: hold(t, 179.7, 180.7, 0.25),
+      eyeBig: 0.5, headTurn: 0.4, mouth: tTalk(t), walk: d / R.T.STRIDE, walkAmt: sm(t, OFFT[0] - 0.2, OFFT[0]), scurry: sm(t, OFFT[0] - 0.2, OFFT[0]) }; },
+  root: (t) => ({ x: 900 - travel(t, OFFT[0] - 0.1, OFFT[1] + 0.5, 260, 0.4, 0) * TB.s, y: TY + 4, s: TB.s, face: 1 }),
+};
+// ---- 204.0 .. 209.5: back on the table: she nibbles one grape ... woof, woof!
+const GR = { c: [204.0, 204.9, 1340], t: [204.0, 204.9, 760] };
+const GRAPE_DROP = [208.45, 208.95];
+let GRAPE0 = null, GRAPE_REST = { x: 1180, y: TY - 4 };
+const herGrape = {
+  pose: (t) => { const d = travel(t, GR.c[0], GR.c[1], 100 / TB.s, 0, 0.45);
+    return { t, walk: d / R.C.STRIDE, walkAmt: gaitAmt(t, GR.c[0], GR.c[1], 0.2), crouch: 0.3 * (1 - sm(t, 204.7, 205.2)), crumbs: 1, smile: 0.85, headTurn: 0.35,
+      point: hold(t, 205.0, 205.45, 0.2), pointUp: 1, gaze: 0.5 * hold(t, 204.9, 205.5, 0.2), eat: sm(t, 205.45, 205.7) * (1 - sm(t, GRAPE_DROP[0] - 0.05, GRAPE_DROP[0] + 0.1)), prop: 'grape',
+      happy: 0.5 * hold(t, 206.0, 207.9, 0.3), startle: hold(t, 208.38, 209.2, 0.12), eyeBig: 0.7 * sm(t, 208.4, 208.6), worry: 0.6 * sm(t, 208.9, 209.3) }; },
+  root: (t) => ({ x: GR.c[2] - travel(t, GR.c[0], GR.c[1], 100 / TB.s, 0, 0.45) * TB.s, y: TY + 2, s: TB.s, face: 1 }),
+};
+const himGrape = {
+  pose: (t) => { const d = travel(t, GR.t[0], GR.t[1], 100 / TB.s, 0, 0.45);
+    return { t, walk: d / R.T.STRIDE, walkAmt: gaitAmt(t, GR.t[0], GR.t[1], 0.2), crouch: 0.3 * (1 - sm(t, 204.7, 205.2)), pocketBerry: 1, smile: 0.85, headTurn: 0.3,
+      happy: 0.5 * hold(t, 206.0, 207.8, 0.3), present: 0.6 * hold(t, 205.6, 207.6, 0.4), startle: hold(t, 208.36, 209.1, 0.12), eyeBig: 0.6 * sm(t, 208.4, 208.6), worry: 0.6 * sm(t, 208.9, 209.3) }; },
+  root: (t) => ({ x: GR.t[2] + travel(t, GR.t[0], GR.t[1], 100 / TB.s, 0, 0.45) * TB.s, y: TY + 4, s: TB.s, face: -1 }),
+};
+// ---- 217.9 .. 222.8: the jelly goes wibble, wobble, wibble
+const jellyA = (t) => (t < 217.75 ? 0.12 : 0.12 + 0.95 * Math.max(0, 1 - (t - 217.75) / 5.2) ** 1.2);
+const herJelly = { pose: (t) => ({ t, crumbs: 1, smile: 0.2, surprise: 0.8, eyeBig: 0.7, worry: 0.6, cower: 0.4 * hold(t, 219.5, 222.5, 0.5), headRoll: 0.08 * Math.sin(t * 9) * span(t, 217.8, 218.2) * (1 - span(t, 221, 222.5)), headTurn: 0.4 }),
+  root: () => ({ x: 1240, y: TY + 2, s: TB.s, face: 1 }) };
+const himJelly = { pose: (t) => ({ t, pocketBerry: 1, smile: 0.2, surprise: 0.9, eyeBig: 0.7, startle: 0.5 * hold(t, 218.0, 218.8, 0.2), headRoll: -0.08 * Math.sin(t * 9 + 1) * span(t, 217.8, 218.2) * (1 - span(t, 221, 222.5)), headTurn: 0.4 }),
+  root: () => ({ x: 860, y: TY + 4, s: TB.s, face: -1 }) };
+// ---- 224.1 .. 240.5: she scurries to the teacup and hops in; just her pink nose peeping out; "Wait for me!" she hops out
+const CUP = TB.cup;
+const TC = { run: [224.15, 224.9, 1240, 1400], hop: [224.95, 225.65], peep: [225.55, 226.1], sink: [226.0, 226.8], up: [238.95, 239.3], out: [239.65, 240.3] };
+let CUP_Y = 846, CUP_OUT = { x: 1790, y: TY + 2 };
+const cupPose = (t) => {
+  const run = travel(t, TC.run[0], TC.run[1], (TC.run[3] - TC.run[2]) / TB.s, 0.3, 0);
+  const hopU = t < TC.hop[0] ? 0 : t < TC.hop[1] ? 0.3 + 0.7 * (t - TC.hop[0]) / (TC.hop[1] - TC.hop[0]) : t < TC.out[0] ? 0 : t < TC.out[1] ? 0.3 + 0.7 * (t - TC.out[0]) / (TC.out[1] - TC.out[0]) : 0;
+  const peep = sm(t, TC.peep[0], TC.peep[1]) * (1 - sm(t, TC.out[0] - 0.25, TC.out[0]));
+  return { t, walk: run / R.C.STRIDE, walkAmt: gaitAmt(t, TC.run[0], TC.run[1], 0.1), scurry: hold(t, TC.run[0], TC.run[1], 0.1), crumbs: 1,
+    hop: hopU > 0 && hopU < 1 ? hopU : 0, hopHeight: 0, peep, worry: 0.7, eyeBig: 0.6 + 0.3 * hold(t, TC.up[0], 240.2, 0.2), headTurn: 0.15 + 0.12 * Math.sin((t - 226) * 1.6) * hold(t, 226.5, 238.5, 0.6),
+    sink: 26 * sm(t, TC.sink[0], TC.sink[1]) * (1 - sm(t, TC.up[0], TC.up[1])), startle: hold(t, TC.up[0], 239.7, 0.15), mouth: cTalk(t),
+  };
+};
+function cupRoot(t) {
+  if (t < TC.hop[0]) { const x = TC.run[2] + travel(t, TC.run[0], TC.run[1], (TC.run[3] - TC.run[2]) / TB.s, 0.3, 0) * TB.s; return { x, y: TY + 2, s: TB.s, face: -1 }; }
+  if (t < TC.hop[1]) { const e = ease(clamp((t - TC.hop[0]) / (TC.hop[1] - TC.hop[0]))); return { x: lerp(TC.run[3], CUP.x - 6, e), y: lerp(TY + 2, CUP_Y, e) - 4 * 175 * e * (1 - e), s: TB.s, face: -1 }; }
+  if (t < TC.out[0]) return { x: CUP.x - 6, y: CUP_Y, s: TB.s, face: -1, peep: true };
+  const e = ease(clamp((t - TC.out[0]) / (TC.out[1] - TC.out[0])));
+  return { x: lerp(CUP.x - 6, CUP_OUT.x, e), y: lerp(CUP_Y, CUP_OUT.y, e) - 4 * 175 * e * (1 - e), s: TB.s, face: -1 };
+}
+const herCup = { pose: cupPose, root: cupRoot };
+const CUP_L = CUP.x - CUP.rx + 6, CUP_R = CUP.x + CUP.rx - 6;
+// in flight the parts outside the cup stay visible; once she sits in it, everything below the lip is inside the cup (her tail too)
+function inCupClip(g, settled) { g.beginPath(); g.rect(-4000, -4000, 10000, 4000 + CUP.lip + 2); if (!settled) { g.rect(-4000, -4000, 4000 + CUP_L, 10000); g.rect(CUP_R, -4000, 6000, 10000); } g.clip(); }
+function drawHerCup(g, t, front) {
+  const r = cupRoot(t), q = cupPose(t), inside = t > TC.hop[0] && t < TC.out[1];
+  let B = herCup;
+  if (r.peep && q.peep > 0.01) { const yy = lerp(CUP_Y, peepY(R.C, q, CUP.lip, r.s, r.face) + q.sink, q.peep); B = { pose: cupPose, root: () => ({ ...r, y: yy }) }; }
+  g.save(); if (inside) inCupClip(g, !!r.peep); drawRig(g, R.C, B, t, 224.0, { shadow: !inside }); g.restore();
+  front(g);
+  if (r.peep && q.peep > 0.5 && (q.sink || 0) < 5) drawRig(g, R.C, B, t, 224.0, { only: 'paws' });  // paws on the rim, not once she has sunk down
+}
+function tableShot(camf, castf, o = {}) {
+  return (g, t) => {
+    S.paperBg(g);
+    SC.drawTable(g, t, camf(t), 'party', { jelly: jellyA(t), jellyT: t, cup: o.cup ? (h, front) => o.cup(h, t, front) : undefined,
+      actors: (h) => {
+        const L = castf(t);
+        // the bitten cake she dropped, and the grape: they stay where they fell
+        if (t >= CAKE_DROP[0] && t < 260) { const u = ease(clamp((t - CAKE_DROP[0]) / (CAKE_DROP[1] - CAKE_DROP[0]))), p = t < CAKE_DROP[1] ? arcLerp(CAKE0, CAKE_REST, u, -6) : CAKE_REST;
+          L.push(propItem(t < CAKE_DROP[1] ? 1e4 : CAKE_REST.y, (hh) => propAt(hh, 'cakeBitten', p, 1.25 * TB.s, 1))); }
+        if (t >= GRAPE_DROP[0] && t < 260) { const u = clamp((t - GRAPE_DROP[0]) / (GRAPE_DROP[1] - GRAPE_DROP[0])), p = t < GRAPE_DROP[1] ? { x: lerp(GRAPE0.x, GRAPE_REST.x, u), y: lerp(GRAPE0.y, GRAPE_REST.y, u * u) } : GRAPE_REST;
+          L.push(propItem(t < GRAPE_DROP[1] ? 1e4 : GRAPE_REST.y, (hh) => propAt(hh, 'grape', p, 1.2 * TB.s, 1))); }
+        drawCast(h, L);
+      } });
+  };
+}
+const shotFeast = tableShot(cams(view(960, 540, 1.0), [[136.0, 138.0, view(900, 560, 1.12)], [138.1, 139.5, view(600, 600, 1.45)], [139.6, 141.1, view(760, 560, 1.45)],
+  [141.2, 142.3, view(1180, 560, 1.45)], [142.4, 144.2, HV(TB.view.jelly)], [144.5, 147.9, view(1260, 620, 1.4)],
+  { cut: 148.5, v: V(640, TY, 2.3) }, [148.6, 153.9, V(650, TY, 2.45)],
+  { cut: 154.2, v: V(900, TY, 2.1) }, [154.3, 160.6, V(880, TY, 2.2)]]),
+(t) => [item(R.C, herFeast, t, 134), item(R.T, himFeast, t, 134)]);
+const shotCake = tableShot(cams(V(780, TY, 1.65), [[163.2, 165.0, V(740, TY, 1.95)], [165.2, 167.3, V(780, TY, 1.75)]]), (t) => [item(R.C, herCake, t, 160.7), item(R.T, himCake, t, 160.7)]);
+const shotQuick = tableShot(cams(V(780, TY, 1.75), [[178.0, 181.6, V(740, TY, 1.85)]]), (t) => [item(R.C, herQuick, t, 177.9), item(R.T, himQuick, t, 177.9)]);
+const shotGrape = tableShot(cams(V(1050, TY, 1.5), [[205.0, 208.2, V(1180, TY, 1.9)], [208.3, 209.6, V(1080, TY, 1.6)]]), (t) => [item(R.C, herGrape, t, 203.9), item(R.T, himGrape, t, 203.9)]);
+const shotJelly = tableShot(cams(V(1050, TY, 1.8), [[218.0, 222.8, V(1050, TY, 1.95)]]), (t) => [item(R.C, herJelly, t, 217.8), item(R.T, himJelly, t, 217.8)]);
+const shotCup = tableShot(cams(view(1416, 640, 1.5), [[225.0, 227.5, view(1416, 640, 1.85)], [235, 238.9, view(1416, 650, 1.9)]]), () => [], { cup: drawHerCup });
+const shotCupOut = tableShot(cams(view(1416, 640, 1.85), [[239.2, 240.5, view(1500, 640, 1.6)]]), () => [], { cup: drawHerCup });
+
+// ================================================================ THE DINING FLOOR (s6, s7, s8)
+const dk = DN.k, MS = DN.s;
+// ---- Marmalade: the door creaks; he pads in, an ENORMOUS yawn, sits; pads to the cushion, hops up, curls, snores
+const CAT_S = DN.cat.s, CAT_Y = DN.cat.y;
+const CT = { w1: [170.6, 173.45], yawn: [173.55, 2.6], sit: [176.3, 183.8], w2: [184.0, 189.1], hop: [189.3, 2.2], curl: [191.5, 3.0], tail: 191.4, snore: 194.0, peek: [199.5, 200.9] };
+const CW1 = 400, CW2 = 850;                                  // walk distances (units), both resting on a half stride
+const CAT_X1 = DN.cat.x + CW2 * CAT_S, CAT_X0 = CAT_X1 + CW1 * CAT_S;
+const catD = (t) => travel(t, CT.w1[0], CT.w1[1], CW1, 0.15, 0.3) + travel(t, CT.w2[0], CT.w2[1], CW2, 0.25, 0.3);
+function catPose(t) {
+  const d = catD(t), wa = gaitAmt(t, CT.w1[0], CT.w1[1], 0.3) + gaitAmt(t, CT.w2[0], CT.w2[1], 0.3);
+  const st = { t, walk: d / R.cat.STRIDE, walkAmt: wa, pad: 1, sleepy: 0.75, d };
+  if (t < CT.hop[0]) return { ...st, bigYawn: phase(t, CT.yawn[0], CT.yawn[1]), sit: hold(t, CT.sit[0], CT.sit[1], 0.5), sleepy: t > CT.yawn[0] + 2.3 ? 0.9 : 0.75, headTurn: 0.25 * hold(t, 177, 184, 1) };
+  const peek = hold(t, CT.peek[0], CT.peek[1], 0.4);
+  return { ...st, sleepy: 1, hopUp: Math.min(1, (t - CT.hop[0]) / CT.hop[1]), curl: sm(t, CT.curl[0], CT.curl[0] + CT.curl[1]), tailDown: travel(t, CT.tail, CT.tail + 5, 1, 0.25, 0.25), snore: sm(t, CT.snore, CT.snore + 0.6) * (1 - peek), peek };
+}
+const catA = { pose: catPose, root: (t) => ({ x: CAT_X0 - catD(t) * CAT_S, y: CAT_Y, s: CAT_S, face: 1 }) };
+const catOnCushion = (t) => t >= CT.hop[0];
+const catSleep = { pose: (t) => ({ t, sleepy: 1, hopUp: 1, curl: 1, tailDown: 1, snore: 1 }), root: () => ({ x: DN.cat.x, y: CAT_Y, s: CAT_S, face: 1 }) };
+const doorOpen = (t) => 0.15 * sm(t, 167.55, 167.95) + 0.2 * sm(t, 168.35, 168.85) + 0.35 * sm(t, 169.25, 170.3) + 0.1 * sm(t, 171, 172);
+// ---- the puppy: bounds in, woofs with flappy ears, skids across the boards, bonk! the table leg; sniffs; turns; bounds off
+const PS = DN.pupS, PY = DN.skid.y;
+const PT = { b1: [210.1, 211.25], woof: [212.85, 213.5], b2: [214.85, 215.6], skid: [215.6, 1.1], bump: [216.75, 1.3], turn: [230.7, 1.2], off: [231.95, 233.9] };
+const PX0 = 2350, PX1 = 1780, PX2 = DN.skid.x0;
+let SKID_D = 560, PX3 = 880;
+const pupD1 = (t) => travel(t, PT.b1[0], PT.b1[1], (PX0 - PX1) / PS, 0, 0.35) + travel(t, PT.b2[0], PT.b2[1], (PX1 - PX2) / PS, 0.35, 0);
+function pupPose(t) {
+  if (t < PT.skid[0]) {
+    const d = pupD1(t), w1 = (u) => (u > 0 && u < 1 ? u : 0);
+    return { t, bound: d / R.pup.BSTRIDE, boundAmt: gaitAmt(t, PT.b1[0], PT.b1[1], 0.25) + gaitAmt(t, PT.b2[0], PT.b2[1], 0), excited: hold(t, 211.4, 214.6, 0.4), headTurn: 0.25 + 0.3 * hold(t, 211.5, 214.5, 0.4),
+      woof: w1((t - PT.woof[0]) / 0.55) || w1((t - PT.woof[1]) / 0.55), earsUp: 0.6 * hold(t, 212.8, 214.2, 0.3) + 0.4 * hold(t, 211.3, 212.6, 0.3) * (0.5 + 0.5 * Math.sin(t * 11)), happy: 0.4 * hold(t, 211.4, 212.6, 0.3) };
+  }
+  const base = { t, bound: pupD1(t) / R.pup.BSTRIDE, boundAmt: clamp(1 - (t - PT.skid[0]) / 0.12) };
+  if (t < PT.bump[0]) return { ...base, skid: (t - PT.skid[0]) / PT.skid[1] };
+  if (t < PT.bump[0] + PT.bump[1]) return { ...base, bump: (t - PT.bump[0]) / PT.bump[1] };
+  if (t < PT.turn[0]) return { ...base, sniff: sm(t, 218.6, 219.4), sniffX: Math.sin(t * 1.7), wag: 0.6, tongue: 0.3, happy: 0.3 * hold(t, 218.1, 218.6, 0.2) };
+  if (t < PT.turn[0] + PT.turn[1]) return { ...base, turn: sm(t, PT.turn[0], PT.turn[0] + PT.turn[1]), excited: 0.5, headTurn: 0.4 };
+  const d = travel(t, PT.off[0], PT.off[1], 1500 / PS, 0.3, 0);
+  return { t, bound: d / R.pup.BSTRIDE, boundAmt: sm(t, PT.off[0] - 0.1, PT.off[0] + 0.15), excited: 0.6 };
+}
+function pupRoot(t) {
+  if (t < PT.skid[0]) return { x: PX0 - pupD1(t) * PS, y: PY, s: PS, face: 1 };
+  if (t < PT.turn[0] + PT.turn[1]) return { x: PX2 - SKID_D * PS * skidX(clamp((t - PT.skid[0]) / PT.skid[1])), y: PY, s: PS, face: 1 };
+  return { x: PX3 + travel(t, PT.off[0], PT.off[1], 1500 / PS, 0.3, 0) * PS, y: PY, s: PS, face: -1 };
+}
+const pupA = { pose: pupPose, root: pupRoot };
+const pupOn = (t) => t > PT.b1[0] - 0.2 && t < PT.off[1];
+const pupSince = (t) => (t < PT.turn[0] + PT.turn[1] ? 209.5 : PT.turn[0] + PT.turn[1]);
+// ---- the maid's broom: swish, swish!  (strokes peak on the words; she sweeps in from the right)
+const MD_ = { in: [233.2, 235.6], x0: 2700, x1: DN.maid.x };
+const maidAt = (t) => ({ x: MD_.x1 + (MD_.x0 - MD_.x1) * (1 - ease(clamp((t - MD_.in[0]) / (MD_.in[1] - MD_.in[0])))), F: DN.maid.F, s: DN.maid.s, sweep: 0.25 + 0.6 * (t - 234.5), face: 1 });
+// ---- the mice on the floor: jump down from the cloth, scurry along the boards to the hole, tumble in
+const HOLE_IN = { x: 1146, y: 674 };
+function floorRun(rig, land, t0, t1, tum, o = {}) {
+  // land: {x, y, t} (dropping in from above the frame); scurry land -> HOLE_IN over [t0, t1]; tumble from tum (1 s)
+  const sAt = (y) => MS * dk(y);
+  const N = 40, tbl = [0]; for (let i = 1; i <= N; i++) { const a = (i - 1) / N, b = i / N, ya = lerp(land.y, HOLE_IN.y, a), yb = lerp(land.y, HOLE_IN.y, b);
+    tbl.push(tbl[i - 1] + Math.hypot((b - a) * (HOLE_IN.x - land.x), yb - ya) / sAt((ya + yb) / 2)); }
+  const L = tbl[N], fAt = (d) => { let i = 0; while (i < N && tbl[i + 1] < d) i++; return (i + clamp((d - tbl[i]) / (tbl[i + 1] - tbl[i] || 1))) / N; };
+  const dd = (t) => travel(t, t0, t1, L, 0.2, 0.15), T0 = land.t - 0.42;
+  const pose = (t) => { const fall = t < land.t ? 0.5 + 0.28 * clamp((t - T0) / 0.42) : t < land.t + 0.3 ? 0.78 + 0.22 * (t - land.t) / 0.3 : 0;
+    return { t, hop: fall > 0 && fall < 1 ? fall : 0, hopHeight: 0, walk: dd(t) / rig.STRIDE, walkAmt: gaitAmt(t, t0, t1, 0.12), scurry: hold(t, t0, t1, 0.15), worry: 0.8, eyeBig: 0.5,
+      tumble: phase(t, tum, 1.0), crumbs: o.crumbs || 0, pocketBerry: o.pocket || 0, headTurn: 0.2 }; };
+  const root = (t) => {
+    if (t < land.t) { const u = clamp((t - T0) / 0.42); return { x: land.x, y: lerp(land.y - 700, land.y, u * u), s: sAt(land.y), face: 1 }; }
+    if (t < tum) { const f = fAt(dd(t)), y = lerp(land.y, HOLE_IN.y, f); return { x: lerp(land.x, HOLE_IN.x, f), y, s: sAt(y), face: 1 }; }
+    const u = clamp((t - tum) / 1.0), y = lerp(HOLE_IN.y, Hh.y + 8, ease(u)), s = sAt(HOLE_IN.y); return { x: HOLE_IN.x + (u >= 1 ? tumbleOffset(1) * s : 0), y, s, face: 1 };
+  };
+  return { pose, root, T0, tum, inHole: (t) => t > tum + 0.45, on: (t) => t > T0 && t < tum + (o.keep ?? 10) };
+}
+let RUN1T, RUN1C, RUN2T, RUN3C;
+const TOWN_PEEP = { pose: (t) => ({ t, peep: 1, pocketBerry: 1, worry: 0.6 + 0.3 * hold(t, 239.2, 242.6, 0.3), eyeBig: 0.4, headTurn: 0.3 + 0.1 * Math.sin(t * 1.3), mouth: 0,
+  sink: 90 * sm(t, 242.2, 242.6) + 80 * (1 - sm(t, 224.2, 224.9)) }), root: () => ({ x: Hh.x - 8, y: Hh.y, s: Hh.s * 1.05, face: 1 }) };
+const townPeepOn = (t) => t > 224.2 && t < 243;
+// The right-hand table leg stands at y 896, nearer than the floor the cat and the puppy cross (806 / 846), but it is
+// painted in the room layer: redraw its silhouette (turnedLeg's own profile) from that layer over them.
+let LEG_SH = null;
+function legShape() {
+  if (LEG_SH) return LEG_SH;
+  const L = DN.legs[1], k = L.k, W0 = 92 * k, cx = L.x, yb = L.y;
+  const Rv = (v) => { v /= k; if (v < 64) return 1.05 * Math.sqrt(Math.max(0, 1 - ((v - 34) / 36) ** 2)) * 0.9 + 0.12; if (v < 84) return 0.6; if (v < 104) return 0.86; if (v < 380) return lerp(0.56, 0.7, (v - 104) / 276);
+    if (v < 410) return 0.86; if (v < 630) return 0.72 + 0.42 * Math.sin(Math.PI * (v - 410) / 220); if (v < 660) return 0.88; if (v < 690) return 0.62; if (v < 730) return 0.94; return 1.02; };
+  const Lp = [], Rp = []; for (let v = 0; v <= yb + 120; v += 4) { const r = Rv(v) * W0 + 2.5; Lp.push([cx - r, yb - v]); Rp.push([cx + r, yb - v]); }
+  return (LEG_SH = Lp.concat(Rp.reverse()));
+}
+function legOver(g, mood = 'party') {
+  const near = SC.diningLayers(mood).near, sc = near.width / (W + 2 * 96);
+  g.save(); g.beginPath(); legShape().forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.clip();
+  g.drawImage(near, (1300 + 96) * sc, 0, 500 * sc, near.height, 1300, -54, 500, H + 108); g.restore();
+}
+function diningShot(camf, o = {}) {
+  return (g, t) => {
+    S.paperBg(g);
+    const runs = o.runs || [];
+    SC.drawDining(g, t, camf(t), 'party', { door: Math.max(doorOpen(t), t > 172 ? 0.75 : 0),
+      hole: (h, sill) => {
+        for (const [rig, A, sn] of runs) if (A.on(t) && A.inHole(t)) drawRig(h, rig, A, t, sn, { shadow: false });
+        if (o.peep && townPeepOn(t)) peepAt(h, R.T, TOWN_PEEP, t, 223.9, Hh.y, sill); else if (runs.length) sill(h);
+      },
+      cat: (h) => { if (catOnCushion(t)) drawRig(h, R.cat, catA, t, 170, { shadow: false }); },
+      maid: t > MD_.in[0] ? maidAt(t) : null,
+      actors: (h) => {
+        const L = [];
+        if (!catOnCushion(t) && t > CT.w1[0] - 0.2) L.push(item(R.cat, catA, t, 170, catA.root(t).x < 2500));
+        if (pupOn(t)) L.push(item(R.pup, pupA, t, pupSince(t), pupRoot(t).x < 2700));
+        for (const [rig, A, sn] of runs) if (A.on(t) && !A.inHole(t)) L.push(item(rig, A, t, sn, true, { y: t < A.T0 + 0.42 ? 1e4 : A.root(t).y, shadow: t > A.T0 + 0.3 }));
+        drawCast(h, L);
+        if (L.length) legOver(h);
+      } });
+  };
+}
+
+// ================================================================ INSIDE THE MOUSEHOLE (s6, s9, s11)
+const SAFE_C = HO.safe[0], SAFE_T = HO.safe[1];
+// ---- 187.2 .. 204: hearts going pit-a-pat; "Phew! Only old Marmalade ..."; out they creep
+const OUT = { c: [202.9, 204.1], t: [202.6, 204.1] };
+const herSafe = {
+  pose: (t) => { const d = travel(t, OUT.c[0], OUT.c[1], 130 / HO.s, 0.4, 0);
+    return { t, crumbs: 1, cower: 0.8 * (1 - sm(t, 196.5, 197.5)), pitapat: 1 - sm(t, 196.4, 197.8), worry: 0.8 * (1 - sm(t, 196.4, 197.5)), eyeBig: 0.4 * (1 - sm(t, 196.5, 197.5)),
+      smile: 0.3 + 0.55 * sm(t, 196.5, 197.5), happy: 0.4 * hold(t, 199.4, 200.8, 0.3), nod: hold(t, 199.6, 200.6, 0.3), headTurn: 0.3,
+      walk: d / R.C.STRIDE, walkAmt: sm(t, OUT.c[0] - 0.1, OUT.c[0] + 0.15), crouch: 0.35 * sm(t, OUT.c[0] - 0.2, OUT.c[0] + 0.1) }; },
+  root: (t) => ({ x: SAFE_C.x + travel(t, OUT.c[0], OUT.c[1], 130 / HO.s, 0.4, 0) * HO.s, y: SAFE_C.y, s: HO.s, face: -1 }),
+};
+const himSafe = {
+  pose: (t) => { const d = travel(t, OUT.t[0], OUT.t[1], 130 / HO.s, 0.4, 0);
+    return { t, pocketBerry: 1, pitapat: 1 - sm(t, 196.2, 197.2), worry: 0.6 * (1 - sm(t, 196.2, 196.8)), smile: 0.4 + 0.5 * sm(t, 196.3, 197.0),
+      happy: hold(t, 196.35, 196.9, 0.15), tummy: hold(t, 196.3, 197.3, 0.25), point: hold(t, 197.5, 198.7, 0.3), yawn: phase(t, 199.35, 1.4), headTurn: 0.25 + 0.35 * hold(t, 196.3, 201.0, 0.4),
+      cheer: hold(t, 201.5, 202.5, 0.25), present: 0.5 * hold(t, 201.4, 202.6, 0.25), mouth: tTalk(t),
+      walk: d / R.T.STRIDE, walkAmt: sm(t, OUT.t[0] - 0.1, OUT.t[0] + 0.15), crouch: 0.35 * sm(t, OUT.t[0] - 0.2, OUT.t[0] + 0.1) }; },
+  root: (t) => ({ x: SAFE_T.x + travel(t, OUT.t[0], OUT.t[1], 130 / HO.s, 0.4, 0) * HO.s, y: SAFE_T.y, s: HO.s, face: -1 }),
+};
+const catThroughArch = (A, since) => (h, t) => { const Cu = DN.cushion; drawCushion(h, Cu.x, Cu.y, Cu.s, 'back'); drawRig(h, R.cat, A, t, since, { shadow: false }); drawCushion(h, Cu.x, Cu.y, Cu.s, 'front'); };
+function holeShot(camf, mood, castf, o = {}) {
+  return (g, t) => {
+    S.paperBg(g);
+    SC.drawHole(g, t, camf(t), mood, { outside: (h) => { if (o.outside) o.outside(h, t); }, actors: (h) => drawCast(h, castf(t)) });
+  };
+}
+// the cat seen through the arch: padding to the cushion (on the floor) or up on it
+const archCat = (h, t) => { const Cu = DN.cushion; drawCushion(h, Cu.x, Cu.y, Cu.s, 'back'); if (catOnCushion(t)) drawRig(h, R.cat, catA, t, 170, { shadow: false });
+  drawCushion(h, Cu.x, Cu.y, Cu.s, 'front'); if (!catOnCushion(t)) drawRig(h, R.cat, catA, t, 170); };
+const safeCast = (t) => [item(R.C, herSafe, t, 187, true, { y: 900 }), item(R.T, himSafe, t, 187)];
+const shotSafe = holeShot(cams(V(1000, 840, 1.3), [[187.4, 189.9, V(960, 840, 1.4)]]), 'party', safeCast, { outside: archCat });
+const shotPhew = holeShot(cams(V(910, 840, 1.6), [[196.2, 199.0, V(960, 840, 1.85)], [201.3, 204.0, V(1000, 840, 1.6)]]), 'party', safeCast, { outside: archCat });
+// ---- s9 (243.4 .. 280.4): crumbs on her nose, she thinks very hard; the choice; the goodbye hug, nose to nose
+let HUG_TX = 930;
+const TH = { step: [271.8, 272.8], hug: [272.95, 273.7], off: [276.1, 276.8], pat: [276.7, 279.3] };
+let TH_D = 0;
+const herChoice = {
+  pose: (t) => ({ t, crumbs: 1 - sm(t, 268.0, 268.6), smile: 0.75, headTurn: 0.25 + 0.15 * hold(t, 246.8, 249.4, 0.4),
+    pitapat: 0.6 * (1 - sm(t, 244.2, 245.6)), worry: 0.4 * (1 - sm(t, 244.0, 245.5)) + 0.4 * hold(t, 258.4, 259.3, 0.2) + 0.25 * hold(t, 264.0, 266.8, 0.4),
+    think: hold(t, 246.9, 249.4, 0.35), nod: hold(t, 250.0, 250.9, 0.25), happy: 0.7 * hold(t, 249.9, 252.8, 0.3) + 0.5 * hold(t, 255.6, 256.5, 0.3) + 0.6 * hold(t, 273.7, 279.4, 0.4),
+    explain: hold(t, 253.0, 254.9, 0.3) + 0.9 * hold(t, 256.7, 258.3, 0.3), delight: 0.5 * hold(t, 253.0, 254.9, 0.3) + 0.8 * hold(t, 267.4, 272.0, 0.4), tummy: hold(t, 255.6, 256.5, 0.25),
+    cower: 0.5 * hold(t, 258.5, 259.2, 0.2), sad: 0.3 * hold(t, 264.0, 266.7, 0.4), wave: 0.7 * hold(t, 267.4, 268.5, 0.25), present: 0.7 * hold(t, 269.2, 271.6, 0.3),
+    hug: bump(t, TH.hug[0], TH.hug[1], TH.off[0], TH.off[1]), mouth: cTalk(t) }),
+  root: () => ({ x: HO.hug.x, y: HO.hug.y, s: HO.s, face: -1 }),
+};
+const thD = (t) => travel(t, TH.step[0], TH.step[1], TH_D, 0.3, 0.4);
+const himChoice = {
+  pose: (t) => ({ t, pocketBerry: 1, smile: 0.7 - 0.4 * hold(t, 263.8, 266.8, 0.4), walk: thD(t) / R.T.STRIDE, walkAmt: gaitAmt(t, TH.step[0], TH.step[1], 0.2), headTurn: 0.25,
+    listen: 0.5 * hold(t, 249.8, 259.5, 0.6), sad: 0.5 * hold(t, 260.4, 261.0, 0.2) + 0.9 * hold(t, 263.9, 266.8, 0.4) + 0.3 * hold(t, 257, 259.5, 0.5), gaze: -0.4 * hold(t, 264.0, 266.7, 0.4), earsBack: 0.4 * hold(t, 263.9, 266.8, 0.4),
+    present: 0.7 * hold(t, 261.2, 263.1, 0.3), happy: 0.6 * hold(t, 261.3, 263.0, 0.3) + 0.6 * hold(t, 273.7, 279.4, 0.4), delight: 0.7 * hold(t, 268.7, 271.8, 0.4),
+    nod: hold(t, 251.0, 251.8, 0.25) + hold(t, 255.6, 256.4, 0.25), hug: bump(t, TH.hug[0], TH.hug[1], TH.off[0], TH.off[1]), pat: hold(t, TH.pat[0], TH.pat[1], 0.3), mouth: tTalk(t) }),
+  root: (t) => ({ x: SAFE_T.x - thD(t) * HO.s, y: SAFE_T.y, s: HO.s, face: 1 }),
+};
+const shotChoice = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, V(910, 840, 1.45), [{ cut: 246.6, v: V(820, 838, 2.35, 790) }, [246.7, 252.8, V(830, 838, 2.5, 790)],
+    { cut: 252.9, v: V(910, 840, 1.6) }, { cut: 260.2, v: V(1000, 840, 2.25, 790) }, [260.3, 266.8, V(1010, 840, 2.4, 790)],
+    { cut: 267.1, v: V(910, 840, 1.6) }, [267.2, 272.2, V(900, 840, 1.7)], { cut: 272.3, v: HV(HO.view.hug) }, [272.6, 276.6, V(870, 842, 1.95, 790)], [276.6, 280.4, V(900, 842, 1.8, 790)]]);
+  SC.drawHole(g, t, c, 'party', { actors: (h) => { drawRig(h, R.C, herChoice, t, 243); drawRig(h, R.T, himChoice, t, 243); drawRig(h, R.C, herChoice, t, 243, { only: 'nearArm' }); } });
+};
+// ---- s11 (326 .. 331): the town mouse, far away, nibbles his blackberry by the candle stub, and smiles
+const TOWN_NIGHT = { x: 760, y: HO.floorY };
+const himNight = { pose: (t) => ({ t, sit: 1, smile: 0.8 + 0.2 * sm(t, 329.2, 329.8), headTurn: 0.4, pocketBerry: t < 326.5 ? 1 : 0,
+  tuck: t > 326.5 && t < 329.55 ? (t < 327.1 ? lerp(0.7, 0.32, (t - 326.5) / 0.6) : t < 329.2 ? 0.32 : lerp(0.32, 0.02, (t - 329.2) / 0.35)) : 0,
+  mouth: 0.25 * hold(t, 327.3, 329.1, 0.2) * (0.5 + 0.5 * Math.sin(t * 13)), cheeks: 0.5 * hold(t, 329.3, 329.9, 0.2), happy: 0.8 * hold(t, 329.6, 340, 0.4), headTilt: -0.1 * hold(t, 327.2, 329.2, 0.3) }),
+  root: () => ({ x: TOWN_NIGHT.x, y: TOWN_NIGHT.y, s: HO.s, face: 1 }) };
+const shotTownNight = holeShot(cams(V(780, 842, 1.7), [[326.4, 331.5, V(760, 842, 1.95)]]), 'night', (t) => [item(R.T, himNight, t, 325)], { outside: (h, t) => catThroughArch(catSleep, 300)(h, t) });
+
+// ================================================================ HOME (s10): 280 .. 321
+const shotRide = (g, t) => { S.paperBg(g); const a = JO.seats[0];
+  const rideC = { pose: (tt) => ({ t: tt, ride: 1, bump: (tt - 280) * JO.speed / 110, happy: 0.4 + 0.4 * hold(tt, 283.7, 286, 0.4), smile: 0.9, crumbs: 0, headTurn: 0.3, sleepy: 0.15 }), root: () => ({ x: a.x + 60, y: a.y, s: a.s, face: 1 }) };
+  SC.drawJourney(g, t, camPath(t, HV(JO.view.basket), [[280.4, 284.6, HV(JO.view.ride)]]), 'return', { dir: -1, dist: (t - 280) * JO.speed, actors: (h) => drawRig(h, R.C, rideC, t, 279.5, { shadow: false }) }); };
+const HM = { w: [284.6, 288.3], x0: 1260, x1: 720 };
+let HM_D = 0;
+const hmD = (t) => travel(t, HM.w[0], HM.w[1], HM_D, 0.25, 0.35);
+const herHomeEve = {
+  pose: (t) => ({ t, walk: hmD(t) / R.C.STRIDE, walkAmt: gaitAmt(t, HM.w[0], HM.w[1]), smile: 0.85, happy: 0.4 * hold(t, 285, 288, 0.5),
+    listen: hold(t, 288.0, 290.6, 0.4), headTilt: 0.15 * hold(t, 288.0, 289.2, 0.3) + 0.3 * hold(t, 290.8, 294.4, 0.5), headTurn: 0.25 + 0.4 * hold(t, 290.8, 294.4, 0.5), gaze: 0.6 * hold(t, 290.8, 294.4, 0.5),
+    delight: 0.7 * hold(t, 290.8, 294.4, 0.5) + hold(t, 295.3, 297.2, 0.3), cheer: hold(t, 295.4, 297.0, 0.3), shake: hold(t, 297.9, 299.2, 0.25), shrug: hold(t, 300.0, 302.3, 0.3),
+    tummy: hold(t, 303.3, 306.0, 0.3), mouth: cTalk(t) }),
+  root: (t) => { const x = HM.x0 - hmD(t) * CO.s; return { x, y: cyOf(x), s: CO.s, face: 1 }; },
+};
+// after the cutaway: sitting on her doorstep in the moonlight
+const herStep = { pose: (t) => ({ t, sit: 1, smile: 0.9, happy: 0.5 * hold(t, 312.3, 316.6, 0.6), gaze: 0.4, headTurn: 0.45, sleepy: 0.5 * sm(t, 314.5, 317), yawn: phase(t, 317.4, 1.5) }),
+  root: () => ({ x: DOOR_X + 20, y: DOOR_Y, s: CO.s, face: -1 }) };
+const EVE0 = 284.5;
+const shotEve = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, view(1000, 600, 1.2), [[285.6, 288.2, V(820, 811, 1.6, 790)], [288.0, 289.6, view(780, 740, 1.45)], [290.7, 294.3, HV(CO.view.moon)],
+    { cut: 295.0, v: V(700, 812, 2.1) }, [295.1, 305.3, V(720, 812, 2.25)], { cut: 305.5, v: view(800, 560, 1.1) }, [305.6, 307.2, view(780, 570, 1.13)]]);
+  SC.drawCountry(g, t - EVE0, c, 'evening', { door: 0.25, actors: (h) => drawCast(h, [item(R.C, herHomeEve, t, 284.3)]) });
+};
+const shotEve2 = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, view(560, 600, 1.45), [[310.2, 320.6, V(470, DOOR_Y, 1.85)]]);
+  SC.drawCountry(g, t - EVE0, c, 'evening', { door: 0.25 + 0.6 * sm(t, 316.3, 317.6), puff: 0.6 * hold(t, 316.6, 320, 0.8), actors: (h) => drawCast(h, [item(R.C, herStep, t, 309.5)]) });
+};
+const himTown = { pose: (t) => ({ t, pocketBerry: 1, smile: 0.9, present: hold(t, 307.6, 309.6, 0.4), gaze: 0.5, headTurn: 0.4, happy: 0.4 * hold(t, 308.5, 309.8, 0.3) }),
+  root: () => ({ x: 1080, y: TW.creep.y, s: TW.s, face: 1 }) };
+const shotTownCut = (g, t) => { S.paperBg(g); SC.drawTown(g, t, camPath(t, view(1000, 600, 1.35), [[307.2, 310, view(1040, 620, 1.45)]]), 'night', { actors: (h) => drawCast(h, [item(R.T, himTown, t, 307)]) }); };
+
+// ================================================================ GOODNIGHT (s11) and the night tail
+const shotCatNight = (camf) => (g, t) => { S.paperBg(g); SC.drawDining(g, t, camf(t), 'goodnight', { cat: (h) => drawRig(h, R.cat, catSleep, t, 300, { shadow: false }) }); };
+const BED = BU.bed;
+const herBedtime = { pose: (t) => ({ t, smile: 0.85, sleepy: 0.6 + 0.3 * sm(t, 332, 333.4), yawn: phase(t, 331.7, 1.5), headTurn: 0.35 }), root: () => ({ x: 1190, y: 836, s: BS, face: -1 }) };
+const herBed = { pose: (t) => ({ t, curl: 1, blanket: 1, sleep: 1, smile: 0.9 }), root: () => ({ x: BED.x, y: BED.y, s: BED.s, face: 1 }) };
+const burrowNight = (camf, A, since) => (g, t) => { S.paperBg(g); SC.drawBurrow(g, t, camf(t), 'night', { actors: (h) => drawRig(h, R.C, A, t, since, { shadow: A !== herBed }) }); };
+const countryNight = (camf) => (g, t) => { S.paperBg(g); SC.drawCountry(g, t, camf(t), 'night', {}); };
+const BV = (dz = 1, dx = 0, dy = 0) => view(BU.bedView.cx + dx, BU.bedView.cy + dy, BU.bedView.z * dz);
+
+// ---------------------------------------------------------------- the end titles
+function drawEnd(g, t) {
+  const last = S.line('n27'), END = S.TL.duration;
+  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, Math.min(END - 12, last.end + 28), Math.min(END - 7, last.end + 34)));
+  if (a <= 0) return;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
+  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 250 - 30 * (1 - a));
+  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 305 - 30 * (1 - a));
+  g.restore();
+}
+
+// ---------------------------------------------------------------- the edit: shots with cuts, dissolves and fades
+let SHOTS, BUF_A, BUF_B, MASKC;
+function dissolveInto(g, t, A, B, p, fade) {
+  const ga = BUF_A.getContext('2d'), gb = BUF_B.getContext('2d');
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  A(ga, t); B(gb, t);
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (fade) { g.drawImage(BUF_A, 0, 0); g.globalAlpha = s5(p); g.drawImage(BUF_B, 0, 0); g.globalAlpha = 1; return; }
+  const w = MASKC.width, h = MASKC.height, mg = MASKC.getContext('2d'), img = mg.createImageData(w, h), th = p * 1.5 - 0.3;
+  for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = 255 * clamp((th - S.maskNoise[i]) / 0.3);
+  mg.putImageData(img, 0, 0);
+  gb.save(); gb.globalCompositeOperation = 'destination-in'; gb.imageSmoothingQuality = 'high'; gb.filter = 'blur(14px)';
+  gb.drawImage(MASKC, -20, -20, W + 40, H + 40); gb.restore();
+  g.drawImage(BUF_A, 0, 0); g.drawImage(BUF_B, 0, 0);
+}
+function master(g, t) {
+  let i = 0; while (i + 1 < SHOTS.length && t >= SHOTS[i + 1][0]) i++;
+  const [start, draw, tr] = SHOTS[i], D = typeof tr === 'object' ? tr.fade : tr || 0;
+  if (i > 0 && D > 0 && t < start + D) dissolveInto(g, t, SHOTS[i - 1][1], draw, (t - start) / D, typeof tr === 'object');
+  else draw(g, t);
+  drawEnd(g, t);
+}
+
 window.FABLE = {
   async setup(timeline) {
     S = makeStage(timeline);
     await S.setup(document.getElementById('c'));
-    cm = makeMouse2(1.6, 51, { fur: '#a8988a', dress: '#a898c0' });
-    tm = makeMouse2(1.6, 52, { fur: '#8a7a6e', coat: '#3e5a8a', tie: '#c0443a', hat: '#2e2a30' });
-    cat = makeCat(1.1);
-    P.country = paintCountry(); P.burrow = paintBurrowIn(); P.journey = paintJourney(); P.town = paintTownHouse();
-    P.table = paintTable(); P.floor = paintFloor(); P.hole = paintHole();
-    P.sunset = skyL('#b8a9d2', '#e9b9c8', '#fadcb4', [1400, 560]);
-    SCENES = [
-      [0, drawTitle], [5.4, drawCountry], [line('n04').start - 1.2, drawSupper], [line('n05').start - 1.2, drawJourney],
-      [line('n06').start - 0.8, drawTownHouse], [line('n07').start - 1.2, drawFeast], [line('n10').start + 1.4, drawFloor],
-      [line('n11').start - 0.8, drawHole], [line('n12').start - 1.2, drawHome], [line('n13').start - 0.6, drawNightIn],
+    R.C = makeCousin3(2, 61, { who: 'country' }); R.T = makeCousin3(2, 65, { who: 'town' });
+    R.pup = makePuppy3(2, 41); R.cat = makeMarmalade3(2, 61); SC.useCushion(drawCushion);
+    BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false);
+    // walks that end on a resting step
+    TV_D = wdist(TV.x0 - TV.x1, CO.s, R.T.STRIDE); HW_D = wdist(BU.host.x + 25 - HW.x0, BS, R.C.STRIDE); CW_D = wdist(80, TB.s, R.C.STRIDE);
+    TH_D = wdist(SAFE_T.x - 930, HO.s, R.T.STRIDE); HM_D = wdist(HM.x0 - HM.x1, CO.s, R.C.STRIDE);
+    LS_D = { h: (LS.h[3] - LS.h[2]) / CO.s, t1: wdist(PICKX - LS.t1[2], CO.s, R.T.STRIDE), t2: (LS.t2[2] - PICKX) / CO.s };
+    CR_T = creeper(R.T, ckT, () => ({ pocketBerry: 1, worry: 0.3, eyeBig: 0.3 })); CR_C = creeper(R.C, ckC, () => ({ worry: 0.5, eyeBig: 0.4, headTurn: 0.2 }));
+    // the hug: stand where the noses meet once they lean in (as fables/_cousins)
+    { const nC = R.C.nose({ t: 0, hug: 1 }, { x: 0, y: 0, scale: HO.s, face: -1 }), nT = R.T.nose({ t: 0, hug: 1, pocketBerry: 1 }, { x: 0, y: 0, scale: HO.s, face: 1 });
+      HUG_TX = HO.hug.x + nC.x - nT.x - 2; TH_D = (SAFE_T.x - HUG_TX) / HO.s; }
+    // the puppy's skid ends with the front of his head at the near table leg
+    { const leg = DN.legs[0], hx = R.pup.head({ t: 0, bump: 0.1 }, { x: 0, y: 0, scale: PS, face: 1 }).x - 70 * PS;
+      PX3 = leg.x + 58 * leg.k - hx; SKID_D = (PX2 - PX3) / PS; }
+    // the teacup: her root when peeping over the lip
+    CUP_Y = peepY(R.C, { t: 0, peep: 1, crumbs: 1 }, CUP.lip, TB.s, -1);
+    // free props' keyframes, from the rigs' own hands
+    LEAF0 = R.C.propAt(herSup.pose, PL[0] - 0.02, oOf(herSup, PL[0] - 0.02, 66.4)) || { x: 600, y: 720 };
+    CAKE0 = R.C.propAt(herQuick.pose, CAKE_DROP[0] - 0.02, oOf(herQuick, CAKE_DROP[0] - 0.02, 177.9)) || { x: 700, y: 720 };
+    CAKE_REST = { x: CAKE0.x - 30, y: TY - 8 };
+    GRAPE0 = R.C.propAt(herGrape.pose, GRAPE_DROP[0] - 0.08, oOf(herGrape, GRAPE_DROP[0] - 0.08, 203.9)) || { x: 1200, y: 700 };
+    GRAPE_REST = { x: GRAPE0.x - 40, y: TY - 4 };
+    RUN1T = floorRun(R.T, { x: 1300, y: 846, t: 181.9 }, 182.1, 184.2, 184.3, { pocket: 1, keep: 1.02 });
+    RUN1C = floorRun(R.C, { x: 1380, y: 852, t: 182.1 }, 182.3, 184.7, 184.85, { crumbs: 1, keep: 1.02 });
+    RUN2T = floorRun(R.T, { x: 1210, y: 712, t: 222.95 }, 223.0, 223.4, 223.45, { pocket: 1, keep: 0.75 });
+    RUN3C = floorRun(R.C, { x: 1300, y: 846, t: 240.75 }, 240.85, 242.35, 242.45, { crumbs: 1, keep: 1.02 });
+    console.warn('[story] spots', JSON.stringify({ TV_D, HW_D, HUG_TX: HUG_TX | 0, PX3: PX3 | 0, SKID_D: SKID_D | 0, CUP_Y: CUP_Y | 0, LEAF0, CAKE0, GRAPE0, CAT_X0, CAT_X1 }));
+    const run1 = [[R.T, RUN1T, 181.5], [R.C, RUN1C, 181.5]], run2 = [[R.T, RUN2T, 222.7]], run3 = [[R.C, RUN3C, 240.4]];
+    const DWIDE = view(1181, 560, 1.15);
+    SHOTS = [
+      [0, drawTitle],
+      [6.6, shotA, 1.8],
+      [28.25, shotB, 0], [30.55, shotC, 0], [32.0, shotD, 0],
+      [41.55, shotE, 1.0],
+      [66.4, shotSup, 1.8],
+      [107.9, shotLeave, 1.6],
+      [117.9, shotGo, 1.6],
+      [125.2, shotArrive, 1.6],
+      [128.4, shotCrack, 1.0],
+      [131.6, shotHoleWide, 1.2],
+      [134.25, shotFeast, 1.0],
+      [160.75, shotCake, 0],
+      [167.3, diningShot(cams(view(1330, 560, 1.4), [[170.4, 173.4, V(1800, CAT_Y, 1.25, 870)], [173.5, 176.2, V(1800, CAT_Y, 1.32, 880)]])), 0],
+      [177.95, shotQuick, 0],
+      [181.6, diningShot(cams(view(1200, 650, 1.75), [[183.6, 187.2, view(1150, 630, 1.95)]]), { runs: run1 }), 0],
+      [187.2, shotSafe, 0],
+      [190.0, diningShot(cams(HV(DN.view.cushion), [[190.4, 196.1, view(540, 620, 1.62)]]), { runs: run1 }), 0],
+      [196.1, shotPhew, 0],
+      [204.0, shotGrape, 0],
+      [209.55, diningShot(cams(DWIDE, [[211.0, 213.0, view(1181, 600, 1.3)], [215.3, 216.9, view(1000, 600, 1.3)]])), 0],
+      [217.85, shotJelly, 0],
+      [222.75, diningShot(cams(view(1100, 600, 1.6), []), { runs: run2, peep: 1 }), 0],
+      [224.1, shotCup, 0],
+      [230.9, diningShot(cams(DWIDE, [[233.3, 236.0, view(1181, 600, 1.25)]]), { peep: 1 }), 0],
+      [238.9, shotCupOut, 0],
+      [240.5, diningShot(cams(view(1150, 600, 1.5), [[241.0, 243.4, view(1110, 600, 1.65)]]), { runs: run3, peep: 1 }), 0],
+      [243.4, shotChoice, 1.0],
+      [280.0, shotRide, 1.8],
+      [284.5, shotEve, 1.8],
+      [307.15, shotTownCut, 0],
+      [309.9, shotEve2, 0],
+      [320.6, shotCatNight(cams(HV(DN.view.cushion), [[320.8, 326.4, view(540, 620, 1.62)]])), 2.0],
+      [326.2, shotTownNight, 1.4],
+      [330.6, burrowNight(cams(BV(1, -160, 20), [[330.8, 333.6, BV(1.05, -140, 20)]]), herBedtime, 330), 1.6],
+      [333.3, burrowNight(cams(BV(1.05, -60, 0), [[333.4, 340.4, BV(1.15, -20, 0)]]), herBed, 333), 1.8],
+      [340.4, countryNight(cams(view(760, 560, 1.15), [[342.4, 345.4, view(880, 430, 1.25)]])), 1.6],
+      [345.4, burrowNight(cams(BV(1.1, -20, 0), [[345.6, 360.0, BV(1.3, 0, 0)]]), herBed, 333), 1.8],
+      [362, countryNight(cams(view(900, 460, 1.12), [[362, 400, view(760, 560, 1.15)]])), 6.0],
+      [398, burrowNight(cams(BV(1.0, -40, 0), [[398, 438, BV(1.15, 0, 0)]]), herBed, 333), 6.0],
+      [436, shotCatNight(cams(HV(DN.view.cushion), [[436, 470, view(500, 600, 1.4)]])), 6.0],
+      [468, burrowNight(cams(BV(1.25, 0, 0), [[468, 510, BV(1.05, -40, 0)]]), herBed, 333), 6.0],
     ];
   },
-  frame(t) { S.frame(t, SCENES); },
+  frame(t) { S.frame(t, [[0, master]]); },
 };

@@ -23,7 +23,7 @@
 //    Root-lined walls, a pressed-flower picture, shelf of jars, the hazelnut lamp, the stump table with supper on a
 //    green leaf (barley, two acorns, a blackberry), a walnut-shell bed with a thistledown coverlet in a niche under the
 //    round window (night: moonlight through it, the acorn-cup nightlight).
-//    o.lamp 0..1, o.nightlight 0..1, o.bed (actors(g) are drawn between the bed's back and its woven front).
+//    o.lamp 0..1, o.nightlight 0..1, o.supper (false: no leaf of supper on the table), o.bed (actors(g) are drawn between the bed's back and its woven front).
 //    BURROW: table, leaf, host (mirror her), guest, bed {x, y, s} (cousins3 curl + blanket at this root: the rig's own
 //    coverlet covers her, the walnut's front rim over that), window, lamp, nightlight, bedView (goodnight close-up).
 // 3. JOURNEY  journeyLayers / drawJourney   moods: 'day' (going) | 'arrival' (starlit, the town's lit windows) | 'return'
@@ -715,7 +715,21 @@ function burrowRoom(g) {
   const Wn = BURROW.window; solid(g, ellipse(Wn.x, Wn.y, Wn.r + 24, Wn.r + 24, 30), '#7a5034', 2153, { layers: 6 });
   bough(g, ellipse(Wn.x, Wn.y, Wn.r + 14, Wn.r + 14, 40).concat([[Wn.x + Wn.r + 14, Wn.y + 1]]), 18, 18, 2154, { bark: '#6e4c34', knots: 0, lw: 1.4 });
 }
-// the stump table and the supper on its leaf (in front of the back wall, behind the actors)
+// the clean green leaf and supper on it (a sprite: o.supper = false leaves the table bare, for a leaf brought in by hand)
+function burrowSupper(g) {
+  // the clean green leaf, and supper on it: barley, two shiny acorns, the plumpest blackberry
+  g.save(); g.translate(BURROW.leaf.x, BURROW.leaf.y); g.scale(1.2, 1.2); g.translate(-BURROW.leaf.x, -BURROW.leaf.y);
+  const Lf = BURROW.leaf, lsh = smooth([[Lf.x - 120, Lf.y + 4], [Lf.x - 60, Lf.y - 22], [Lf.x + 30, Lf.y - 26], [Lf.x + 116, Lf.y - 6], [Lf.x + 128, Lf.y + 2], [Lf.x + 40, Lf.y + 22], [Lf.x - 60, Lf.y + 20]]);
+  solid(g, lsh, '#6a9a48', 2204, { base: '#62904a' }); g.save(); path(g, lsh); g.clip(); pool(g, Lf.x + 20, Lf.y + 12, 120, 14, '#3e6a30', 0.4); pool(g, Lf.x - 30, Lf.y - 10, 80, 8, '#c8e0a0', 0.4); g.restore();
+  penLine(g, [[Lf.x - 118, Lf.y + 3], [Lf.x + 126, Lf.y]], { w: 1.4, alpha: 0.6, color: '#3e6030' }); for (let k = -4; k <= 4; k++) penLine(g, [[Lf.x + k * 24, Lf.y + 2], [Lf.x + k * 24 + 16, Lf.y - 14]], { w: 0.9, alpha: 0.45, color: '#3e6030' });
+  outline(g, lsh, { w: 1.6 });
+  g.save(); g.translate(Lf.x - 70, Lf.y - 6); g.rotate(-0.12); for (let i = 0; i < 8; i++) for (const sd of [-1, 1]) { g.fillStyle = '#e0cc80'; g.beginPath(); g.ellipse(i * 9, sd * 4, 6, 3.6, sd * 0.4, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.45); g.lineWidth = 0.8; g.stroke();
+    g.strokeStyle = rgba('#c8b470', 0.9); g.beginPath(); g.moveTo(i * 9 + 4, sd * 4); g.lineTo(i * 9 + 50, sd * 20); g.stroke(); } g.restore();
+  acorn(g, Lf.x + 8, Lf.y - 22, 0.62, 1.4, 2205); acorn(g, Lf.x + 44, Lf.y - 18, 0.62, 1.9, 2206);
+  berry(g, Lf.x + 88, Lf.y - 12, 15, 2207, 1);
+  g.restore();
+}
+// the stump table (in front of the back wall, behind the actors)
 function burrowProps(g) {
   const r = rng(2200), T = BURROW.table;
   // a woven rug under the table
@@ -729,17 +743,6 @@ function burrowProps(g) {
   g.save(); path(g, top); g.clip(); for (let k = 1; k < 9; k++) { g.strokeStyle = rgba('#a07848', 0.4); g.lineWidth = 1.4; g.beginPath(); g.ellipse(T.x + 6, T.top + 2, T.rx * k / 9, T.ry * k / 9, 0, 0, TAU); g.stroke(); }
     g.strokeStyle = rgba('#7a5434', 0.4); g.lineWidth = 2; g.beginPath(); g.moveTo(T.x + 6, T.top + 2); g.lineTo(T.x + T.rx * 0.7, T.top - T.ry * 0.5); g.stroke(); g.restore();
   outline(g, top, { w: 2 });
-  // the clean green leaf, and supper on it: barley, two shiny acorns, the plumpest blackberry
-  g.save(); g.translate(BURROW.leaf.x, BURROW.leaf.y); g.scale(1.2, 1.2); g.translate(-BURROW.leaf.x, -BURROW.leaf.y);
-  const Lf = BURROW.leaf, lsh = smooth([[Lf.x - 120, Lf.y + 4], [Lf.x - 60, Lf.y - 22], [Lf.x + 30, Lf.y - 26], [Lf.x + 116, Lf.y - 6], [Lf.x + 128, Lf.y + 2], [Lf.x + 40, Lf.y + 22], [Lf.x - 60, Lf.y + 20]]);
-  solid(g, lsh, '#6a9a48', 2204, { base: '#62904a' }); g.save(); path(g, lsh); g.clip(); pool(g, Lf.x + 20, Lf.y + 12, 120, 14, '#3e6a30', 0.4); pool(g, Lf.x - 30, Lf.y - 10, 80, 8, '#c8e0a0', 0.4); g.restore();
-  penLine(g, [[Lf.x - 118, Lf.y + 3], [Lf.x + 126, Lf.y]], { w: 1.4, alpha: 0.6, color: '#3e6030' }); for (let k = -4; k <= 4; k++) penLine(g, [[Lf.x + k * 24, Lf.y + 2], [Lf.x + k * 24 + 16, Lf.y - 14]], { w: 0.9, alpha: 0.45, color: '#3e6030' });
-  outline(g, lsh, { w: 1.6 });
-  g.save(); g.translate(Lf.x - 70, Lf.y - 6); g.rotate(-0.12); for (let i = 0; i < 8; i++) for (const sd of [-1, 1]) { g.fillStyle = '#e0cc80'; g.beginPath(); g.ellipse(i * 9, sd * 4, 6, 3.6, sd * 0.4, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.45); g.lineWidth = 0.8; g.stroke();
-    g.strokeStyle = rgba('#c8b470', 0.9); g.beginPath(); g.moveTo(i * 9 + 4, sd * 4); g.lineTo(i * 9 + 50, sd * 20); g.stroke(); } g.restore();
-  acorn(g, Lf.x + 8, Lf.y - 22, 0.62, 1.4, 2205); acorn(g, Lf.x + 44, Lf.y - 18, 0.62, 1.9, 2206);
-  berry(g, Lf.x + 88, Lf.y - 12, 15, 2207, 1);
-  g.restore();
   // a little three-legged stool by the bed and a thimble-sized bucket by the door
   for (const [x, y] of [[1180, 800]]) { const seat = ellipse(x, y - 64, 40, 10, 20); for (const dx of [-28, 0, 26]) penLine(g, [[x + dx * 0.7, y - 60], [x + dx, y + (dx === 0 ? 6 : 0)]], { w: 7, alpha: 0.95, color: '#7a5434' }); solid(g, seat, '#a07a4e', 2208); outline(g, seat, { w: 1.4 }); }
 }
@@ -814,8 +817,9 @@ function burrowBase() {
   const near = tm('burrow-near', () => hlayer((g) => { burrowRoom(g); burrowProps(g); }));
   const front = tm('burrow-front', () => hlayer((g) => burrowFront(g)));
   const B = BURROW.bed, w = 220 * B.s;
+  const supper = spriteOf([BURROW.leaf.x - 170, BURROW.leaf.y - 70, BURROW.leaf.x + 170, BURROW.leaf.y + 50], (g) => burrowSupper(g));
   const bedB = spriteOf([B.x - w - 40, B.y - 200 * B.s, B.x + w + 40, B.y + 40], (g) => bedBack(g)), bedF = spriteOf([B.x - w - 20, B.y - 20, B.x + w + 20, B.y + 100 * B.s], (g) => bedFront(g));
-  return (BBASE = { near, front, bedB, bedF });
+  return (BBASE = { near, front, bedB, bedF, supper });
 }
 export function burrowLayers(mood = 'day') {
   const night = mood === 'night', key = night ? 'night' : 'day';
@@ -824,7 +828,7 @@ export function burrowLayers(mood = 'day') {
   burrowGlaze(near, night); burrowGlaze(front, night);
   lightPass(near, (g) => burrowLight(g, night));
   const gz = (S) => { const c = cloneC(S.c); burrowGlaze(c, night, spriteT(S)); return { ...S, c: to8(c) }; };
-  const L = finish({ near, front, mood: key }); L.bedB = gz(B.bedB); L.bedF = gz(B.bedF);
+  const L = finish({ near, front, mood: key }); L.bedB = gz(B.bedB); L.bedF = gz(B.bedF); L.supper = gz(B.supper);
   return (BLAY[key] = L);
 }
 // The burrow for one frame. o: lamp 0..1 (default day 1, night 0), nightlight 0..1 (default night 1, day 0),
@@ -858,6 +862,7 @@ export function drawBurrow(g, t, c, mood = 'day', o = {}) {
     for (const [k, a] of [[1.3, 0.06], [1, 0.08], [0.7, 0.1]]) { g.fillStyle = vGrad(g, Wn.x, Wn.y, Bd.x, Bd.y, [[0, `rgba(176,200,244,${a * 1.3})`], [1, `rgba(176,200,244,${a * 0.5})`]]);
       g.beginPath(); g.moveTo(Wn.x - Wn.r * 0.7 * k, Wn.y); g.lineTo(Wn.x + Wn.r * 0.7 * k, Wn.y); g.lineTo(Bd.x + 220 * k - 40, Bd.y + 10); g.lineTo(Bd.x - 220 * k - 40, Bd.y + 10); g.closePath(); g.fill(); }
     pool(g, Bd.x + 40, Bd.y - 20, 220, 50, '#c0d2f4', 0.22); g.restore(); }
+  if (o.supper !== false) drawS(g, L.supper);
   if (o.bed !== false) drawS(g, L.bedB);
   gradeActors(g, night && o.grade !== false ? NIGHT_GRADE.burrow_night : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   if (o.bed !== false) drawS(g, L.bedF);
