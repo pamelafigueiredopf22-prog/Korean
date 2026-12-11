@@ -156,6 +156,27 @@ const outline = (g, sh, o = {}) => penLine(g, dense(sh, !o.open), { closed: o.op
 // a glow (additive) and a soft dark (multiply), both cheap
 const glow = (g, x, y, rx, ry, col, a) => { g.save(); g.globalCompositeOperation = 'lighter'; pool(g, x, y, rx, ry, col, a); g.restore(); };
 const dark = (g, x, y, rx, ry, col, a) => { g.save(); g.globalCompositeOperation = 'multiply'; pool(g, x, y, rx, ry, col, a); g.restore(); };
+// night-grade the ACTORS (the rigs are painted in daylight): draw them on a scratch canvas with the same transform,
+// tint them toward the night colour (source-atop: only where they are), add warm or cool light from nearby sources,
+// then lay them on the frame. spec: { tint: 'rgba(...)', lights: [[x, y, r, '#hex', a], ...] } (world coords)
+let GRC = null;
+export function gradeActors(g, spec, fn) {
+  if (!spec) { fn(g); return; }
+  const cv = g.canvas; if (!GRC || GRC.width !== cv.width || GRC.height !== cv.height) GRC = canvas(cv.width, cv.height, false);
+  const og = GRC.getContext('2d'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, GRC.width, GRC.height); og.setTransform(g.getTransform());
+  fn(og);
+  og.save(); og.globalCompositeOperation = 'source-atop'; og.fillStyle = spec.tint; og.fillRect(-6000, -4000, 14000, 10000);
+  for (const [x, y, r, col, a] of spec.lights || []) { const rg = og.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, rgba(col, a)); rg.addColorStop(0.5, rgba(col, a * 0.45)); rg.addColorStop(1, rgba(col, 0)); og.fillStyle = rg; og.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  og.restore();
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(GRC, 0, 0); g.restore();
+}
+export const NIGHT_GRADE = {
+  country_evening: { tint: 'rgba(46,64,112,0.30)', lights: [[628, 604, 560, '#ffb060', 0.32], [850, 420, 900, '#e4e8ff', 0.10]] },
+  country_night: { tint: 'rgba(22,34,78,0.46)', lights: [[628, 604, 520, '#ffb060', 0.38], [400, 680, 360, '#ffb060', 0.2], [900, 300, 1100, '#c8d4ff', 0.12]] },
+  town_night: { tint: 'rgba(22,34,78,0.42)', lights: [[440, 200, 820, '#ffb860', 0.3], [1730, 420, 700, '#ffc870', 0.34], [760, 740, 240, '#ffb060', 0.3]] },
+  journey_arrival: { tint: 'rgba(22,34,78,0.40)', lights: [[1500, 480, 900, '#ffb860', 0.24], [1500, 170, 700, '#d0dcff', 0.08]] },
+  burrow_night: { tint: 'rgba(70,40,22,0.22)', lights: [[1318, 590, 520, '#ffb868', 0.34], [1630, 536, 420, '#b8ccf4', 0.12]] },
+};
 function vGrad(g, x0, y0, x1, y1, stops) { const lg = g.createLinearGradient(x0, y0, x1, y1); for (const [u, c] of stops) lg.addColorStop(u, c); return lg; }
 
 // ================================================================ SHARED PAINTERS
@@ -399,6 +420,9 @@ export const COUNTRY = {
   stream: { x0: -M, x1: W + M, y0: 872, y1: 990 },
   groundAt: (x) => yOn(CGROUND, x),
   walkY: (x) => (x > 290 && x < 540 ? 797 : yOn(CGROUND, x)),
+  // hero framings (mice ~30% of frame height; feet above the caption line): pass to view(cx, cy, z)
+  view: { door: { cx: 560, cy: 640, z: 1.9 }, berries: { cx: 1180, cy: 650, z: 1.75 }, moon: { cx: 820, cy: 600, z: 1.4 } },
+  pick: { x: 1190, y: 828 },
 };
 const CLAY = {}; let CBASE = null; const CREF = {};
 function countryFar(g) {
@@ -580,8 +604,7 @@ export function drawCountry(g, t, c, mood = 'morning', o = {}) {
     if (open > 0.02) { const ex = hx + CD.rx * 2 * sx, w = 12 * Math.sin(th); g.fillStyle = '#3e6a3a'; g.fillRect(ex - 1, CD.y - CD.ry * 0.86, w, CSILL - (CD.y - CD.ry * 0.86)); } }
   if (open > 0) { g.save(); g.globalCompositeOperation = 'screen'; const f = flicker(t, 5); pool(g, CD.x + 60, CSILL + 12, 260 * (0.6 + 0.4 * open), 40, '#ffc070', (dark ? 0.55 : 0.3) * open * f); g.restore(); }
   L.barley.forEach((b, i) => drawSway(g, b.S, b.x, b.y, swayA(t, i * 1.3 + 0.5, 1.3, wind)));
-  if (o.behind) o.behind(g);
-  if (o.actors) o.actors(g);
+  gradeActors(g, dark && o.grade !== false ? NIGHT_GRADE[eve ? 'country_evening' : 'country_night'] : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   if (o.puff) warmPuff(g, t, CD.x + 30, CD.y + 30, o.puff);
   L.wheat.forEach((w, i) => drawSway(g, w.S, w.x, w.y, swayA(t, i * 1.7 + 1, 1.2, wind)));
   g.drawImage(L.front, -M, -MY, LW, LH);
@@ -617,6 +640,12 @@ function burrowRoom(g) {
     g.filter = `blur(${6 * RES}px)`; g.strokeStyle = rgba(k % 3 ? '#7a4a24' : '#f0c080', k % 3 ? 0.14 : 0.12); g.lineWidth = r.range(8, 26); path(g, pts, false); g.stroke(); g.filter = 'none';
     if (k % 3 === 0) ink(g, pts.slice(Math.floor(r.range(0, 10)), Math.floor(r.range(14, 30))), { width: 0.9, alpha: 0.28, gaps: 1.2, seed: 2106 + k, color: '#5a3418' }); }
   for (let k = 0; k < 120; k++) stone(g, r.range(-M, W + M), r.range(-MY, BF - 10), r.range(6, 16), r.range(4, 10), r.pick(['#e0b070', '#a8743c', '#c8945a', '#d8a868']), 2110 + k, { lw: 0.7, inkA: 0.35 });
+  // earth strata, embedded pebbles and fine root hairs threading the back walls
+  for (let k = 0; k < 9; k++) { const y0 = 140 + k * 64 + r.range(-20, 20), pts = []; for (let x = -M - 40; x <= W + M + 40; x += 40) pts.push([x, y0 + 10 * Math.sin(x * 0.006 + k * 1.7) + noise1(x * 0.01, k) * 12]);
+    g.strokeStyle = rgba(k % 2 ? '#6a3e1e' : '#e8b878', 0.16); g.lineWidth = r.range(3, 7); path(g, pts, false); g.stroke(); }
+  for (let k = 0; k < 70; k++) { const x = r.range(-M, W + M), y = r.range(60, BF - 30); g.fillStyle = rgba(r.pick(['#5a3a20', '#7a5030', '#e8c08a']), 0.35); g.beginPath(); g.ellipse(x, y, r.range(2, 6), r.range(1.5, 4), r() * 3, 0, TAU); g.fill(); }
+  for (let k = 0; k < 34; k++) { let x = r.range(-M, W + M), y = r.range(40, 300); const pts = [[x, y]]; for (let i = 0; i < 8; i++) { x += r.gauss(0, 14); y += r.range(14, 40); pts.push([x, y]); }
+    penLine(g, pts, { color: '#5e3c22', w: r.range(1.2, 3), alpha: 0.55, weight: (u) => 1 - u * 0.85 }); }
   g.save(); const vg = g.createRadialGradient(860, 640, 260, 900, 620, 1400); vg.addColorStop(0, 'rgba(46,20,8,0)'); vg.addColorStop(0.55, 'rgba(46,20,8,0.2)'); vg.addColorStop(1, 'rgba(40,16,6,0.7)'); g.fillStyle = vg; g.fillRect(-M - 40, -MY - 40, LW + 80, LH + 80); g.restore();
   // the floor: packed earth swept clean, warm
   const fl = smooth([[-M - 40, BF + 8], [600, BF - 2], [1300, BF], [W + M + 40, BF + 6], [W + M + 40, H + MY + 40], [-M - 40, H + MY + 40]]);
@@ -630,7 +659,7 @@ function burrowRoom(g) {
     if (i > 1) return;
     for (let k = 0; k < 6; k++) { const p = bb.line[Math.floor(r.range(0.12, 0.88) * bb.line.length)], l = r.range(30, 80); penLine(g, [[p[0], p[1] + 10], [p[0] + r.gauss(0, 6), p[1] + l * 0.6], [p[0] + r.gauss(0, 10), p[1] + l]], { color: '#6a4c34', w: 2.4, alpha: 0.8, weight: (u) => 1 - u * 0.8 }); } });
   // roots running down the walls to the floor (root-lined walls), with rootlets
-  for (const [pts, w] of [[[[330, 120], [300, 300], [320, 520], [290, BF + 6]], 30], [[[1180, 80], [1200, 260], [1170, 460], [1196, BF + 6]], 26], [[[1880, 200], [1860, 420], [1880, BF + 6]], 34], [[[560, 110], [590, 240], [570, 330]], 16], [[[1360, 100], [1330, 230], [1350, 330]], 14]]) {
+  for (const [pts, w] of [[[[120, 140], [150, 300], [130, 420]], 18], [[[700, 90], [720, 220], [690, 360], [710, 440]], 20], [[[1540, 110], [1520, 250], [1550, 360]], 18], [[[960, 60], [940, 160], [970, 230]], 12], [[[330, 120], [300, 300], [320, 520], [290, BF + 6]], 30], [[[1180, 80], [1200, 260], [1170, 460], [1196, BF + 6]], 26], [[[1880, 200], [1860, 420], [1880, BF + 6]], 34], [[[560, 110], [590, 240], [570, 330]], 16], [[[1360, 100], [1330, 230], [1350, 330]], 14]]) {
     const bb = bough(g, pts, w, w * 0.6, 2160 + pts[0][0], { bark: '#7a563a', knots: 1, lw: 1.5 });
     for (let k = 0; k < 4; k++) { const p = bb.line[Math.floor(r.range(0.1, 0.9) * bb.line.length)], d = r() < 0.5 ? -1 : 1, l = r.range(20, 60); penLine(g, [[p[0], p[1]], [p[0] + d * l * 0.6, p[1] + l * 0.4], [p[0] + d * l, p[1] + l]], { color: '#6a4c34', w: 2, alpha: 0.75, weight: (u) => 1 - u * 0.8 }); } }
   // a pressed flower in a twig frame, and a little calendar leaf with scratched days
@@ -762,15 +791,16 @@ function burrowGlaze0(c, night, T) {
     atop(c, 'soft-light', 0.25, (g) => { const rg = g.createRadialGradient(Lp.x, Lp.y + 200, 100, Lp.x, Lp.y + 200, 1800); rg.addColorStop(0, '#ffc070'); rg.addColorStop(1, '#6a6050'); BIG(g, rg); }, T);
     atop(c, 'multiply', 0.5, (g) => { const rg = g.createRadialGradient(900, 700, 300, 900, 600, 1500); rg.addColorStop(0, '#ffffff'); rg.addColorStop(0.6, '#f0d4b0'); rg.addColorStop(1, '#8a6040'); BIG(g, rg); }, T);
   } else {
-    atop(c, 'multiply', 0.88, (g) => { const rg = g.createRadialGradient(Nl.x, Nl.y + 120, 60, Nl.x, Nl.y + 160, 1700); rg.addColorStop(0, '#f8d4a8'); rg.addColorStop(0.16, '#a8a0a0'); rg.addColorStop(0.36, '#5e7096'); rg.addColorStop(1, '#2c3a5e'); BIG(g, rg); }, T);
-    atop(c, 'multiply', 0.35, (g) => BIG(g, '#8494b4'), T);
-    atop(c, 'screen', 0.22, (g) => { const rg = g.createRadialGradient(Wn.x, Wn.y + 300, 40, Wn.x, Wn.y + 340, 520); rg.addColorStop(0, '#9ab4e0'); rg.addColorStop(1, 'rgba(154,180,224,0)'); BIG(g, rg); }, T);
+    // warm-brown night: amber round the nightlight and the bed, deepening to warm umber shadows (never grey)
+    atop(c, 'multiply', 0.92, (g) => { const rg = g.createRadialGradient(Nl.x + 60, Nl.y + 150, 60, Nl.x + 60, Nl.y + 160, 1500); rg.addColorStop(0, '#fff0d8'); rg.addColorStop(0.08, '#f0c088'); rg.addColorStop(0.2, '#9a5c34'); rg.addColorStop(0.36, '#5a341c'); rg.addColorStop(0.6, '#4a2a18'); rg.addColorStop(1, '#341c10'); BIG(g, rg); }, T);
+    atop(c, 'soft-light', 0.3, (g) => { const rg = g.createRadialGradient(Nl.x, Nl.y + 100, 40, Nl.x, Nl.y + 100, 700); rg.addColorStop(0, '#ffb050'); rg.addColorStop(1, 'rgba(255,176,80,0)'); BIG(g, rg); }, T);
+    atop(c, 'screen', 0.2, (g) => { const rg = g.createRadialGradient(Wn.x - 40, Wn.y + 260, 30, Wn.x - 60, Wn.y + 280, 360); rg.addColorStop(0, '#b4c8f0'); rg.addColorStop(1, 'rgba(180,200,240,0)'); BIG(g, rg); }, T);
   }
 }
 function burrowLight(g, night) {
   const Lp = BURROW.lamp, T = BURROW.table; g.save(); g.globalCompositeOperation = 'screen';
   if (!night) { pool(g, T.x, T.top + 20, 420, 160, '#ffd090', 0.32); pool(g, Lp.x, Lp.y + 160, 700, 520, '#ffc870', 0.16); pool(g, BURROW.window.x, BURROW.bed.y, 380, 120, '#fff0d0', 0.2); }
-  else { pool(g, BURROW.nightlight.x, BURROW.nightlight.y + 60, 360, 300, '#ffb868', 0.22); pool(g, BURROW.bed.x, BURROW.bed.y - 20, 300, 90, '#a8c0ec', 0.24); }
+  else { pool(g, BURROW.nightlight.x, BURROW.nightlight.y + 60, 420, 320, '#ffb868', 0.34); pool(g, BURROW.bed.x - 60, BURROW.bed.y - 30, 360, 130, '#ffc078', 0.3); pool(g, BURROW.bed.x + 40, BURROW.bed.y - 10, 200, 60, '#c0d0f0', 0.16); }
   g.restore();
 }
 function burrowBase() {
@@ -819,13 +849,14 @@ export function drawBurrow(g, t, c, mood = 'day', o = {}) {
     if (nl > 0) { flame(g, t, Nl.x, Nl.y - 28, 14, nl, 5); candleGlow(g, t, Nl.x, Nl.y - 34, 300, nl * 0.9, 5); } }
   if (night) { // moonlight: a soft cool shaft from the round window down onto the bed
     const Wn = BURROW.window, Bd = BURROW.bed; g.save(); g.globalCompositeOperation = 'screen';
-    for (const [k, a] of [[1.3, 0.05], [1, 0.07], [0.7, 0.08]]) { g.fillStyle = vGrad(g, Wn.x, Wn.y, Bd.x, Bd.y, [[0, `rgba(120,156,236,${a * 1.2})`], [1, `rgba(120,156,236,${a * 0.4})`]]);
+    for (const [k, a] of [[1.3, 0.06], [1, 0.08], [0.7, 0.1]]) { g.fillStyle = vGrad(g, Wn.x, Wn.y, Bd.x, Bd.y, [[0, `rgba(176,200,244,${a * 1.3})`], [1, `rgba(176,200,244,${a * 0.5})`]]);
       g.beginPath(); g.moveTo(Wn.x - Wn.r * 0.7 * k, Wn.y); g.lineTo(Wn.x + Wn.r * 0.7 * k, Wn.y); g.lineTo(Bd.x + 220 * k - 40, Bd.y + 10); g.lineTo(Bd.x - 220 * k - 40, Bd.y + 10); g.closePath(); g.fill(); }
-    pool(g, Bd.x - 40, Bd.y - 10, 260, 60, '#a8c0f0', 0.25); g.restore(); }
+    pool(g, Bd.x + 40, Bd.y - 20, 220, 50, '#c0d2f4', 0.22); g.restore(); }
   if (o.bed !== false) drawS(g, L.bedB);
-  if (o.behind) o.behind(g);
-  if (o.actors) o.actors(g);
+  gradeActors(g, night && o.grade !== false ? NIGHT_GRADE.burrow_night : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   if (o.bed !== false) drawS(g, L.bedF);
+  if (night) { const Bd = BURROW.bed, Nl = BURROW.nightlight; // the bed and coverlet catch the nightlight's amber
+    glow(g, Bd.x - 80, Bd.y - 70, 300, 130, '#ffb060', 0.12 * (0.9 + 0.1 * f)); glow(g, Nl.x, Nl.y - 30, 130, 120, '#ffc070', 0.12 * f); }
   g.drawImage(L.front, -M, -MY, LW, LH);
   if (amb) sunMotes(g, t, night ? 10 : 22, night ? { x0: 1300, x1: 1700, y0: 360, y1: 800 } : { x0: 600, x1: 1300, y0: 300, y1: 800 }, 9, night ? 0.5 : 0.8);
   if (o.after) o.after(g);
@@ -847,6 +878,8 @@ export const JOURNEY = {
   speed: 260,                                                      // px/s of lane at the default pace
   bumpAt: (d) => { const k = d / 90; return -5 * Math.abs(Math.sin(k * 1.3)) ** 3 - 9 * Math.max(0, Math.sin(k * 0.37 + 1)) ** 16 - 2 * Math.sin(k * 3.1); },
   tiltAt: (d) => 0.006 * Math.sin(d / 90 * 0.7) + 0.01 * Math.max(0, Math.sin(d / 90 * 0.37 + 1)) ** 16,
+  view: { basket: { cx: 1200, cy: 600, z: 1.7 }, ride: { cx: 1050, cy: 640, z: 1.35 } },   // close on the riders / the ride with the wheel
+  horse: { x: 150, y: 1000 },                                      // the cart-horse's hindquarters at the left edge (plodding with the lane)
 };
 const JLAY = {}; const JBASE = {}; const JWIN = [], JLAMP = [];
 function stripCanvas(w, y0, y1) { const c = canvas(w * RES, (y1 - y0) * RES, false), g = c.getContext('2d'); g.setTransform(RES, 0, 0, RES, 0, -y0 * RES); return { c, g, w, y0, y1 }; }
@@ -987,12 +1020,39 @@ function basketFront(g) {
   // a handle each side, and one big cabbage leaf flopped over the front
   const lf = smooth([[x + 90, y + 18], [x + 150, y + 10], [x + 176, y + 60], [x + 140, y + 96], [x + 100, y + 70]]); solid(g, lf, '#8ab868', 3352, { layers: 4 }); penLine(g, [[x + 100, y + 22], [x + 150, y + 80]], { w: 1.4, alpha: 0.6, color: '#e8f4d0' }); outline(g, lf, { w: 1.4 });
 }
+// the gentle cart-horse: a chestnut rump with a breeching strap, the far hind leg (the near leg and the tail are live)
+const HCOL = '#9a6038';
+function horseBody(g) {
+  const body = smooth([[-M - 80, 440], [-40, 392], [120, 372], [250, 408], [320, 490], [336, 600], [300, 700], [210, 742], [60, 748], [-M - 80, 752]]);
+  solid(g, body, HCOL, 3403, { base: shade(HCOL, 0.05) }); roundShade(g, body, -200, 340, 0.9, 0.62, '255,224,180');
+  g.save(); path(g, body); g.clip(); g.fillStyle = 'rgba(255,230,190,0.25)'; g.beginPath(); g.ellipse(170, 450, 110, 50, -0.3, 0, TAU); g.fill();
+  for (let i = 0; i < 40; i++) { const x = -100 + i * 11, y = 420 + (i % 5) * 60; g.strokeStyle = 'rgba(80,40,20,0.12)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y + 30, x + 14, y + 70); g.stroke(); } g.restore();
+  outline(g, body, { w: 2.2 });
+  // the breeching strap round the rump, and its brass ring, to the shafts
+  const st = smooth([[-M - 80, 610], [100, 596], [250, 560], [326, 540], [330, 568], [256, 592], [110, 626], [-M - 80, 640]]); solid(g, st, '#4a2e1e', 3404); outline(g, st, { w: 1.4 });
+  g.strokeStyle = '#d8b050'; g.lineWidth = 5; g.beginPath(); g.arc(250, 580, 12, 0, TAU); g.stroke();
+}
+function horseLive(g, t, dist, ph, part) {
+  // the tail, swishing gently
+  const sw = 26 * Math.sin(t * 1.2) + 10 * Math.sin(t * 2.7);
+  if (part === 'front') for (let i = 0; i < 9; i++) { const d = (i - 4) * 6; g.strokeStyle = i % 3 ? '#4a2c1a' : '#6a4228'; g.lineWidth = 12 - Math.abs(i - 4); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(318 + d * 0.3, 450); g.bezierCurveTo(350 + d, 560, 340 + sw * 0.5 + d, 680, 330 + sw + d * 1.4, 810 + Math.abs(d)); g.stroke(); }
+  // the hind legs, plodding in turn: thigh, gaskin, the hock bending back, cannon, a feathered fetlock, a big hoof
+  const leg = (ox, p, col, back) => { const lift = Math.max(0, Math.sin(p)) * 30, sw = 34 * Math.cos(p), fx = 262 + ox + sw, fy = 994 - lift, kx = 316 + ox + sw * 0.5, ky = 838 - lift * 0.4;
+    const sh = smooth([[170 + ox, 600], [318 + ox, 610], [336 + ox, 720], [kx + 18, ky - 10], [kx + 6, ky + 30], [fx + 22, fy - 70], [fx - 16, fy - 70], [kx - 30, ky + 10], [250 + ox, 760], [196 + ox, 700]]);
+    g.fillStyle = col; path(g, sh); g.fill(); if (!back) { g.fillStyle = 'rgba(255,226,186,0.25)'; g.beginPath(); g.ellipse(270 + ox, 650, 46, 30, -0.4, 0, TAU); g.fill(); } outline(g, sh, { w: back ? 1.4 : 1.8 });
+    for (let i = 0; i < 12; i++) { const a = -0.5 + i / 11, x = fx + a * 40; g.strokeStyle = i % 2 ? '#f4ecdc' : '#dcd0bc'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(x * 0.8 + (fx + 3) * 0.2, fy - 72); g.quadraticCurveTo(x + a * 10, fy - 40, x + a * 14, fy - 18); g.stroke(); }
+    const hf = smooth([[fx - 30, fy], [fx - 24, fy - 22], [fx + 26, fy - 22], [fx + 32, fy]]); g.fillStyle = '#3a2a22'; path(g, hf); g.fill(); outline(g, hf, { w: 1.4 }); };
+  if (part === 'back') leg(-90, ph + Math.PI, shade(HCOL, 0.3), true); else leg(0, ph, shade(HCOL, 0.04), false);
+  void dist;
+}
 function journeyBase() {
   if (JBASE.cart) return JBASE.cart;
   const body = spriteOf([-M - 60, 440, 1600, 810], (g) => cartBody(g));
   const R = WHEEL.r, wc = canvas((2 * R + 8) * RES, (2 * R + 8) * RES, false), wg = wc.getContext('2d'); wg.setTransform(RES, 0, 0, RES, (R + 4) * RES, (R + 4) * RES); cartWheel(wg, R);
   const B = JOURNEY.basket, bb = spriteOf([B.x - B.rx - 80, B.rim - 120, B.x + B.rx + 80, B.rim + 40], (g) => basketBack(g)), bf = spriteOf([B.x - B.rx - 30, B.rim - 30, B.x + B.rx + 30, B.rim + 170], (g) => basketFront(g));
-  return (JBASE.cart = { body, wheel: { c: wc, R }, bb, bf });
+  const horse = spriteOf([-M - 80, 300, 380, 1010], (g) => horseBody(g));
+  return (JBASE.cart = { body, wheel: { c: wc, R }, bb, bf, horse });
 }
 const JMOOD = { day: 'morning', arrival: 'night', return: 'late' };
 export function journeyLayers(mood = 'day') {
@@ -1003,7 +1063,7 @@ export function journeyLayers(mood = 'day') {
   const gz = (S, sd) => { const c = cloneC(S.c); glazeOut(c, m, sd, spriteT(S)); return { ...S, c: to8(c) }; };
   const wheel = (() => { const c = cloneC(C.wheel.c), R = C.wheel.R; glazeOut(c, m, 3009, (g) => g.setTransform(RES, 0, 0, RES, (R + 4 - WHEEL.x) * RES, (R + 4 - WHEEL.y) * RES)); return { c: to8(c), R }; })();
   const L = { mood: key, m, sky: to8(sky), far: gzS(P.far, 3002, 0.5), mid: gzS(P.mid, 3003, 0.8), hedge: gzS(P.hedge, 3004), lane: gzS(P.lane, 3005), verge: gzS(P.verge, 3006),
-    body: gz(C.body, 3007), bb: gz(C.bb, 3008), bf: gz(C.bf, 3010), wheel };
+    body: gz(C.body, 3007), bb: gz(C.bb, 3008), bf: gz(C.bf, 3010), horse: gz(C.horse, 3011), wheel };
   L.skyMask = null;
   return (JLAY[key] = L);
 }
@@ -1022,11 +1082,15 @@ export function drawJourney(g, t, c, mood = 'day', o = {}) {
   // the cart: shadow, body, the wheel turning, the basket (all bumping together)
   const bump = JOURNEY.bumpAt(dist), tilt = JOURNEY.tiltAt(dist);
   g.save(); g.globalCompositeOperation = 'multiply'; g.filter = 'blur(10px)'; g.fillStyle = rgba(night ? '#2a3050' : '#5a4a30', 0.4); g.beginPath(); g.ellipse(980, LANE_Y + 4, 720, 24, 0, 0, TAU); g.fill(); g.restore();
+  // the horse (plodding: its rump rises and falls a touch with each step), under the shafts
+  { const ph = dist / 110, hb = -6 * Math.abs(Math.sin(ph)), gr = night ? NIGHT_GRADE.journey_arrival : null;
+    gradeActors(g, gr, (gg) => { gg.save(); gg.translate(0, hb); horseLive(gg, t, dist, ph, 'back'); gg.restore(); });
+    g.save(); g.translate(0, hb); drawS(g, L.horse); g.restore();
+    gradeActors(g, gr, (gg) => { gg.save(); gg.translate(0, hb); horseLive(gg, t, dist, ph, 'front'); gg.restore(); }); }
   g.save(); g.translate(WHEEL.x, WHEEL.y + bump); g.rotate(tilt); g.translate(-WHEEL.x, -WHEEL.y);
   drawS(g, L.body);
   drawS(g, L.bb);
-  if (o.behind) o.behind(g);
-  if (o.actors) o.actors(g);
+  gradeActors(g, night && o.grade !== false ? NIGHT_GRADE.journey_arrival : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   drawS(g, L.bf);
   g.restore();
   { const R = L.wheel.R, a = -dist / R; g.save(); g.translate(WHEEL.x, WHEEL.y + bump * 0.3); g.rotate(a); g.drawImage(L.wheel.c, -R - 4, -R - 4, 2 * R + 8, 2 * R + 8); g.restore(); }
@@ -1056,6 +1120,7 @@ export const TOWN = {
   lamp: { x: 1730, y: 420 },
   cart: { x: 1790, y: 772 },                                      // dawn: the farmer's cart waiting far down the lane (o.cart)
   groundAt: (x) => TF + 50 + (x > TCORNER ? 10 : 0),
+  view: { crack: { cx: 900, cy: 680, z: 1.8 }, hug: { cx: 1440, cy: 700, z: 1.8 } },   // hero framings
 };
 const TLAY = {}; let TBASE = null;
 function townBack(g) {
@@ -1081,11 +1146,21 @@ function townNear(g) {
   // the wall: honey-coloured ashlar (great blocks at mouse size), a plinth course, mortar lines, weathering
   const wall = rect(-M - 40, -MY - 40, TCORNER, TF + 2); solid(g, wall, '#d8c094', 4210, { base: '#d4bc90' });
   g.save(); path(g, wall); g.clip();
-  for (let row = 0; row * 120 < TF + MY + 40; row++) { const y1 = TF - row * 120, y0 = y1 - 120; for (let x = -M - 200 + (row % 2) * 160; x < TCORNER; x += 320) {
-    const bl = [[x + 5, y0 + 5], [x + 315, y0 + 5], [x + 315, y1 - 5], [x + 5, y1 - 5]], c = r.pick(['#dcc498', '#d0b688', '#e2cc9e', '#c8ae84', '#d8bc8c']);
-    g.fillStyle = c; path(g, bl); g.fill(); pool(g, x + 120, y0 + 30, 140, 30, '#f8ead0', 0.35); pool(g, x + 200, y1 - 20, 150, 24, '#8a6a40', 0.22);
-    for (let q = 0; q < 10; q++) { g.fillStyle = rgba(r.pick(['#b89c70', '#e8d8b4', '#a88c64']), 0.35); g.beginPath(); g.ellipse(x + r.range(10, 310), r.range(y0 + 10, y1 - 10), r.range(2, 7), r.range(1, 4), 0, 0, TAU); g.fill(); }
-    ink(g, dense(bl), { closed: true, width: 1, alpha: 0.4, gaps: 0.8, seed: 4220 + row * 20 + Math.round(x) }); } }
+  g.fillStyle = '#a89470'; g.fillRect(-M - 40, -MY - 40, TCORNER + M + 40, TF + MY + 44);   // the mortar
+  for (let row = 0; row * 120 < TF + MY + 40; row++) { const y1 = TF - row * 120, y0 = y1 - 120; let x = -M - 200 - (row % 2) * 150; while (x < TCORNER) { const bw = r.pick([220, 260, 300, 340, 380, 180]);
+    const j = () => r.range(-2.5, 2.5), bl = smooth([[x + 6 + j(), y0 + 6 + j()], [x + bw - 6 + j(), y0 + 6 + j()], [x + bw - 6 + j(), y1 - 6 + j()], [x + 6 + j(), y1 - 6 + j()]], true, 2), c = r.pick(['#dcc498', '#d0b688', '#e2cc9e', '#c8ae84', '#d8bc8c', '#bfa47a', '#e6d0a6']);
+    g.fillStyle = c; path(g, bl); g.fill(); g.save(); path(g, bl); g.clip();
+    pool(g, x + bw * 0.4, y0 + 30, bw * 0.45, 30, '#f8ead0', 0.35); pool(g, x + bw * 0.6, y1 - 20, bw * 0.5, 24, '#7a5a34', 0.26);
+    for (let q = 0; q < 16; q++) { g.fillStyle = rgba(r.pick(['#b89c70', '#e8d8b4', '#a88c64', '#8a7454']), 0.35); g.beginPath(); g.ellipse(x + r.range(10, bw - 10), r.range(y0 + 10, y1 - 10), r.range(2, 8), r.range(1, 4), 0, 0, TAU); g.fill(); }
+    if (r() < 0.35) { g.strokeStyle = rgba('#5a4428', 0.5); g.lineWidth = 1.2; const cx = x + r.range(30, bw - 30); g.beginPath(); g.moveTo(cx, y0 + 6); g.lineTo(cx + r.gauss(0, 12), y0 + 40); g.lineTo(cx + r.gauss(0, 18), y0 + 70); g.stroke(); }   // a hairline crack
+    if (r() < 0.3) { g.fillStyle = rgba('#8a7050', 0.5); g.beginPath(); g.moveTo(x + bw - 6, y0 + 6); g.lineTo(x + bw - 30, y0 + 6); g.lineTo(x + bw - 6, y0 + 28); g.fill(); }   // a chipped corner
+    g.restore(); ink(g, dense(bl), { closed: true, width: 1.3, alpha: 0.6, gaps: 0.6, seed: 4220 + row * 20 + Math.round(x) });
+    if (row < 2 && r() < 0.6) for (let q = 0; q < 5; q++) { g.fillStyle = rgba(r.pick(['#6a8a3e', '#7a9a48', '#58763a']), 0.7); g.beginPath(); g.ellipse(x + r.range(0, bw), y0 + r.range(-3, 3), r.range(6, 14), r.range(3, 5), 0, 0, TAU); g.fill(); }   // moss in the joints
+    x += bw; } }
+  // damp streaks running down from the sill, the pipe's joints and the plinth
+  for (const [x0, x1, y0, n] of [[TOWN.window.x0, TOWN.window.x1, TOWN.window.sill + 40, 9], [1170, 1240, 0, 5], [-M, TCORNER, 300, 14]]) for (let k = 0; k < n; k++) { const x = r.range(x0, x1), y = y0 + r.range(0, 80), l = r.range(120, 420), w = r.range(8, 26);
+    g.fillStyle = vGrad(g, 0, y, 0, y + l, [[0, 'rgba(90,72,44,0.28)'], [1, 'rgba(90,72,44,0)']]); g.beginPath(); g.moveTo(x - w / 2, y); g.quadraticCurveTo(x - w * 0.3, y + l * 0.6, x + r.gauss(0, 4), y + l); g.quadraticCurveTo(x + w * 0.3, y + l * 0.6, x + w / 2, y); g.fill(); }
+  for (let k = 0; k < 40; k++) { g.fillStyle = rgba(r.pick(['#d8d0a0', '#c8c890', '#e0d8b8']), 0.45); g.beginPath(); g.arc(r.range(-M, TCORNER), r.range(-MY, TF), r.range(3, 9), 0, TAU); g.fill(); }   // lichen rosettes
   // the plinth: one great projecting course at the foot, darker, with moss and lichen
   g.fillStyle = vGrad(g, 0, TF - 130, 0, TF, [[0, 'rgba(90,70,40,0)'], [1, 'rgba(90,70,40,0.3)']]); g.fillRect(-M - 40, TF - 130, TCORNER + M + 40, 132);
   for (let k = 0; k < 30; k++) mossPatch(g, r.range(-M, TCORNER - 20), TF - r.range(4, 40), r.range(20, 50), r.range(8, 16), 4230 + k);
@@ -1158,13 +1233,17 @@ export function drawTown(g, t, c, mood = 'night', o = {}) {
     if (wk > 0) { g.save(); g.globalCompositeOperation = 'lighter'; g.filter = 'blur(30px)'; g.fillStyle = `rgba(255,180,90,${0.16 * wk * f})`; g.beginPath(); g.moveTo(Wn.x0, Wn.sill + 40); g.lineTo(Wn.x1, Wn.sill + 40); g.lineTo(Wn.x1 + 260, TF); g.lineTo(Wn.x0 + 160, TF); g.closePath(); g.fill(); g.restore(); glow(g, (Wn.x0 + Wn.x1) / 2, 120, 520, 260, '#ffb860', 0.18 * wk * f); } }
   // the crack: a faint warm glow from the house inside; whoever is squeezing in
   { g.save(); path(g, TBASE_CRACK); g.clip(); glow(g, TOWN.crack.x + 20, TF - 40, 70, 60, '#ffb060', (night ? 0.35 : 0.15) * f); if (o.inCrack) o.inCrack(g); g.restore(); }
+  // wet paving at night: the lamp and the window glint in the damp flags
+  if (night) { const Lp = TOWN.lamp, Wn = TOWN.window; g.save(); g.globalCompositeOperation = 'lighter';
+    for (const [x, rx, ry, a] of [[Lp.x, 34, 150, 0.22], [Lp.x - 8, 12, 110, 0.3], [(Wn.x0 + Wn.x1) / 2 + 120, 220, 50, 0.08]]) pool(g, x, 900 + (rx < 40 ? 20 : -40), rx, ry, '#ffc870', a * f);
+    for (let i = 0; i < 26; i++) { const x = (i * 263) % 1900 + 10, y = 800 + (i * 89) % 240, a = 0.25 + 0.25 * Math.sin(t * 1.7 + i * 2.1); g.fillStyle = `rgba(255,${210 + (i % 3) * 15},150,${Math.max(0, a) * (x > 1400 ? 0.9 : 0.5)})`; g.beginPath(); g.ellipse(x, y, 6 + (i % 4) * 3, 1.6, 0, 0, TAU); g.fill(); }
+    g.restore(); }
   // the street lamp beyond the corner (night) / the cart waiting (dawn)
   if (night) { const Lp = TOWN.lamp; penLine(g, [[Lp.x, 780], [Lp.x, Lp.y + 30]], { w: 10, alpha: 1, color: '#2e2a2a', weight: () => 1 }); const lm = smooth([[Lp.x - 26, Lp.y + 30], [Lp.x + 26, Lp.y + 30], [Lp.x + 18, Lp.y - 26], [Lp.x - 18, Lp.y - 26]]);
     g.fillStyle = '#ffe2a8'; path(g, lm); g.fill(); outline(g, lm, { w: 2 }); g.fillStyle = '#2e2a2a'; g.beginPath(); g.moveTo(Lp.x - 34, Lp.y - 24); g.lineTo(Lp.x, Lp.y - 50); g.lineTo(Lp.x + 34, Lp.y - 24); g.fill();
     glow(g, Lp.x, Lp.y, 220, 220, '#ffc870', 0.3 * f); glow(g, Lp.x, 800, 300, 40, '#ffc870', 0.18); }
   if (o.cart ?? !night) { const C = TOWN.cart; g.save(); g.translate(C.x, C.y); g.scale(0.16, 0.16); g.translate(-930, -1000); const J = journeyLayers('day'); drawS(g, J.body); drawS(g, J.bf); g.drawImage(J.wheel.c, WHEEL.x - J.wheel.R - 4, WHEEL.y - J.wheel.R - 4, 2 * J.wheel.R + 8, 2 * J.wheel.R + 8); g.restore(); }
-  if (o.behind) o.behind(g);
-  if (o.actors) o.actors(g);
+  gradeActors(g, night && o.grade !== false ? NIGHT_GRADE.town_night : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   if (amb) { if (night) { sunMotes(g, t, 12, { x0: 100, x1: 900, y0: 260, y1: 760 }, 4, 0.6); } else { sunMotes(g, t, 26, { x0: 1300, x1: 1900, y0: 300, y1: 840 }, 4, 0.9); mist(g, t, 0.18, 800); } }
   if (o.after) o.after(g);
 }
@@ -1321,13 +1400,15 @@ export function diningLayers(mood = 'party') {
 // 'front'), cat(g), actors(g) (between the far legs and the near legs + cloth), maid ({x, F, s, sweep} or null),
 // after(g), ambient.
 export function drawDining(g, t, c, mood = 'party', o = {}) {
-  const L = diningLayers(mood), night = L.mood === 'goodnight', amb = o.ambient !== false, f = flicker(t, 6), fire = o.fire ?? (night ? 0.4 : 1), open = clamp(o.door ?? 0);
+  const L = diningLayers(mood), night = L.mood === 'goodnight', amb = o.ambient !== false, f = flicker(t, 6), fire = o.fire ?? (night ? 0.12 : 1), open = clamp(o.door ?? 0);
   g.fillStyle = '#2a1a10'; g.fillRect(0, 0, W, H);
   drawH(g, c, L.near);
   cam(g, c, 1);
   // the fire, breathing
-  { g.save(); path(g, DREF.fire); g.clip(); glow(g, 20, 560, 220, 160, '#ff9a40', 0.5 * fire * f);
-    for (const [dx, h, sd] of [[-60, 90, 1], [-20, 140, 2], [20, 110, 3], [60, 80, 4], [100, 60, 5]]) flame(g, t, dx, 566, h * (0.4 + 0.6 * fire), 1.1, sd); g.restore();
+  { g.save(); path(g, DREF.fire); g.clip(); glow(g, 20, 560, 220, 160, '#ff9a40', (0.12 + 0.38 * fire) * f);
+    // the embers' glowing bed, breathing slowly; a soft low flame or two over them
+    const eb = 0.75 + 0.25 * Math.sin(t * 0.9) * Math.sin(t * 0.37 + 1); glow(g, 30, 556, 120, 22, '#ff6a20', 0.5 * eb); glow(g, 30, 552, 70, 12, '#ffb050', 0.45 * eb);
+    for (const [dx, h, sd] of [[-60, 90, 1], [-20, 140, 2], [20, 110, 3], [60, 80, 4], [100, 60, 5]]) if (fire > 0.3 || sd % 2) flame(g, t, dx, 566, h * (0.18 + 0.82 * fire), fire > 0.3 ? 1.1 : 0.6, sd); g.restore();
     glow(g, 60, 600, 700 * (0.95 + 0.05 * f), 420, '#ff9040', (0.06 + 0.1 * fire) * f); glow(g, 300, 720, 600, 80, '#ffb060', (0.05 + 0.15 * fire) * f); }
   // the door: its edge slides toward the hinge, the hall light spills over the boards
   { const D = DINING.door, ex = lerp(D.x0, D.x1 - 30, open); if (open > 0) { g.save(); g.globalCompositeOperation = 'screen'; g.filter = 'blur(16px)'; g.fillStyle = `rgba(255,210,140,${0.4 * open})`; g.beginPath(); g.moveTo(D.x0, DWF); g.lineTo(ex, DWF); g.lineTo(ex - 300, H + 60); g.lineTo(D.x0 - 700 * open, H + 60); g.closePath(); g.fill(); g.restore(); }
@@ -1344,7 +1425,7 @@ export function drawDining(g, t, c, mood = 'party', o = {}) {
   g.drawImage(L.front, -M, -MY, LW, LH);
   if (amb) { embers(g, t, 30, 560, fire > 0.6 ? 8 : 4, 0.8); dustMotes(g, t, night ? 14 : 34, { x0: 300, x1: 1700, y0: 120, y1: 820 }, 6, night ? 0.5 : 0.9); if (!night) { const k = 0.06 + 0.03 * Math.sin(t * 3.1) * Math.sin(t * 1.3); glow(g, 960, 120, 1100, 260, '#ffd890', k); } }
   // the night grade: everything (the actors too) cools and dims away from the embers
-  if (night && o.grade !== false) { g.save(); g.globalCompositeOperation = 'multiply'; const rg = g.createRadialGradient(60, 560, 80, 200, 600, 1700); rg.addColorStop(0, '#fff2e0'); rg.addColorStop(0.3, '#d8c8c0'); rg.addColorStop(1, '#7a88a8'); g.fillStyle = rg; g.fillRect(-M, -MY, LW, LH); g.restore(); }
+  if (night && o.grade !== false) { g.save(); g.globalCompositeOperation = 'multiply'; const rg = g.createRadialGradient(60, 560, 80, 200, 600, 1700); rg.addColorStop(0, '#ffe8cc'); rg.addColorStop(0.25, '#c8b0a0'); rg.addColorStop(1, '#5a6684'); g.fillStyle = rg; g.fillRect(-M, -MY, LW, LH); g.restore(); }
   if (o.after) o.after(g);
 }
 export function embers(g, t, x, y, n = 8, k = 1, seed = 7) {

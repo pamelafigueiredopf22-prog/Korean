@@ -88,6 +88,18 @@ seg('safe in the mousehole, the bright room outside', 'hole', 'party', (g, t) =>
   actors: (g) => { country(g, t, Ho.safe[0].x, Ho.safe[0].y, Ho.s, { worry: 0.8, pant: 1 }, -1); town(g, t, Ho.safe[1].x, Ho.safe[1].y, Ho.s, { worry: 0.5 }); } }));
 seg('goodbye in the mousehole by the candle stub', 'hole', 'night', (g, t) => SC.drawHole(g, t, view(Ho.view.hug.cx, Ho.view.hug.cy, Ho.view.hug.z), 'night', {
   actors: (g) => hug(g, t, Ho.hug) }));
+// ---------------------------------------------------------------- hero framings (the sets magnified: mice ~30% of the frame)
+const V = (v) => view(v.cx, v.cy, v.z);
+seg('hero: the doorstep and the green door', 'country', 'morning', (g, t) => SC.drawCountry(g, t, V(Co.view.door), 'morning', { door: 1, puff: 0.4,
+  actors: (g) => { country(g, t, Co.doorstep.x, Co.doorstep.y, Co.s, { wave: 1, delight: 0.6 }, -1); town(g, t, 760, Co.walkY(760), Co.s, { bow: 1 }); } }));
+seg('hero: gathering blackberries', 'country', 'late', (g, t) => SC.drawCountry(g, t, V(Co.view.berries), 'late', {
+  actors: (g) => { country(g, t, Co.pick.x - 70, Co.walkY(Co.pick.x - 70), Co.s, { delight: 0.8 }, -1); town(g, t, Co.pick.x + 140, Co.walkY(Co.pick.x + 140), Co.s, { eat: 1 }); } }));
+seg('hero: her return at moonrise', 'country', 'evening', (g, t) => SC.drawCountry(g, t, V(Co.view.moon), 'evening', { door: 0.25,
+  actors: (g) => country(g, t, 760, Co.walkY(760), Co.s, { walk: t * 2.4, walkAmt: 1, happy: 0.5 }) }));
+seg('hero: creeping to the crack', 'town', 'night', (g, t) => SC.drawTown(g, t, V(Tw.view.crack), 'night', {
+  actors: (g) => { town(g, t, 900, Tw.creep.y, Tw.s, { walk: t * 2, walkAmt: 0.6, worry: 0.3 }); country(g, t, 1110, Tw.creep.y, Tw.s, { walk: t * 2, walkAmt: 0.6, worry: 0.6 }); } }));
+seg('hero: nose to nose at dawn', 'town', 'dawn', (g, t) => SC.drawTown(g, t, V(Tw.view.hug), 'dawn', { actors: (g) => hug(g, t, Tw.hug[0]) }));
+seg('hero: in the cabbage basket', 'journey', 'day', (g, t) => SC.drawJourney(g, t, V(Jo.view.basket), 'day', { actors: (g) => riders(g, t) }));
 // ---------------------------------------------------------------- dispatch
 window.SEGS = SEGS;
 function draw(g, t) {
