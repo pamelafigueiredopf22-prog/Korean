@@ -252,6 +252,10 @@ export function drawProp(g, name, x, y, s = 1, o = {}) {
   } else if (name === 'grape') {
     g.beginPath(); g.arc(0, 0, 7, 0, TAU); g.fillStyle = '#9ab85a'; g.fill(); g.save(); g.clip(); pool(g, -2, -2, 5, 5, '#e6f0b0', 0.7); pool(g, 3, 4, 6, 5, '#5a7a2a', 0.4); g.restore(); inkS();
     g.strokeStyle = '#7a6a3a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, -7); g.lineTo(1, -11); g.stroke();
+  } else if (name === 'grapePurple') { // a purple grape, as the bowl's (an oval with ink and a highlight)
+    g.beginPath(); g.ellipse(0, 0, 6.4, 7.6, 0, 0, TAU); g.fillStyle = '#7a4a8a'; g.fill(); g.save(); g.clip(); pool(g, -2, -2, 4, 5, '#b080c0', 0.5); pool(g, 3, 4, 5, 4, '#4a2a5a', 0.45); g.restore();
+    g.strokeStyle = rgba(INK, 0.4); g.lineWidth = 1; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(-2, -3, 1.8, 0, TAU); g.fill();
+    g.strokeStyle = '#7a6a3a'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, -7.6); g.lineTo(1, -11); g.stroke();
   } else if (name === 'leaf') { // a clean green leaf with supper on it: barley, two shiny acorns, the plumpest blackberry
     const L = smooth([[-34, 0], [-14, -7], [16, -6], [36, -1], [16, 6], [-14, 7]]);
     wash(g, L, { color: '#7aa25a', opacity: 0.96, seed: 12, under: true }); penLine(g, L, { closed: true, w: 1.3, alpha: 0.7, color: INK });

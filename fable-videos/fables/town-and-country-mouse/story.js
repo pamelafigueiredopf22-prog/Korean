@@ -8,12 +8,13 @@
 // by exactly gait phase x stride x scale), so feet stay planted. Mouths follow the voice envelopes (country c*, town t*).
 // Beat times were measured from the voice envelopes (build/town-and-country-mouse/timeline.json, 24 Hz speech runs).
 // The mice are framed with the sets' hero views (mice ~25-35% of the frame), the ground kept above the caption band.
-import { W, H, canvas, clamp, lerp, span, ease } from '../../engine/watercolor.js';
+import { W, H, canvas, clamp, lerp, span, ease, rgba } from '../../engine/watercolor.js';
 import { cam, makeStage } from '../../engine/stage.js';
 import { makeCousin3, walkRest, drawProp, tumbleOffset } from '../../engine/characters/cousins3.js';
 import { makePuppy3, skidX } from '../../engine/characters/puppy3.js';
 import { makeMarmalade3, walkRest as catRest, HOP, CUSHION } from '../../engine/characters/marmalade3.js';
 import { drawCushion } from '../../engine/characters/cat3.js';
+import { INK } from '../../engine/characters/kit.js';
 import * as SC from './scene.js';
 const { view, COUNTRY: CO, BURROW: BU, JOURNEY: JO, TOWN: TW, DINING: DN, TABLE: TB, HOLE: HO } = SC;
 
@@ -333,6 +334,7 @@ const shotHoleWide = (g, t) => { S.paperBg(g); SC.drawDining(g, t, camPath(t, vi
 // ================================================================ THE FEAST ON THE TABLETOP (s5, s6 start, s7): 134.3 .. 231
 const TY = TB.floorY;
 // ---- 134.3 .. 160.8: wonder; c04; t03
+const HIM_TX = 985;                                          // he stands right of the little cake stand
 const herFeast = {
   pose: (t) => ({ t, smile: 0.9, delight: 0.9 * hold(t, 134.4, 147.8, 0.6) + hold(t, 148.6, 153.8, 0.3), eyeBig: 0.6 * hold(t, 134.4, 153.8, 0.6),
     headTurn: 0.45, point: hold(t, 138.2, 139.3, 0.25) + 0.9 * hold(t, 139.8, 140.9, 0.25), pointUp: t < 139.6 ? 0 : 1,
@@ -343,7 +345,7 @@ const himFeast = {
   pose: (t) => ({ t, smile: 0.85, pocketBerry: 1, sniffy: 0.2, headTurn: 0.35, present: 0.8 * hold(t, 142.4, 146.4, 0.4) + hold(t, 154.4, 157.0, 0.35),
     point: hold(t, 157.1, 158.7, 0.25), happy: hold(t, 159.4, 160.7, 0.25), headTilt: 0.2 * hold(t, 159.4, 160.7, 0.25), delight: 0.5 * hold(t, 134.4, 141.0, 0.5),
     mouth: tTalk(t) }),
-  root: () => ({ x: 900, y: TY + 4, s: TB.s, face: 1 }),
+  root: () => ({ x: HIM_TX, y: TY + 4, s: TB.s, face: 1 }),
 };
 // ---- 160.8 .. 167.3: she steps to the cake stand, takes an iced cake and one BIG bite; "but just then..."
 const CW = { w: [160.9, 161.7] };
@@ -362,7 +364,7 @@ const herCake = {
 const himCake = {
   pose: (t) => ({ t, smile: 0.85, pocketBerry: 1, happy: hold(t, 159.4, 160.7, 0.25), headTilt: 0.2 * hold(t, 159.4, 160.7, 0.25), delight: 0.6 * hold(t, 163.3, 164.9, 0.3),
     surprise: hold(t, 165.2, 168, 0.2), listen: hold(t, 165.6, 168, 0.3), headTurn: 0.3 - 0.25 * hold(t, 165.3, 168, 0.3), mouth: tTalk(t) }),
-  root: () => ({ x: 900, y: TY + 4, s: TB.s, face: 1 }),
+  root: () => ({ x: HIM_TX, y: TY + 4, s: TB.s, face: 1 }),
 };
 // ---- 178.0 .. 181.6: "The cat! Quick, cousin, into the mousehole!" (both facing left, toward the table's edge)
 const CAKE_DROP = [180.45, 180.85];
@@ -378,18 +380,18 @@ const himQuick = {
   pose: (t) => { const d = travel(t, OFFT[0] - 0.1, OFFT[1] + 0.5, 260, 0.4, 0);
     return { t, pocketBerry: 1, startle: hold(t, 178.1, 178.9, 0.15), point: hold(t, 178.4, 179.5, 0.25), worry: 0.8 * sm(t, 179.2, 179.6), wave: hold(t, 179.7, 180.7, 0.25),
       eyeBig: 0.5, headTurn: 0.4, mouth: tTalk(t), walk: d / R.T.STRIDE, walkAmt: sm(t, OFFT[0] - 0.2, OFFT[0]), scurry: sm(t, OFFT[0] - 0.2, OFFT[0]) }; },
-  root: (t) => ({ x: 900 - travel(t, OFFT[0] - 0.1, OFFT[1] + 0.5, 260, 0.4, 0) * TB.s, y: TY + 4, s: TB.s, face: 1 }),
+  root: (t) => ({ x: HIM_TX - travel(t, OFFT[0] - 0.1, OFFT[1] + 0.5, 340, 0.4, 0) * TB.s, y: TY + 4, s: TB.s, face: 1 }),
 };
 // ---- 204.0 .. 209.5: back on the table: she nibbles one grape ... woof, woof!
-const GR = { c: [204.0, 204.9, 1340], t: [204.0, 204.9, 760] };
+const GR = { c: [204.0, 204.9, 1150], t: [204.0, 204.9, 880] };   // he stops right of the little cake stand
 const GRAPE_DROP = [208.45, 208.95];
 let GRAPE0 = null, GRAPE_REST = { x: 1180, y: TY - 4 };
 const herGrape = {
   pose: (t) => { const d = travel(t, GR.c[0], GR.c[1], 100 / TB.s, 0, 0.45);
     return { t, walk: d / R.C.STRIDE, walkAmt: gaitAmt(t, GR.c[0], GR.c[1], 0.2), crouch: 0.3 * (1 - sm(t, 204.7, 205.2)), crumbs: 1, smile: 0.85, headTurn: 0.35,
-      point: hold(t, 205.0, 205.45, 0.2), pointUp: 1, gaze: 0.5 * hold(t, 204.9, 205.5, 0.2), eat: sm(t, 205.45, 205.7) * (1 - sm(t, GRAPE_DROP[0] - 0.05, GRAPE_DROP[0] + 0.1)), prop: 'grape',
+      point: hold(t, 205.0, 205.45, 0.2), pointUp: 1, gaze: 0.5 * hold(t, 204.9, 205.5, 0.2), eat: sm(t, 205.45, 205.7) * (1 - sm(t, GRAPE_DROP[0] - 0.05, GRAPE_DROP[0] + 0.1)), prop: 'grapePurple',
       happy: 0.5 * hold(t, 206.0, 207.9, 0.3), startle: hold(t, 208.38, 209.2, 0.12), eyeBig: 0.7 * sm(t, 208.4, 208.6), worry: 0.6 * sm(t, 208.9, 209.3) }; },
-  root: (t) => ({ x: GR.c[2] - travel(t, GR.c[0], GR.c[1], 100 / TB.s, 0, 0.45) * TB.s, y: TY + 2, s: TB.s, face: 1 }),
+  root: (t) => ({ x: GR.c[2] + travel(t, GR.c[0], GR.c[1], 100 / TB.s, 0, 0.45) * TB.s, y: TY + 2, s: TB.s, face: -1 }),
 };
 const himGrape = {
   pose: (t) => { const d = travel(t, GR.t[0], GR.t[1], 100 / TB.s, 0, 0.45);
@@ -402,7 +404,7 @@ const jellyA = (t) => (t < 217.75 ? 0.12 : 0.12 + 0.95 * Math.max(0, 1 - (t - 21
 const herJelly = { pose: (t) => ({ t, crumbs: 1, smile: 0.2, surprise: 0.8, eyeBig: 0.7, worry: 0.6, cower: 0.4 * hold(t, 219.5, 222.5, 0.5), headRoll: 0.08 * Math.sin(t * 9) * span(t, 217.8, 218.2) * (1 - span(t, 221, 222.5)), headTurn: 0.4 }),
   root: () => ({ x: 1240, y: TY + 2, s: TB.s, face: 1 }) };
 const himJelly = { pose: (t) => ({ t, pocketBerry: 1, smile: 0.2, surprise: 0.9, eyeBig: 0.7, startle: 0.5 * hold(t, 218.0, 218.8, 0.2), headRoll: -0.08 * Math.sin(t * 9 + 1) * span(t, 217.8, 218.2) * (1 - span(t, 221, 222.5)), headTurn: 0.4 }),
-  root: () => ({ x: 860, y: TY + 4, s: TB.s, face: -1 }) };
+  root: () => ({ x: 980, y: TY + 4, s: TB.s, face: -1 }) };
 // ---- 224.1 .. 240.5: she scurries to the teacup and hops in; just her pink nose peeping out; "Wait for me!" she hops out
 const CUP = TB.cup;
 const TC = { run: [224.15, 224.9, 1240, 1400], hop: [224.95, 225.65], peep: [225.55, 226.1], sink: [226.0, 226.8], up: [238.95, 239.3], out: [239.65, 240.3] };
@@ -450,7 +452,7 @@ function tableShot(camf, castf, o = {}) {
         if (t >= CAKE_DROP[0] && t < 260) { const u = ease(clamp((t - CAKE_DROP[0]) / (CAKE_DROP[1] - CAKE_DROP[0]))), p = t < CAKE_DROP[1] ? arcLerp(CAKE0, CAKE_REST, u, -6) : CAKE_REST;
           L.push(propItem(t < CAKE_DROP[1] ? 1e4 : CAKE_REST.y, (hh) => propAt(hh, 'cakeBitten', p, 1.25 * TB.s, 1))); }
         if (t >= GRAPE_DROP[0] && t < 260) { const u = clamp((t - GRAPE_DROP[0]) / (GRAPE_DROP[1] - GRAPE_DROP[0])), p = t < GRAPE_DROP[1] ? { x: lerp(GRAPE0.x, GRAPE_REST.x, u), y: lerp(GRAPE0.y, GRAPE_REST.y, u * u) } : GRAPE_REST;
-          L.push(propItem(t < GRAPE_DROP[1] ? 1e4 : GRAPE_REST.y, (hh) => propAt(hh, 'grape', p, 1.2 * TB.s, 1))); }
+          L.push(propItem(t < GRAPE_DROP[1] ? 1e4 : GRAPE_REST.y, (hh) => propAt(hh, 'grapePurple', p, 1.2 * TB.s, 1))); }
         L.push(propItem(TZ_BASE_C, (hh) => cakeTazza(hh, t)), propItem(TZ_BASE_G, (hh) => grapeTazza(hh, t)));
         drawCast(h, L);
         TK_CAKE.draw(h, t); TK_GRAPE.draw(h, t);
@@ -461,19 +463,31 @@ function tableShot(camf, castf, o = {}) {
 // the front one). Each stands where the reaching paw meets its prop (TK_*.src), a little behind the mouse.
 const TZ_BASE_C = TY - 24, TZ_BASE_G = TY - 30;
 function cakeTazza(g, t) {
-  const b = TK_CAKE.src, top = b.y + 12, dir = -TK_CAKE.face, w = 30 * TB.s;   // the other cakes lie further along her reach
-  SC.drawTazza(g, b.x + dir * w, TZ_BASE_C, top, 66 * TB.s);
+  const b = TK_CAKE.src, top = b.y + 12, dir = -TK_CAKE.face, w = 26 * TB.s;   // the other cakes lie further along her reach
+  SC.drawTazza(g, b.x + dir * w, TZ_BASE_C, top, 52 * TB.s);
   for (const k of [2, 1]) propAt(g, 'cake', { x: b.x + dir * w * k, y: b.y - 2 * (k % 2) }, TK_CAKE.s, 1);
   if (t < TK_CAKE.tc) propAt(g, 'cake', b, TK_CAKE.s, 1);
 }
+// a small real bunch lying on the stand, as the bowl's grapes (purple and green ovals in varied sizes, ink, a highlight):
+// a tapering cone from the stem end (a little stem and one leaf) down to the tip by her paw, where the purple one she
+// takes sits
+const BUNCH = (() => { const r = (i) => (Math.sin(i * 12.9898) * 43758.5453) % 1, a = Math.abs, out = [];
+  // [along (grape widths from the tip), up (rows), purple?] back rows first
+  const rows = [[2, [3.6, 4.6]], [1, [2.2, 3.2, 4.2, 5.0]], [0, [1, 2, 3, 4, 5, 5.8]]];
+  let i = 0; for (const [up, xs] of rows) for (const k of xs) { i++; out.push({ k: k + 0.2 * (a(r(i)) - 0.5), up, rx: 6 + 1.6 * a(r(i + 7)), ry: 7.2 + 1.8 * a(r(i + 13)), purple: a(r(i + 29)) < 0.55, rot: 0.4 * (a(r(i + 3)) - 0.5) }); }
+  return out; })();
 function grapeTazza(g, t) {
-  const b = TK_GRAPE.src, top = b.y + 7, dir = -TK_GRAPE.face, d = 15 * TB.s;   // the sprig heaps away from her paw
-  SC.drawTazza(g, b.x + dir * 3 * d, TZ_BASE_G, top, 62 * TB.s, 6240);
-  g.save(); g.strokeStyle = '#7a6a3a'; g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(b.x + dir * 3 * d, b.y - 30); g.quadraticCurveTo(b.x + dir * 3.6 * d, b.y - 44, b.x + dir * 4.4 * d, b.y - 46); g.stroke(); g.restore();
-  for (const k of [2.5, 3.5]) propAt(g, 'grape', { x: b.x + dir * k * d, y: b.y - 25 }, TK_GRAPE.s, 1);
-  for (const k of [1.5, 2.5, 3.5, 4.5]) propAt(g, 'grape', { x: b.x + dir * k * d, y: b.y - 12 }, TK_GRAPE.s, 1);
-  for (const k of [5, 4, 3, 2, 1]) propAt(g, 'grape', { x: b.x + dir * k * d, y: b.y + 1 }, TK_GRAPE.s, 1);
-  if (t < TK_GRAPE.tc) propAt(g, 'grape', b, TK_GRAPE.s, 1);
+  const b = TK_GRAPE.src, s = TK_GRAPE.s, top = b.y + 7.6 * s, dir = -TK_GRAPE.face, d = 12.5 * s;   // the bunch lies away from her paw
+  SC.drawTazza(g, b.x + dir * 3.2 * d, TZ_BASE_G, top, 52 * TB.s, 6240);
+  const sx = b.x + dir * 6.6 * d, sy = b.y - 30 * s;
+  // the leaf, then the stem
+  g.save(); g.translate(sx + dir * 6, sy + 4); g.rotate(dir * 0.5); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(dir * 14, -16, dir * 30, -4); g.quadraticCurveTo(dir * 16, 10, 0, 0);
+  g.fillStyle = '#6a9a48'; g.fill(); g.strokeStyle = rgba(INK, 0.55); g.lineWidth = 1.2; g.stroke(); g.beginPath(); g.moveTo(0, 0); g.lineTo(dir * 26, -4); g.strokeStyle = 'rgba(60,90,40,0.6)'; g.lineWidth = 0.9; g.stroke(); g.restore();
+  g.save(); g.strokeStyle = '#7a6a3a'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(b.x + dir * 4.6 * d, b.y - 20 * s); g.quadraticCurveTo(sx, sy + 6, sx + dir * 4, sy - 6); g.stroke(); g.restore();
+  for (const q of BUNCH) { const x = b.x + dir * q.k * d, y = b.y - q.up * 10 * s; g.save(); g.translate(x, y); g.rotate(q.rot);
+    g.beginPath(); g.ellipse(0, 0, q.rx * s / 1.2, q.ry * s / 1.2, 0, 0, Math.PI * 2); g.fillStyle = q.purple ? '#7a4a8a' : '#94a84a'; g.fill(); g.strokeStyle = rgba(INK, 0.4); g.lineWidth = 1; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.arc(-q.rx * 0.3, -q.ry * 0.32, 3.2, 0, Math.PI * 2); g.fill(); g.restore(); }
+  if (t < TK_GRAPE.tc) propAt(g, 'grapePurple', b, s, 1);
 }
 const shotFeast = tableShot(cams(view(960, 540, 1.0), [[136.0, 138.0, view(900, 560, 1.12)], [138.1, 139.5, view(600, 600, 1.45)], [139.6, 141.1, view(760, 560, 1.45)],
   [141.2, 142.3, view(1180, 560, 1.45)], [142.4, 144.2, HV(TB.view.jelly)], [144.5, 147.9, view(1260, 620, 1.4)],
@@ -773,13 +787,13 @@ window.FABLE = {
       TG_D = wdist((44 + (p0.x - tgt) / BS) * BS, BS, R.T.STRIDE); }
     TK_GRAIN = makeTake(R.T, himSup, 66.4, 'grain', TG.tc, 1.9 * BS, -0.4);
     TK_BERRY = makeTake(R.T, himLeave, 107.5, 'blackberry', 110.7, CO.s);
-    TK_CAKE = makeTake(R.C, herCake, 160.7, 'cake', 162.0, 1.25 * TB.s); TK_GRAPE = makeTake(R.C, herGrape, 203.9, 'grape', 205.25, 1.2 * TB.s);
+    TK_CAKE = makeTake(R.C, herCake, 160.7, 'cake', 162.0, 1.25 * TB.s); TK_GRAPE = makeTake(R.C, herGrape, 203.9, 'grapePurple', 205.25, 1.2 * TB.s);
     // free props' keyframes, from the rigs' own hands
     LEAF0 = R.C.propAt(herSup.pose, PL[0] - 0.02, oOf(herSup, PL[0] - 0.02, 66.4)) || { x: 600, y: 720 };
     CAKE0 = R.C.propAt(herQuick.pose, CAKE_DROP[0] - 0.02, oOf(herQuick, CAKE_DROP[0] - 0.02, 177.9)) || { x: 700, y: 720 };
     CAKE_REST = { x: CAKE0.x - 30, y: TY - 8 };
     GRAPE0 = R.C.propAt(herGrape.pose, GRAPE_DROP[0] - 0.08, oOf(herGrape, GRAPE_DROP[0] - 0.08, 203.9)) || { x: 1200, y: 700 };
-    GRAPE_REST = { x: GRAPE0.x - 40, y: TY - 4 };
+    GRAPE_REST = { x: GRAPE0.x + 26, y: TY - 4 };
     // the mice reach the floor off frame and scurry in at floor level from the right (the way they ran on the cloth)
     RUN1T = floorRun(R.T, { x: 1830, y: 846, t: 181.65 }, 181.7, 184.2, 184.3, { pocket: 1, keep: 1.02, side: 1 });
     RUN1C = floorRun(R.C, { x: 1900, y: 856, t: 181.85 }, 181.9, 184.7, 184.85, { crumbs: 1, keep: 1.02, side: 1 });
