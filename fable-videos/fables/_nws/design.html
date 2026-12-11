@@ -1,0 +1,125 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// The North Wind and the Sun: character design gate, round 1 (stills only, no rigs yet):
+//   PAGE='design.html?s=wind' node tools/render.js _nws --stills 0      (needs build/_nws/timeline.json: {"duration":5,"lines":[]})
+//     s = wind | sun | traveller | biscuit | scale
+//   -> build/_nws/stills/t000000.jpg  (copy to build/north-wind-and-sun/design/nws-<s>.jpg)
+import { paper, wash, pool, smooth, penLine, rgba, shade, tint, fluffy, ellipse, path } from '../../engine/watercolor.js';
+import { makeWind, makeSun } from '../../engine/characters/sky.js';
+import { makeTraveller } from '../../engine/characters/traveller.js';
+import { makePuppy3 } from '../../engine/characters/puppy3.js';
+import { WIND, drawWind } from './wind.js';
+import { SUN, drawSun } from './sun.js';
+import { TRAV, drawTraveller, drawHat } from './traveller.js';
+import { DOG, drawDog } from './biscuit.js';
+import { form, curlPuff } from './paint.js';
+const SHEET = new URLSearchParams(location.search).get('s') || 'wind';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const label = (s, x, y, size = 24, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
+const at = (x, y, s, fn, face = 1) => { g.save(); g.translate(x, y); g.scale(face * s, s); fn(); g.restore(); };
+const hrule = (y, x0 = 20, x1 = 1900) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.22)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const box = (x, y, w, h, fn, bg, a = 0.25) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); if (bg) bg(x, y, w, h); fn(); g.restore(); g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+const wrap = (txt, x, y, w, size, col) => { g.save(); g.font = `italic ${size}px Fell, serif`; let line = '', yy = y; for (const wd of txt.split(' ')) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { label(line, x, yy, size, 'left', col); line = wd; yy += size * 1.25; } else line = t; } if (line) label(line, x, yy, size, 'left', col); g.restore(); };
+const grad = (stops) => (x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); stops.forEach(([u, c]) => gr.addColorStop(u, c)); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+const NIGHT = grad([[0, '#28314f'], [1, '#46507a']]), DUSK = grad([[0, '#e9b9a8'], [0.6, '#f3d3a0'], [1, '#f6e2b8']]), DAY = grad([[0, '#bcd3ea'], [1, '#e6eef4']]);
+const KEYS = ['A', 'B', 'C'];
+let OLD = {};
+// one row per option: the name and note at the left, then the poses
+function rows(title, OPT, fn) {
+  label(title, 960, 36, 25);
+  KEYS.forEach((k, i) => {
+    const y0 = 56 + i * 340;
+    if (i) hrule(y0 - 6);
+    label(OPT[k].name, 24, y0 + 40, 26, 'left'); wrap(OPT[k].note, 24, y0 + 74, 280, 17, '#6a5848');
+    fn(k, OPT[k], y0);
+  });
+}
+function windSheet() {
+  rows('The North Wind: three options  ·  puff and blow, a big laugh, flopped on a cloud, sheepish, humming at night', WIND, (k, O, y0) => {
+    const S = 0.8, cy = y0 + 150;
+    box(320, y0 + 10, 430, 315, () => at(640, cy, S, () => drawWind(g, O, { pose: 'puff', arms: 'blow' })), DAY);
+    box(760, y0 + 10, 250, 315, () => at(875, cy, S, () => drawWind(g, O, { pose: 'laugh', arms: 'tummy' })));
+    box(1020, y0 + 10, 330, 315, () => at(1170, cy - 20, 0.68, () => drawWind(g, O, { pose: 'flop', arms: 'spread' })));
+    box(1360, y0 + 10, 250, 315, () => at(1480, cy, S, () => drawWind(g, O, { pose: 'sheepish', arms: 'scratch' })));
+    box(1620, y0 + 10, 280, 315, () => at(1770, cy, S, () => drawWind(g, O, { pose: 'hum' })), NIGHT);
+    if (k === 'A') ['puff and blow', 'laughing', 'flopped on a cloud', 'sheepish', 'humming at night'].forEach((s, j) => label(s, [535, 885, 1185, 1485, 1760][j], y0 + 318, 17, 'center', j === 4 ? '#f3e8d0' : '#4a3a2c'));
+  });
+}
+function sunSheet() {
+  rows('The Sun: three options  ·  "Good morning, Wind", shining gently, peeping out from behind a cloud, setting sleepily behind the hills', SUN, (k, O, y0) => {
+    const S = 0.72, cy = y0 + 165;
+    box(320, y0 + 10, 380, 315, () => at(510, cy, S, () => drawSun(g, O, { pose: 'talk' })), DAY);
+    box(710, y0 + 10, 380, 315, () => at(900, cy, S, () => drawSun(g, O, { pose: 'shine' })), DAY);
+    box(1100, y0 + 10, 380, 315, () => { at(1240, cy - 20, S, () => drawSun(g, O, { pose: 'smile' })); at(1390, cy + 75, 1, () => cloud(0, 0, 150, 70, 5)); at(1200, cy + 130, 1, () => cloud(0, 0, 100, 40, 6)); }, DAY);
+    box(1490, y0 + 10, 410, 315, () => { at(1695, y0 + 205, S, () => drawSun(g, O, { pose: 'sleepy' })); hills(1490, y0 + 10, 410, 315, 0.82); }, DUSK);
+    if (k === 'A') ['"Good morning, Wind"', 'shining gently', 'peeping from a cloud', 'setting sleepily'].forEach((s, j) => label(s, [510, 900, 1290, 1695][j], y0 + 318, 17));
+  });
+}
+function cloud(x, y, rx, ry, sd) { form(g, fluffy(x, y, rx, ry, 9, 0.22, sd), '#f2f4f8', { base: '#f8f9fb', sh: 0.25, shw: 30, dx: 0, dy: 14, shCol: '#9aa6c0', inkCol: '#5a5a72', inkA: 0.6, seed: sd }); }
+function hills(x, y, w, h, t = 0.66) {
+  form(g, smooth([[x - 20, y + h + 20], [x - 20, y + h * t], [x + w * 0.3, y + h * (t - 0.04)], [x + w * 0.62, y + h * (t + 0.03)], [x + w + 20, y + h * (t - 0.03)], [x + w + 20, y + h + 20]]), '#8a9a6a', { base: '#9aa878', sh: 0.2, inkA: 0.5, seed: 3 });
+  form(g, smooth([[x - 20, y + h + 20], [x - 20, y + h * (t + 0.12)], [x + w * 0.45, y + h * (t + 0.1)], [x + w + 20, y + h * (t + 0.15)], [x + w + 20, y + h + 20]]), '#6f8456', { base: '#7a8c60', sh: 0.2, inkA: 0.5, seed: 4 });
+}
+function travSheet() {
+  rows('The traveller: three options  ·  "Come on, Biscuit!", holding on in the wind (scarf up to his nose, hat blown off), coat off under the apple tree', TRAV, (k, O, y0) => {
+    const S = 0.8, gy = y0 + 300;
+    box(320, y0 + 10, 400, 315, () => { ground(330, 710, gy); at(510, gy, S, () => { shadow(0, 0, 70); drawTraveller(g, O, { pose: 'walk', mouth: 'talk' }); }); }, DAY);
+    box(730, y0 + 10, 560, 315, () => { ground(740, 1280, gy); windLines(760, y0 + 60, 500); at(900, gy, S, () => { shadow(0, 0, 70); drawTraveller(g, O, { pose: 'windy' }); }); at(1150, gy - 80, 0.9, () => { g.rotate(2.4); drawHat(g, O); }); }, DAY);
+    box(1300, y0 + 10, 600, 315, () => { tree(1760, gy); ground(1310, 1890, gy); at(1600, gy, S, () => drawTraveller(g, O, { pose: 'sit' })); });
+    if (k === 'A') { ['walking: "Come on, Biscuit!"', 'the North Wind blows', 'coat off, sharing an apple'].forEach((s, j) => label(s, [520, 1010, 1600][j], y0 + 318, 17));
+      label('old draft (for comparison):', 24, y0 + 150, 16, 'left', '#6a5848'); at(150, y0 + 318, 0.5, () => OLD.trav.draw(g, { t: 0, walk: 0.25 }), 1); }
+  });
+}
+const shadow = (x, y, w) => pool(g, x, y + 2, w, 12, '#2a1e12', 0.28);
+function windLines(x, y, w) { for (let k = 0; k < 4; k++) { const yy = y + k * 45, pts = []; for (let i = 0; i <= 10; i++) pts.push([x + i * w / 10, yy + Math.sin(i * 0.9 + k) * 6]); penLine(g, pts, { color: '#8a9ab8', w: 2, alpha: 0.45 }); } }
+function tree(x, gy) {
+  form(g, smooth([[x - 40, gy + 6], [x - 26, gy - 120], [x - 30, gy - 230], [x + 30, gy - 230], [x + 24, gy - 120], [x + 44, gy + 6]]), '#7a5a40', { base: '#8a6a4e', sh: 0.35, shw: 20, seed: 9 });
+  form(g, fluffy(x - 60, gy - 300, 240, 110, 12, 0.2, 11), '#7f9e5a', { base: '#9ab478', sh: 0.3, shw: 40, dy: 20, seed: 12 });
+  for (const [ax, ay] of [[-150, -270], [-60, -230], [40, -280], [110, -240]]) { g.save(); g.fillStyle = '#c8402f'; g.beginPath(); g.arc(x + ax, gy + ay, 9, 0, 7); g.fill(); g.restore(); }
+}
+function dogSheet() {
+  rows('Biscuit, the little dog (one ear up, one ear down): three options  ·  chasing the tumbling hat, sitting for his share of the apple, asleep by the fire, face', DOG, (k, O, y0) => {
+    const S = 1.55, gy = y0 + 290;
+    box(320, y0 + 10, 470, 315, () => { ground(330, 780, gy); windLines(340, y0 + 50, 420); at(660, gy, S, () => { shadow(0, 0, 70); drawDog(g, O, { pose: 'trot', pant: 1 }); }); at(420, gy - 40, 0.75, () => { g.rotate(-0.9); drawHat(g, {}); }); }, DAY);
+    box(800, y0 + 10, 340, 315, () => { ground(810, 1130, gy); at(1000, gy, S, () => { shadow(0, 0, 60); drawDog(g, O, { pose: 'sit', happy: 1 }); }); apple(880, gy - 8); });
+    box(1150, y0 + 10, 450, 315, () => { hearth(1150, y0 + 10, 450, 315, gy); at(1440, gy - 4, S, () => drawDog(g, O, { pose: 'sleep' })); }, EVE);
+    box(1610, y0 + 10, 290, 315, () => at(1775, y0 + 170, 1, () => drawDog(g, O, { pose: 'head' })));
+    if (k === 'A') ['chasing the tumbling hat', 'sitting for his share', 'asleep by the fire', 'face'].forEach((s, j) => label(s, [555, 970, 1375, 1755][j], y0 + 318, 17, 'center', j === 2 ? '#f3e8d0' : '#4a3a2c'));
+    if (k === 'A') { label('NOT this: puppy3 (Town Mouse):', 24, y0 + 190, 15, 'left', '#6a5848'); at(150, y0 + 318, 0.33, () => OLD.pup.draw(g, { t: 0, noBlink: true })); }
+  });
+}
+const EVE = grad([[0, '#4a3a3a'], [1, '#6a4a3a']]);
+function hearth(x, y, w, h, gy) {
+  // a cosy stone fireplace with logs and soft round flames, a rag rug in front
+  pool(g, x + 70, gy - 70, 220, 150, '#f0a040', 0.5);
+  form(g, smooth([[x - 10, gy + 30], [x - 10, gy - 200], [x + 150, gy - 200], [x + 150, gy + 30]]), '#a09080', { base: '#b0a090', sh: 0.25, seed: 3 });
+  form(g, smooth([[x + 20, gy + 2], [x + 20, gy - 110], [x + 70, gy - 140], [x + 120, gy - 110], [x + 120, gy + 2]]), '#3a2a22', { base: '#3a2a22', sh: 0, seed: 4 });
+  pool(g, x + 70, gy - 30, 60, 50, '#f8b050', 0.7);
+  for (const [fx, fh, c] of [[x + 50, 60, '#e8742e'], [x + 72, 80, '#f0a040'], [x + 92, 56, '#e8742e'], [x + 72, 44, '#f8d878']]) form(g, smooth([[fx - 16, gy - 16], [fx - 12, gy - 16 - fh * 0.45], [fx - 2, gy - 16 - fh * 0.85], [fx + 4, gy - 16 - fh], [fx + 6, gy - 16 - fh * 0.6], [fx + 16, gy - 16 - fh * 0.3], [fx + 14, gy - 16]]), c, { sh: 0, inkA: 0.35, w: 1.3, seed: fh });
+  for (const [lx, a] of [[x + 56, 0.15], [x + 86, -0.15]]) { g.save(); g.translate(lx, gy - 12); g.rotate(a); form(g, smooth([[-26, -7], [26, -7], [28, 7], [-26, 7]]), '#7a5236', { sh: 0.2, w: 1.6, seed: 6 }); g.restore(); }
+  form(g, smooth([[x + 130, gy + 16], [x + 140, gy - 8], [x + w - 20, gy - 10], [x + w + 10, gy + 14]]), '#a8503a', { sh: 0.2, seed: 5, paint: () => { for (let k = 0; k < 6; k++) penLine(g, [[x + 160 + k * 45, gy - 6], [x + 160 + k * 45, gy + 10]], { color: '#e0c090', w: 2, alpha: 0.5 }); } });
+}
+function apple(x, y) { form(g, smooth([[x - 12, y], [x - 9, y - 10], [x, y - 12], [x + 9, y - 10], [x + 12, y], [x + 6, y + 10], [x, y + 11], [x - 7, y + 10]]), '#c83a30', { base: '#d8584a', sh: 0.3, shw: 6, w: 1.6, seed: 7 }); penLine(g, [[x, y - 11], [x + 2, y - 18]], { color: '#5a3a20', w: 2, alpha: 0.9 }); }
+function scaleSheet() {
+  // the cast together at scale: a sky, rolling hills and the winding road (the Sun and the Wind are sky-sized faces)
+  DAY(0, 0, 1920, 1080);
+  hills(0, 0, 1920, 1080, 0.62);
+  form(g, smooth([[700, 1100], [820, 900], [980, 800], [1250, 735], [1500, 700], [1560, 704], [1300, 760], [1120, 850], [1010, 960], [960, 1100]]), '#d8c49a', { base: '#e2d0a8', sh: 0.15, inkA: 0.4, seed: 8 });
+  at(330, 250, 1.0, () => drawSun(g, SUN.A, { pose: 'smile' }));
+  at(1560, 250, 0.95, () => drawWind(g, WIND.A, { pose: 'puff' }));
+  const gy = 960;
+  at(1030, gy, 1.0, () => { shadow(0, 0, 80); drawTraveller(g, TRAV.A, { pose: 'walk', mouth: 'talk' }); });
+  at(860, gy + 8, 0.75, () => { shadow(0, 0, 60); drawDog(g, DOG.A, { pose: 'trot', pant: 1 }); });
+  g.save(); g.fillStyle = 'rgba(251,244,230,0.8)'; g.fillRect(0, 1010, 1920, 70); g.restore();
+  label('Scale: the cast together (options A shown; any option swaps in)  ·  Sun face R ~100, Wind face R ~100 + beard, traveller ~300 to his hat, Biscuit ~110 to his ear tip (his sheet is drawn at 150)', 960, 1052, 22);
+}
+window.FABLE = {
+  setup: async () => { if (SHEET === 'traveller') OLD.trav = makeTraveller(2); if (SHEET === 'biscuit') OLD.pup = makePuppy3(2); },
+  frame: () => { g.drawImage(PAPER, 0, 0); ({ wind: windSheet, sun: () => sunSheet(), traveller: () => travSheet(), biscuit: () => dogSheet(), scale: () => scaleSheet() })[SHEET](); },
+};
+const PAPER = paper();
+</script></body></html>
