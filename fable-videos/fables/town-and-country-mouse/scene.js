@@ -68,6 +68,12 @@
 //    drawCountry(..., 'night') with the burrow's round window lit (or drawBurrow 'night' + bed for the close shot).
 // GOODBYE: drawHole 'night' (as the script: "back in the mousehole ... hugged goodbye") or drawTown 'dawn' (the step,
 // the cart waiting down the lane).
+// Hero framings: COUNTRY.view.{door, berries, moon} (+ COUNTRY.pick), TOWN.view.{crack, hug}, JOURNEY.view.{basket, ride},
+// DINING.view.*, TABLE.view.*, HOLE.view.*: pass to view(cx, cy, z); layers are painted at 2x so a 2x zoom stays crisp.
+// Night grading: in the night moods (country evening/night, burrow night, town night, journey arrival, dining goodnight,
+// hole night) the actor hooks are drawn through gradeActors(g, NIGHT_GRADE.*, fn): tinted to the night with warm rim light
+// from the windows, lamps and nightlight. o.grade = false turns it off. The journey's cart-horse (hindquarters, a swishing
+// tail, plodding hind legs) stands at the left edge under the shafts.
 // Exported ambient helpers: crickets, glints, dustMotes, warmPuff, embers. Test page: fables/_tcmset/index.html.
 import { W, H, rng, canvas, pool, smooth, ellipse, fluffy, rgba, shade, tint, mix, noise1, penLine, path, ink, hatch, clamp, lerp, shadeEdge, glaze } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
