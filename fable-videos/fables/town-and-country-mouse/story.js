@@ -431,7 +431,7 @@ function drawHerCup(g, t, front) {
   const r = cupRoot(t), q = cupPose(t), inside = t > TC.hop[0] && t < TC.out[0];
   // hopping out (forward, over the front rim, landing clear of the saucer): once her feet are above the rim she is in
   // front of the cup, and stays there
-  const out = t >= TC.out[0], over = out && (t >= TC.out[1] || (r.y < CUP.rim - 12 && t > (TC.out[0] + TC.out[1]) / 2 - 0.1));
+  const out = t >= TC.out[0], over = t >= (TC.out[0] + TC.out[1]) / 2 - 0.1;   // by then (e ~0.35) her feet are ~40 px above the rim
   let B = herCup;
   if (r.peep && q.peep > 0.01) { const yy = lerp(CUP_Y, peepY(R.C, q, CUP.lip, r.s, r.face) + q.sink, q.peep); B = { pose: cupPose, root: () => ({ ...r, y: yy }) }; }
   if (!over) { g.save(); if (inside || out) inCupClip(g, inside && !!r.peep); drawRig(g, R.C, B, t, 224.0, { shadow: !inside && !out }); g.restore(); }
