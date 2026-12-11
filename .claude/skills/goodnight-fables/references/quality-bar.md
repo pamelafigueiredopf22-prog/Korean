@@ -141,3 +141,10 @@ Check for it explicitly.
 - Integrated loudness should be about −18 LUFS, with music ducking under the voices.
 - Check the runtime, subtitles and thumbnail.
 - Tell the owner exactly what you checked, and what's still imperfect.
+
+- **Characters face the way they travel** (owner, North Wind design gate: "the characters look a bit backwards"). Rigs
+  are drawn facing left but must mirror cleanly (`face: -1`), keeping stripes, spots, feathers and lopsided ears
+  consistent. A journey normally reads left to right. Heads lead the direction of travel.
+- **Legs must read as legs to a child** (same note: "legs bend wrong"). People's knees bend forward. A dog's hind
+  leg shows the knee forward at the belly line, then a short shin to a small hock; never a long back-pointing hock
+  that reads as a backwards knee. Front legs are straight columns, with a wrist bend only when the paw lifts.
