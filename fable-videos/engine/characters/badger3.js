@@ -51,11 +51,13 @@
 //        clutch      both paws hold the coat tight shut at the chest, shoulders hunched
 //        scarfWind   winding the scarf round and round (paws circling at the neck; scarfUp rises with it on its own if you
 //                    ramp scarfUp alongside)
-//        reach       the near paw reaching for the flying hat (reachX, reachY, reachZ: the target in his own units, forward
-//                    of his toes = +x, up = -y, toward us = +z; default up beside his head). Raised paws (reach, wave, wipe,
-//                    hatPull, hatOn) go up BESIDE the head with the elbow out, so the snout, eyes and mouth stay clear; for a
-//                    forward grab keep reachY below the chin (about -190)
-//        hatOn       PHASE (~1 s): the near paw brings the held hat up and puts it back on his head (hat swaps in at .6)
+//        reach       the near arm reaching FORWARD for the flying hat, roughly level, elbow a little bent, paw open past the
+//                    snout (reachX, reachY, reachZ override the target in his own units: forward = +x, up = -y, toward us = +z)
+//        (raised arms: 'come on' beckons with the NEAR forearm up in front of the snout; hatOn, hatPull and wipe use the FAR
+//         paw behind his head -- only the paw shows at the brim / temple -- so nothing ever crosses his eyes, snout or mouth.
+//         These poses lengthen the bones and lift / rotate the shoulder for the duration.)
+//        hatOn       PHASE (~1 s): the far paw takes the hat from the near one, lifts it up behind his head and settles it
+//                    on from the far side (hat swaps onto the head at .62); the near paw drops to his side
 //        hatPull     both paws pull the hat down tight on his head
 //        lean        leaning into the wind (rad, ~0.25), head down
 //        wipe        wiping his brow with the back of his near paw (wiping automatic), puffing
@@ -109,6 +111,10 @@ const BLAZE_W = [10, 13, 16, 20, 24, 26];
 const EAR = [-14, -44, 40], EAR_R = 15;
 const HAT0 = [-4, -36, 0];                              // the hat's brim centre on the head
 const SEAT_Y = -40;
+// raised-paw targets (body units): the 'come on' beckon in front of and above the snout, the forward reach for the hat, the
+// far paw on the far side of the brim / at the far temple (behind his head)
+const WAVE = [117, -236, 6], WAVE_U = 1.5, WAVE_F = 2.2, WAVE_SH = [32, -13, -10], WAVE_H = [0.5, 1, 0.2];
+const RCH = [112, -192, 30], BRIM_HI = [44, -294, -40], BRIM_F = [46, -272, -40], TEMPLE_F = [54, -242, -40];
 
 export const STRIDE = 120;
 const DUTY = 0.62, LIFT = 20;
@@ -329,7 +335,10 @@ function solve(st, dl = 0) {
     eye: v('eye'), happy: v('happy'), big: v('eyeBig'), mouth: v('mouth'), smile: v('smile'), oo: 0, tall: 0, squint: 0, lids: 0, blush: 0.5, earUp: 0, wob: 0,
     wind: clamp(v('windAmt')), wdir: v('windDir') < 0 ? -1 : 1, coat: clamp(v('coat')), open: clamp(v('coatOpen')), scarfUp: clamp(v('scarfUp')),
     hat: v('hat') > 0.5 ? 1 : 0, holdHat: clamp(v('holdHat')), holdCoat: clamp(v('holdCoat')), prop: st.prop, drag: 0,
-    hands: null, sitG: 0, sitC: 0, coatSlide: 0, coatMorph: 0, outN: 0, outF: 0, liftN: 0, sleepK: 0, hatSquash: 0 };
+    hands: null, sitG: 0, sitC: 0, coatSlide: 0, coatMorph: 0, outN: 0, outF: 0, sleepK: 0, hatSquash: 0, hatFar: 0, openN: 0,
+    // per-arm rig adjustments for raised poses: bone-length scale (u upper, f fore), shoulder offset (lift / protract) and elbow hint
+    armN: { u: 1, f: 1, sh: [0, 0, 0], hint: null, hw: 0 }, armF: { u: 1, f: 1, sh: [0, 0, 0], hint: null, hw: 0 } };
+  const arm = (A, k, u, f, sh, hint) => { A.u = lerp(A.u, u, k); A.f = lerp(A.f, f, k); A.sh = v3.add(v3.mul(A.sh, 1 - k), v3.mul(sh, k)); if (hint) { A.hint = A.hint ? v3.add(v3.mul(A.hint, 1 - k), v3.mul(hint, k)) : hint; A.hw = Math.max(A.hw, k); } };
   const wa = clamp(v('walkAmt')), happy = clamp(v('happy')), sur = clamp(v('surprised')), chilly = clamp(v('chilly')), warm = clamp(v('warm')), sleepy = clamp(v('sleepy')), sleep = clamp(v('sleep'));
   const busy = clamp(Math.max(wa, sleep));
   const life = clamp(v('life')) * (1 - busy);
@@ -360,17 +369,25 @@ function solve(st, dl = 0) {
   // winding the scarf: paws circling at the neck
   if (W('scarfWind') > 0) { const k = ease(W('scarfWind')), a = t * TAU * 1.1; want('sw', k, [48 + 10 * Math.cos(a), -174 + 9 * Math.sin(a), 16], [44 + 10 * Math.cos(a + Math.PI), -170 + 9 * Math.sin(a + Math.PI), -12]); P.shY += 3 * k; }
   // reach for the hat
-  if (W('reach') > 0) { const k = ease(W('reach')); want('reach', k, [st.reachX ?? 40, st.reachY ?? -272, st.reachZ ?? 82], null); P.liftN = Math.max(P.liftN, k); P.ha += 0.25 * k; P.big += 0.4 * k; P.pitch += 0.06 * k; }
+  if (W('reach') > 0) { const k = ease(W('reach')); want('reach', k, [st.reachX ?? RCH[0], st.reachY ?? RCH[1], st.reachZ ?? RCH[2]], null); arm(P.armN, k, 1.5, 1.6, [14, -10, -4], [0.1, 1, 0.4]); P.openN = Math.max(P.openN, k); P.ha += 0.12 * k; P.big += 0.4 * k; P.pitch += 0.06 * k; }
   // the hat held in the near paw (at the chest unless reaching)
   if (P.holdHat > 0 && W('reach') < 0.5) want('holdHat', ease(P.holdHat) * (1 - W('reach')), [58, -118, 44], null);
   // put it back on (phase)
   const hatOn = v('hatOn');
-  if (hatOn > 0 && hatOn < 1) { const u = hatOn, up = key(u, [[0, 0], [0.5, 1], [0.8, 1], [1, 0]]); want('hatOn', up, [20, -276 + 10 * key(u, [[0.5, 0], [0.7, 1]]), 70], [26, -262, -30]); P.liftN = Math.max(P.liftN, up);
+  if (hatOn > 0 && hatOn < 1) { const u = hatOn;
+    // the FAR paw takes the hat from the near one at his chest, lifts it over and settles it on from behind his head; the near
+    // paw drops back down, so nothing crosses his face but the hat itself
+    const meet = key(u, [[0, 0], [0.16, 1]]), up = key(u, [[0.16, 0], [0.42, 1], [0.78, 1], [0.95, 0]]), down = key(u, [[0.48, 0], [0.62, 1]]);
+    P.hatFar = key(u, [[0.08, 0], [0.2, 1]]);
+    want('hatOnN', meet * (1 - P.hatFar), [58, -118, 44], null); want('hatOnN2', P.hatFar, [8, -88, 44], null);
+    want('hatOnF', meet, null, [56, -120, 6]);
+    want('hatOnF2', up, null, v3.add(v3.mul(BRIM_HI, 1 - down), v3.mul(BRIM_F, down)));
+    arm(P.armF, up, 2.0, 2.0, [6, -26, 8], [-0.6, 0.2, -0.8]);
     P.hold.hat = u < 0.62 ? 1 : 0; P.hat = u < 0.62 ? 0 : 1; P.hatSquash = 0.4 * bell(u, 0.6, 0.85); P.ha -= 0.1 * up; }
   // pull the hat down tight
-  if (W('hatPull') > 0) { const k = ease(W('hatPull')); want('pull', k, [6, -262, 78], [6, -254, -60]); P.liftN = Math.max(P.liftN, k); P.hatSquash = Math.max(P.hatSquash, 0.6 * k); P.nvy += 2 * k; P.squint = Math.max(P.squint, 0.6 * k); }
+  if (W('hatPull') > 0) { const k = ease(W('hatPull')); want('pull', k, null, v3.add(BRIM_F, [0, 4 * Math.sin(t * TAU * 1.2), 0])); arm(P.armF, k, 1.7, 1.7, [6, -26, 8], [-0.6, 0.2, -0.8]); P.hatSquash = Math.max(P.hatSquash, 0.6 * k); P.nvy += 2 * k; P.squint = Math.max(P.squint, 0.6 * k); }
   // wipe the brow
-  if (W('wipe') > 0) { const k = ease(W('wipe')); want('wipe', k, [30 + 10 * Math.sin(t * TAU * 1.6), -266, 70], null); P.liftN = Math.max(P.liftN, k); P.happy = Math.max(P.happy, 0.8 * k); P.oo = Math.max(P.oo, 0.5 * k); P.ha += 0.08 * k; }
+  if (W('wipe') > 0) { const k = ease(W('wipe')); want('wipe', k, null, v3.add(TEMPLE_F, [4 * Math.sin(t * TAU * 1.6), 5 * Math.sin(t * TAU * 1.6 + 1.2), 0])); arm(P.armF, k, 1.7, 1.7, [6, -26, 8], [-0.6, 0.2, -0.8]); P.happy = Math.max(P.happy, 0.8 * k); P.oo = Math.max(P.oo, 0.5 * k); P.ha += 0.08 * k; }
   // unbutton (phase): the near paw travels down the buttons
   const unb = v('unbutton');
   if (unb > 0 && unb < 1) { const u = unb, k = key(u, [[0, 0], [0.12, 1], [0.88, 1], [1, 0]]); want('unb', k, [52, lerp(-150, -84, clamp((u - 0.1) / 0.8)), 18], [44, -116, -16]);
@@ -398,8 +415,8 @@ function solve(st, dl = 0) {
   if (W('sitChair') > 0) { const k = ease(W('sitChair')); P.sitC = k; P.by += LEGUP * k; P.bx -= 4 * k; P.pitch -= 0.12 * k; want('sitC', k, [30, -74, 46], [30, -74, -46]); }
   // offer (share the apple)
   if (W('offer') > 0) { const k = ease(W('offer')); want('offer', k, [74, -120 + 30 * P.sitG, 30], null); P.prop = st.prop || 'apple'; P.smile = lerp(P.smile, 0.9, k); P.ha += 0.05 * k; }
-  // wave: 'come on!'
-  if (W('wave') > 0) { const k = ease(W('wave')), b = Math.sin(t * TAU * 1.5); want('wave', k, [26 - 14 * b, -270 - 6 * b, 86], null); P.liftN = Math.max(P.liftN, k); P.ha += 0.06 * k; P.mouth = Math.max(P.mouth, 0); }
+  // wave: 'come on!' -- the near forearm up in front of the snout, the paw beckoning (curling back toward him and out again)
+  if (W('wave') > 0) { const k = ease(W('wave')), b = 0.5 + 0.5 * Math.sin(t * TAU * 1.6); want('wave', k, v3.add(WAVE, [-9 * b, 9 * b, 0]), null); arm(P.armN, k, WAVE_U, WAVE_F, WAVE_SH, WAVE_H); P.ha += 0.08 * k; P.nvx -= 4 * k; P.mouth = Math.max(P.mouth, 0); }
   // soup bowl
   if (W('bowl') > 0) { const k = ease(W('bowl')), sip = ease(W('sip')); want('bowl', k, [48, lerp(-122, -188, sip), 14], [48, lerp(-118, -184, sip), -14]); P.ha -= 0.12 * k * (1 - sip); P.nvy += 4 * k; P.warmBowl = k; P.sipK = sip; }
   // doze: head on one side, paws folded
@@ -471,9 +488,10 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     // arms (shoulders on the body, paws at the targets, elbows back and down)
     const Hn = raw.hands || pb.hands;
     R.arms = [-1, 1].map((zs) => {
-      const lift = zs > 0 ? clamp(pb.liftN || 0) : 0, tg = zs > 0 ? Hn.near[0] : Hn.far[0], sh = W(B3([SHOULDER[0] - 2 * lift, SHOULDER[1] + pb.shY - 8 * lift], zs * (SZ + 3 * lift)));
+      const AR = (zs > 0 ? pb.armN : pb.armF) || { u: 1, f: 1, sh: [0, 0, 0], hint: null, hw: 0 }, tg = zs > 0 ? Hn.near[0] : Hn.far[0], sh = W(B3([SHOULDER[0] + AR.sh[0], SHOULDER[1] + pb.shY + AR.sh[1]], zs * SZ + AR.sh[2] * zs));
       const T3 = toW(B3([tg[0], tg[1]], tg[2]), fB), S3 = [sh.x, sh.y, sh.d];
-      const { E, T } = ik3(S3, T3, UPPER, FORE, toW([-0.5, 0.7 - 0.5 * lift, (0.45 + 0.6 * lift) * zs], fB), 1.1);   // raised: the elbow out to the side, clear of the face
+      const h0 = [-0.5, 0.7, 0.45 * zs], hn = AR.hint ? v3.add(v3.mul(h0, 1 - AR.hw), v3.mul([AR.hint[0], AR.hint[1], AR.hint[2] * zs], AR.hw)) : h0;
+      const { E, T } = ik3(S3, T3, UPPER * AR.u, FORE * AR.f, toW(hn, fB), 1.1);   // raised poses scale the bones and steer the elbow
       return { zs, S: [S3, E, T].map((p) => ({ x: p[0], y: p[1], d: p[2] })), d: (S3[2] + T[2]) / 2 };
     });
     // scarf: the neck ring and the knot (at the front, a little to his left)
@@ -565,6 +583,8 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     // the paw: a round dark mitt coming out of the cuff, with a thumb on top
     const [hx, hy] = handOf(A), mitt = smooth(ellipse(hx, hy, 12, 10.5, 14).map(([x, y]) => { const dx = x - hx, dy = y - hy; return [hx + dx * Math.cos(a) - dy * Math.sin(a), hy + dx * Math.sin(a) + dy * Math.cos(a)]; }), true, 2);
     const th = up > 0 ? -1 : 1;
+    // an open paw (reaching): three little fingers spread at its front
+    if (A.zs > 0 && (R.raw.openN || 0) > 0.5) for (const k of [-0.55, 0, 0.55]) { const fx = hx + Math.cos(a + k) * 13, fy = hy + Math.sin(a + k) * 13; form(g, R, [ellipse(fx, fy, 4.6, 4.6, 10)], 'dark', { w: 1.8, seed: 66 + k * 10, shade: 0.1, box: [fx - 5, fy - 5, fx + 5, fy + 5] }); }
     form(g, R, [mitt, ellipse(hx + Math.cos(a + th * 1.3) * 9, hy + Math.sin(a + th * 1.3) * 9, 5, 5, 10)], 'dark', { w: 2.4, seed: 62 + A.zs, dark: far ? 0.1 : 0, shade: 0.2, box: [hx - 12, hy - 12, hx + 12, hy + 12] });
     A.hand = [hx, hy, a];
   }
@@ -791,10 +811,10 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     g.restore();
   }
 
-  function drawHeld(g, R, hand) {
+  function drawHeld(g, R, hand, which = 'all') {
     const P = R.ph, [hx, hy] = hand;
-    if (R.raw.hold.hat > 0.5) { g.save(); g.translate(hx + 4, hy - 8); g.rotate(-0.4); g.scale(0.95, 0.95); hatRaw(g, { side: 1, field: F_.hat, flutter: R.pc.flut }); g.restore(); }
-    if (P.prop === 'apple' || P.prop === 'appleBitten') drawApple(g, hx + 4, hy - 16, 1, P.prop === 'appleBitten');
+    if (R.raw.hold.hat > 0.5 && which !== 'noHat') { const hf = R.raw.hatFar || 0, fh = R.farHand; const x = fh ? lerp(hx, fh[0], hf) : hx, y = fh ? lerp(hy, fh[1], hf) : hy; g.save(); g.translate(x + 4, y - 8); g.rotate(-0.4); g.scale(0.95, 0.95); hatRaw(g, { side: 1, field: F_.hat, flutter: R.pc.flut }); g.restore(); }
+    if (which !== 'hat' && (P.prop === 'apple' || P.prop === 'appleBitten')) drawApple(g, hx + 4, hy - 16, 1, P.prop === 'appleBitten');
   }
 
   function paint(g, R) {
@@ -807,19 +827,20 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     const sleeveN = coatOn && !raw.outN ? 'coat' : 'shirt', sleeveF = coatOn && !raw.outF ? 'coat' : 'shirt';
     const streaming = R.tailBack > 0.45;   // streaming back in the wind: both tails fly behind him
     drawScarfTails(g, R, streaming ? [1, 0] : [1]);
-    drawArm(g, R, farArm, true, sleeveF);
+    drawArm(g, R, farArm, true, sleeveF); R.farHand = farArm.hand;
     drawLeg(g, R, legs[0], true);
     if (!sitting) drawLeg(g, R, legs[1], false);
     drawTorso(g, R);
     if (coatOn || holding) drawCoatOn(g, R, handOf(nearArm.zs > 0 ? nearArm : farArm));
     if (sitting) drawLeg(g, R, legs[1], false);
+    if (raw.hold.hat > 0.5 && (raw.hatFar || 0) > 0.5) drawHeld(g, R, nearArm.hand || handOf(nearArm), 'hat');
     drawScarfRing(g, R);
     if (raw.armsBack > 0.3) { drawArm(g, R, nearArm, false, sleeveN); }
     drawHead(g, R);
     if (!streaming) drawScarfTails(g, R, [0]);
     if (raw.warmBowl > 0.5) { const hn = nearArm.S[2], hf = farArm.S[2]; drawBowl(g, (hn.x + hf.x) / 2 + 6, (hn.y + hf.y) / 2 - 4, 1); }
     if (!(raw.armsBack > 0.3)) drawArm(g, R, nearArm, false, sleeveN);
-    drawHeld(g, R, nearArm.hand);
+    drawHeld(g, R, nearArm.hand, (raw.hatFar || 0) > 0.5 ? 'noHat' : 'all');
     g.restore();
   }
   const toCaller = (R, p, o = {}) => { const k = o.scale ?? 1; return { x: (o.x ?? 0) + k * -R.F * p[0], y: (o.y ?? 0) + k * p[1] }; };
