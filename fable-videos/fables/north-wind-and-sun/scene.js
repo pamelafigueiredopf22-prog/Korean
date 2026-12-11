@@ -27,10 +27,12 @@
 //    apple tree with red apples and dappled shade, a finger post pointing home, daisies; front verge grass (1.3).
 //    o.camX (px of road: the camera's road position; 0 = the main stage), o.windAmt 0..1 (grass bows, leaves whirl,
 //    hedges toss, the tree sways, the sheep fluff up), o.dir (-1: the wind blows toward the LEFT, into the face of a
-//    traveller walking right (default); +1 toward the right: the friendly push home), o.sunAmt 0..1 (warm light, daisies
+//    traveller walking right (default); +1 toward the right: the friendly push home), o.longShadow (evening default: the
+//    actors cast long shadows to the RIGHT from the ground line o.shadowY, default the road at screen x 960), o.sunAmt 0..1 (warm light, daisies
 //    open their petals, the shade softens and dapples), o.fluff (sheep, default windAmt), o.sheepTurn 0..1 (sheep turn
 //    their woolly backs to the wind; default windAmt > 0.45), behind/actors/after, o.front(g) (drawn after the front
-//    verge). Defaults per mood: morning wind 0.15 sun 0.6; windy 0.85 / 0.05; sunny 0.08 / 1; evening 0.12 / 0.45.
+//    verge). Defaults per mood: morning wind 0.15 sun 0.6; windy 0.85 / 0.05; sunny 0.08 / 1; evening 0.12 / 0.45 (the evening
+//    sun is low on the LEFT: golden rims on the hedges, tree, wall and posts, long shadows to the right).
 //    ROAD: s (badger/biscuit scale on the road, 0.85), period, walkY(x, camX) (feet on the road at screen x),
 //    toScreen(worldX, camX), toWorld(x, camX), tree {x (world), y, shade {x, y} (sit: badger sitGround here, coat
 //    'spread' at coat {x, y}, Biscuit at pup {x, y})}, stile {x, y}, gate {x, y}, post {x, y}, sheepField {x0, x1},
@@ -111,7 +113,7 @@ export const MOODS = {
     glaze: [['saturation', 0.22, ['#808080']], ['multiply', 0.22, ['#c4ccd4', '#cdd2cc']]], shadow: '#3e4c48', shadowA: 0.12, light: '#e8ecec', haze: '#d4dadc', hazeK: 0.4 },
   sunny: { name: 'sunny', kind: 'day', sky: ['#6aa2d8', '#a6cbe8', '#f8e8c4'], cloud: '#fffaf0', cloudSh: '#c0c8d8', sun: [1300, 120], glow: '#ffe8a8', sunCol: '#fff6d8',
     glaze: [['soft-light', 0.38, ['#ffd27a', '#ffe0a0']], ['multiply', 0.07, ['#fbe4b8']]], shadow: '#4a5c34', shadowA: 0.32, light: '#ffe4a0', haze: '#f0ead0', hazeK: 0.28 },
-  evening: { name: 'evening', kind: 'eve', sky: ['#5e88c4', '#a8c0d4', '#f4d0ac', '#fcd498'], cloud: '#fde2c4', cloudSh: '#c49c94', sun: [1760, 560], glow: '#ffc880', sunCol: '#fff0c8',
+  evening: { name: 'evening', kind: 'eve', sky: ['#5e88c4', '#a8c4d8', '#f6d4a4', '#ffd08a'], cloud: '#fde2c4', cloudSh: '#c8a094', sun: [160, 600], glow: '#ffc880', sunCol: '#fff0c8',
     glaze: [['soft-light', 0.62, ['#ffb050', '#ffbc68']], ['multiply', 0.22, ['#fadcaa', '#eec8a0']]], shadow: '#4e4a3a', shadowA: 0.36, light: '#ffcc80', haze: '#f6d8b4', hazeK: 0.36 },
   sunset: { name: 'sunset', kind: 'eve', sky: ['#4c76bc', '#94b2d2', '#f4c4a0', '#fccc88'], cloud: '#fcd8bc', cloudSh: '#c08c90', sun: [1560, 620], glow: '#ffb870', sunCol: '#fff0c8',
     glaze: [['soft-light', 0.55, ['#ffae68', '#f8b880']], ['multiply', 0.22, ['#f8dcc0', '#e4bca4']]], shadow: '#4c4048', shadowA: 0.34, light: '#ffc078', haze: '#f2c8a8', hazeK: 0.4 },
@@ -127,7 +129,7 @@ function finish(c, seed = 5) { grain(c, 0.2, seed); return to8(c); }
 
 // night-grade presets for the actor hooks ({ tint, lights: [[x, y, r, colour, a]] }, world coordinates)
 export const NIGHT_GRADE = {
-  road_evening: { tint: 'rgba(120,70,20,0.10)', lights: [[1900, 560, 1300, '#ffc070', 0.22]] },
+  road_evening: { tint: 'rgba(110,72,30,0.05)', lights: [[0, 620, 1400, '#ffd898', 0.14]] },
   road_windy: { tint: 'rgba(70,86,104,0.10)', lights: [] },
   sky_sunset: { tint: 'rgba(120,60,50,0.10)', lights: [[1560, 640, 1100, '#ffb870', 0.25]] },
   home_evening: { tint: 'rgba(90,46,14,0.12)', lights: [[700, 690, 900, '#ffa850', 0.3]] },
@@ -331,7 +333,7 @@ export const ROAD = {
   toWorld: (x, camX = 0) => x + camX,
   tree: { x: TX, y: TGY, shade: { x: TX - 150, y: 812 }, coat: { x: TX - 150, y: 818 }, pup: { x: TX - 330, y: 818 }, apples: { x: TX + 60, y: 640 } },
   stile: { x: 960, y: 790 }, gate: { x: 360, y: 790 }, post: { x: 2330, y: 812 },
-  sheepField: { x0: 560, x1: 1340 }, sheepS: 0.6,
+  sheepField: { x0: 560, x1: 1340 }, sheepS: 0.38,
   cams: { start: 0, sheep: 0, tree: 520, stile: 0, post: 1500, wind: -900 },
   // framings at cams.start (tree: at cams.tree)
   view: { wide: { cx: 960, cy: 540, z: 1 }, walk: { cx: 960, cy: 650, z: 1.5 }, tree: { cx: 900, cy: 640, z: 1.55 }, sheep: { cx: 820, cy: 660, z: 1.6 },
@@ -347,22 +349,28 @@ export function drawSheep(g, t, x, y, s = 1, o = {}) {
   // legs
   g.strokeStyle = '#2e2622'; g.lineCap = 'round'; g.lineWidth = 9;
   for (const [lx, ph] of [[-48, 0], [-28, 1.5], [36, 3], [52, 4.5]]) { g.beginPath(); g.moveTo(lx, -50); g.lineTo(lx + Math.sin(t * 0.5 + ph + sd) * 1.5, -2); g.stroke(); }
-  // wool
-  const N = 16, P = [], gr = 1 + 0.5 * fl, sh = (k) => 1 + 0.04 * Math.sin(t * 7 + k * 1.7) * fl;
-  for (let k = 0; k < N; k++) { const a = k / N * TAU, rr = (24 + 4 * Math.sin(k * 2.3 + sd)) * gr; P.push([Math.cos(a) * 62 * (1 + 0.25 * fl) + 4, -82 + Math.sin(a) * 40 * (1 + 0.3 * fl), rr * sh(k)]); }
-  P.push([4, -82, 50 * gr]);
-  if (fl > 0.15) { for (let k = 0; k < 120; k++) { const a = r() * TAU, d0 = 58 * (1 + 0.3 * fl), L = r.range(26, 52) * fl * (1 + 0.15 * Math.sin(t * 9 + k)), bx = Math.cos(a) * d0 * 1.05 + 4, by = -82 + Math.sin(a) * d0 * 0.78, ex = bx + Math.cos(a) * L, ey = by + Math.sin(a) * L * 0.8;
-    g.strokeStyle = `rgba(110,100,92,${0.7 * fl})`; g.lineWidth = 1.2; g.beginPath(); g.moveTo(bx, by); g.lineTo(ex, ey); g.stroke(); g.fillStyle = `rgba(255,255,250,${0.95 * fl})`; g.strokeStyle = `rgba(255,255,252,${0.95 * fl})`; g.lineWidth = 1.3; for (let q = 0; q < 7; q++) { const aa = a + (q - 3) * 0.42; g.beginPath(); g.moveTo(ex, ey); g.lineTo(ex + Math.cos(aa) * 7, ey + Math.sin(aa) * 7); g.stroke(); } g.fillStyle = `rgba(120,108,96,${0.8 * fl})`; g.beginPath(); g.arc(ex, ey, 1.3, 0, TAU); g.fill(); }
-    for (let k = 0; k < 5; k++) { const u = ((t * 0.7 + k / 5 + sd * 0.1) % 1), tx = -wd * F * u * 260 + 40, ty = -120 + Math.sin(u * 6 + k) * 20 - k * 8; g.fillStyle = `rgba(250,248,240,${0.9 * fl * Math.sin(u * Math.PI)})`; g.beginPath(); g.arc(tx, ty, 6 + k % 3 * 2, 0, TAU); g.fill(); } }
+  // wool: fluff swells the fleece itself (about 1.3x at 1): the scallops grow and stream downwind, a tail of puffs trails
+  // off the downwind side, and little tufts lift away (the "fluffed up like dandelions" joke)
+  const dw = wd * F, N = 16, P = [], gr = 1 + 0.3 * fl, cy0 = -82 - 12 * fl, sh = (k) => 1 + 0.05 * Math.sin(t * 6 + k * 1.7) * fl;
+  for (let k = 0; k < N; k++) { const a = k / N * TAU, ca = Math.cos(a), down = Math.max(0, ca * dw), rr = (24 + 4 * Math.sin(k * 2.3 + sd)) * gr * (1 + 0.3 * fl * down);
+    P.push([(ca * 62 + 4) * gr + dw * fl * 16 * down * (1 + 0.25 * Math.sin(t * 5 + k)), cy0 + Math.sin(a) * 40 * gr - 6 * fl * down, rr * sh(k)]); }
+  P.push([4, cy0, 50 * gr]);
+  if (fl > 0.05) for (let k = 0; k < 4; k++) { const u = (k + 1) / 4; P.push([4 + dw * (60 * gr + 34 * u * fl + 8 * Math.sin(t * 4 + k)), cy0 + ((k % 2) ? -1 : 1) * 18 * gr - 8 * k * fl, (30 - 5 * k) * gr * Math.min(1, fl * 2) * sh(k + 20)]); }
   for (const [px, py, pr] of P) { g.strokeStyle = rgba('#5a5048', 0.7); g.lineWidth = 3.2; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.stroke(); }
   g.save(); g.beginPath(); for (const [px, py, pr] of P) { g.moveTo(px + pr, py); g.arc(px, py, pr, 0, TAU); } g.clip();
   g.fillStyle = '#f6f1e6'; g.fillRect(-160, -200, 320, 200);
-  g.fillStyle = 'rgba(190,180,170,0.45)'; g.beginPath(); g.ellipse(10, -48, 90, 30, 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(190,180,170,0.45)'; g.beginPath(); g.ellipse(10, -48, 90 * gr, 30, 0, 0, TAU); g.fill();
   g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-6, -112, 50, 18, 0, 0, TAU); g.fill();
   for (const [px, py, pr] of P) { g.strokeStyle = 'rgba(170,158,146,0.35)'; g.lineWidth = 1.4; g.beginPath(); g.arc(px - 3, py + 2, pr * 0.55, 0.4, 2.6); g.stroke(); }
   g.restore();
+  // tufts lifting off downwind (opaque little scalloped puffs; they shrink away instead of fading)
+  if (fl > 0.2) for (let k = 0; k < 3; k++) { const u = ((t * 0.45 + k / 3 + sd * 0.13) % 1), z = 13 * Math.sin(u * Math.PI) ** 0.6 * fl; if (z < 2) continue;
+    const tx = 4 + dw * (70 * gr + u * 240), ty = cy0 - 40 - u * 110 + 14 * Math.sin(t * 3 + k);
+    const pf = [[tx - z * 0.7, ty + z * 0.2, z * 0.7], [tx + z * 0.6, ty + z * 0.15, z * 0.65], [tx, ty - z * 0.35, z * 0.8]];
+    for (const [px, py, pr] of pf) { g.strokeStyle = rgba('#5a5048', 0.7); g.lineWidth = 2.4; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.stroke(); }
+    g.fillStyle = '#f8f4ea'; g.beginPath(); for (const [px, py, pr] of pf) { g.moveTo(px + pr, py); g.arc(px, py, pr, 0, TAU); } g.fill(); }
   // head: a soft grey-brown face, ears out, button eyes, a pink nose (head drops when grazing)
-  const hx = -78 - 14 * fl, hy = -84 + graze * 52 + Math.sin(t * 1.1 + sd) * 2;
+  const hx = -78 - 18 * fl, hy = -84 + graze * 52 + Math.sin(t * 1.1 + sd) * 2;
   g.save(); g.translate(hx, hy); g.rotate(-0.25 + graze * -0.5);
   for (const sx of [-1, 1]) { g.save(); g.rotate(sx * 0.4 + 0.08 * Math.sin(t * 2 + sd)); g.fillStyle = '#5a4c46'; g.beginPath(); g.ellipse(sx * 4, -20, 9, 20, sx * 1.1 + 0.3, 0, TAU); g.fill(); g.restore(); }
   g.fillStyle = '#6a5c54'; g.beginPath(); g.ellipse(-6, 4, 21, 27, 0.35, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.75); g.lineWidth = 2; g.stroke();
@@ -371,6 +379,22 @@ export function drawSheep(g, t, x, y, s = 1, o = {}) {
   g.fillStyle = '#e8a0a0'; g.beginPath(); g.ellipse(-16, 20, 5, 3.5, 0.3, 0, TAU); g.fill();
   g.restore();
   g.restore();
+}
+// golden rim light from a low sun on the LEFT: the left edges of everything painted on c (d px wide) catch the light
+function rimLight(c, d, col, a) {
+  const w = c.width, h = c.height, tmp = canvas(w, h, false), t = tmp.getContext('2d');
+  t.drawImage(c, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = col; t.fillRect(0, 0, w, h);
+  t.globalCompositeOperation = 'destination-out'; t.drawImage(c, d, d * 0.25);
+  const g = c.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.filter = 'blur(3px)'; g.drawImage(tmp, 0, 0); g.restore();
+}
+// long evening shadows of the actors: their silhouette, flipped about the ground line gy and stretched to the RIGHT
+let LSC = null;
+function longShadow(g, fn, gy, k = 1.7, col = 'rgba(78,64,40,0.36)') {
+  const cv = g.canvas; if (!LSC || LSC.width !== cv.width || LSC.height !== cv.height) LSC = canvas(cv.width, cv.height, false);
+  const og = LSC.getContext('2d'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, LSC.width, LSC.height); og.setTransform(g.getTransform()); fn(og);
+  og.setTransform(1, 0, 0, 1, 0, 0); og.globalCompositeOperation = 'source-in'; og.fillStyle = col; og.fillRect(0, 0, LSC.width, LSC.height); og.globalCompositeOperation = 'source-over';
+  const T = g.getTransform(), Y0 = T.d * gy + T.f;
+  g.save(); g.setTransform(1, 0, -k, -0.22, k * Y0, 1.22 * Y0); g.globalCompositeOperation = 'multiply'; g.filter = 'blur(4px)'; g.drawImage(LSC, 0, 0); g.restore();
 }
 // ---- strips (period w, painted three times so the seams wrap)
 function stripC(w, y0, y1) { const c = canvas(w * RES, (y1 - y0) * RES, false), g = c.getContext('2d'); g.setTransform(RES, 0, 0, RES, 0, -y0 * RES); return { c, g, w, y0, y1 }; }
@@ -496,7 +520,7 @@ function roadBase() {
   S.tree = tm('road-tree', () => spriteOf([TX - 620, -MY - 60, TX + 640, TGY + 40], (g) => appleTreePaint(g)));
   // live props (positions in their plane's world coordinates)
   const r = rng(7000);
-  S.sheep = [[620, 712, 1], [780, 724, -1], [930, 706, 1], [1090, 718, 1], [1250, 708, -1], [2280, 760, 1], [2460, 744, -1]].map(([x, y, f], i) => ({ x, y, f, sd: 7010 + i }));
+  S.sheep = [[600, 716, 1, 1], [760, 722, -1, 0.92], [900, 716, 1, 1], [1040, 728, 1, 1.12], [1200, 718, -1, 0.95], [1320, 724, 1, 1.05], [2280, 730, 1, 1.12], [2440, 720, -1, 1]].map(([x, y, f, k], i) => ({ x, y, f, k, sd: 7010 + i }));
   S.grass = []; for (let i = 0; i < 280; i++) { const x = r.range(0, PER), back = r() < 0.5; S.grass.push({ x, y: back ? r.range(786, 816) : roadBot(x) + r.range(10, 60), h: back ? r.range(60, 110) : r.range(80, 150), kind: i % 3, c: i % 4, ph: r() * TAU, s: back ? 1.3 : 1.6 }); }
   S.daisies = []; for (let i = 0; i < 70; i++) { const x = r.range(0, PER), back = r() < 0.55; S.daisies.push({ x, y: back ? r.range(790, 826) : roadBot(x) + r.range(18, 90), s: back ? r.range(10, 13) : r.range(14, 20), ph: r() * TAU }); }
   return (RBASE = S);
@@ -506,23 +530,33 @@ export function roadLayers(mood = 'morning') {
   const m = MD(RDEF[mood] ? mood : 'morning'); if (RLAY[m.name]) return RLAY[m.name];
   const B = roadBase();
   const sky = tm('road-sky', () => hlayer((g) => {
-    skyWash(g, m, { hz: 760, seed: 7101, gx: m.name === 'evening' ? 1760 : 1300, gy: m.name === 'evening' ? 600 : 140 });
+    skyWash(g, m, { hz: 760, seed: 7101, gx: m.name === 'evening' ? 160 : 1300, gy: m.name === 'evening' ? 620 : 140 });
     const r = rng(7102), cl = m.cloud, cs = m.cloudSh;
     for (let i = 0; i < (m.name === 'windy' ? 14 : 7); i++) { const x = r.range(-M, W + M), y = r.range(60, 480); streak(g, x, y, r.range(160, 380), r.range(8, 16), cs, 0.35, 7110 + i); streak(g, x + 20, y - 6, r.range(140, 300), r.range(6, 12), cl, 0.6, 7120 + i); }
     if (m.name === 'windy') for (let i = 0; i < 4; i++) cloudBank(g, -M + i * 560, -M + i * 560 + 460, 330 + (i % 2) * 120, 90, 7130 + i, { cloud: '#e8eaee', shade: '#7c88a0', inkA: 0.35 });
-    else cloudBank(g, -M - 80, 760, 560, 90, 7140, { haze: 0.35, hazeCol: m.sky[2], inkA: 0.3, shade: m.kind === 'eve' ? '#d0a098' : '#a8b8d0', warm: m.kind === 'eve' ? [1700, 520] : null });
-    if (m.kind === 'eve') { g.fillStyle = vGrad(g, 380, 760, ['rgba(252,196,140,0)', 'rgba(254,206,150,0.55)', 'rgba(255,220,160,0.8)']); g.fillRect(-M - 20, 380, LW + 40, 400); }
+    else cloudBank(g, -M - 80, 760, 560, 90, 7140, { haze: 0.35, hazeCol: m.sky[2], inkA: 0.3, shade: m.kind === 'eve' ? '#d0a098' : '#a8b8d0', warm: m.kind === 'eve' ? [200, 540] : null });
+    if (m.kind === 'eve') { pool(g, 160, 640, 900, 260, '#ffc878', 0.55); pool(g, 160, 660, 300, 140, '#fff0c0', 0.6); g.fillStyle = vGrad(g, 360, 760, ['rgba(252,196,130,0)', 'rgba(255,204,130,0.6)', 'rgba(255,214,140,0.9)']); g.fillRect(-M - 20, 380, LW + 40, 400); }
   }));
   const gz = (st, sd, hazeK = 0) => { const c = cloneC(st.c); glazeWith(c, m, stT(st)); if (hazeK) TH.hazeBand(c, { ...m, sun: null }, st.y0, st.y1, hazeK, stT(st)); return { ...st, c: finish(c, sd), g: null }; };
   const L = { m, sky: finish(sky, 2), far: gz(B.far, 3, 1.3), mid: gz(B.mid, 4, 0.7), field: gz(B.field, 5), hedge: gz(B.hedge, 6), front: gz(B.front, 8) };
   // the near strip + the mood's shadows (long in the evening, faint when windy) and light
   { const st = B.near, c = cloneC(st.c); glazeWith(c, m, stT(st));
     lightPass(c, (g) => { for (const dx of [-PER, 0, PER]) { g.save(); g.translate(dx, 0);
-      const sx = m.name === 'evening' ? -520 : m.name === 'morning' ? 120 : 20, sw = m.name === 'evening' ? 640 : 400, k = m.name === 'windy' ? 0.35 : 1;
-      TH.castShadow(g, [ellipse(TX + sx, 826, sw, m.name === 'evening' ? 34 : 50, 24), ellipse(ROAD.stile.x + sx * 0.3, 800, 120, 10, 12), ellipse(ROAD.post.x + sx * 0.4, 816, 60 + Math.abs(sx) * 0.3, 6, 12)].concat(m.name === 'evening' ? [rect(-200, 770, PER + 200, 790)] : []), m, k, 10);
+      const eve = m.name === 'evening', sx = m.name === 'morning' ? 120 : 20, k = m.name === 'windy' ? 0.35 : 1;
+      if (eve) {   // the low sun on the LEFT: long shadows stretching right from the tree, the posts and the hedges
+        const post = (px, by, L, w = 12) => LM.dz([[px - w / 2, by], [px + w / 2, by], [px + L + w, by + 16], [px + L - w * 0.3, by + 18]]);
+        TH.castShadow(g, [ellipse(TX + 620, 832, 760, 30, 28), post(TX, 806, 900, 70), post(ROAD.stile.x - 70, 792, 300), post(ROAD.stile.x + 70, 792, 300), post(ROAD.post.x, 812, 340), post(ROAD.gate.x - 110, 794, 280, 16), post(ROAD.gate.x + 110, 794, 280, 16),
+          rect(-200, 772, 540, 800), rect(1400, 772, 2600, 800), rect(3300, 772, PER + 200, 800)], { ...m, shadowA: 0.42 }, 1, 6);
+        g.save(); g.globalCompositeOperation = 'screen'; g.filter = 'blur(3px)'; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,214,140,0.55)';
+        for (const [x0, x1] of [[520, 1420], [2580, 3320]]) { g.lineWidth = 6; g.beginPath(); g.moveTo(x0 + 6, 702); g.lineTo(x1, 700); g.stroke(); }
+        g.lineWidth = 5; g.beginPath(); for (let x = -200; x <= PER + 200; x += 20) g.lineTo(x, roadTop(x) + 3); g.stroke();
+        g.lineWidth = 5; for (const px of [ROAD.stile.x - 79, ROAD.stile.x + 61, ROAD.post.x - 8]) { g.beginPath(); g.moveTo(px, 610); g.lineTo(px, 800); g.stroke(); }
+        g.restore(); pool(g, 400, 860, 1400, 90, '#ffd080', 0.22);
+      } else TH.castShadow(g, [ellipse(TX + sx, 826, 400, 50, 24), ellipse(ROAD.stile.x + sx * 0.3, 800, 120, 10, 12), ellipse(ROAD.post.x + sx * 0.4, 816, 60 + Math.abs(sx) * 0.3, 6, 12)], m, k, 10);
       g.globalCompositeOperation = 'screen'; pool(g, 900, 880, 1400, 80, m.light, m.name === 'windy' ? 0.1 : 0.22); g.restore(); } }, stT(st));
     L.near = { ...st, c: finish(c, 7), g: null }; }
-  { const S = B.tree, c = cloneC(S.c); glazeWith(c, m, spriteT(S)); L.tree = { ...S, c: finish(c, 9) }; }
+  { const S = B.tree, c = cloneC(S.c); glazeWith(c, m, spriteT(S)); if (m.name === 'evening') rimLight(c, 10 * RES, '#ffd890', 0.85); L.tree = { ...S, c: finish(c, 9) }; }
+  if (m.name === 'evening') { const c = cloneC(L.hedge.c); rimLight(c, 8 * RES, '#ffd890', 0.75); L.hedge = { ...L.hedge, c }; }
   return (RLAY[m.name] = L);
 }
 // one frame of the road
@@ -538,7 +572,7 @@ export function drawRoad(g, t, c, mood = 'morning', o = {}) {
   // the sheep in their meadow (backs to the wind when it blows)
   { const off = camX * PAR.field, fl = clamp(o.fluff ?? wa), turn = (o.sheepTurn ?? (wa > 0.45 ? 1 : 0)) > 0.5;
     for (const s of B.sheep) for (const k of [-1, 0, 1]) { const x = s.x - off + k * SPER.field; if (x < -M - 200 || x > W + M + 200) continue;
-      drawSheep(g, t, x, s.y, ROAD.sheepS, { fluff: fl, windDir: dir, face: turn ? -dir : s.f, graze: turn ? 0 : 0.5 + 0.5 * Math.sin(t * 0.4 + s.sd), seed: s.sd }); } }
+      drawSheep(g, t, x, s.y, ROAD.sheepS * s.k, { fluff: fl, windDir: dir, face: turn ? -dir : s.f, graze: turn ? 0 : 0.5 + 0.5 * Math.sin(t * 0.4 + s.sd), seed: s.sd }); } }
   // the hedges toss: sheared about their foot by the gust (plus a ripple)
   const hk = dir * (0.03 * gust + 0.025 * wa * Math.sin(t * 4.1)) + 0.006 * Math.sin(t * 0.8);
   { const o2 = ((camX % PER) + PER) % PER; for (let x = -o2 - PER; x < W + M + PER; x += PER) if (x + PER > -M - 40 && x < W + M + 40) { g.save(); g.transform(1, 0, hk, 1, x - hk * 792, 0); g.drawImage(L.hedge.c, 0, L.hedge.y0, PER, L.hedge.y1 - L.hedge.y0); g.restore(); } }
@@ -556,6 +590,7 @@ export function drawRoad(g, t, c, mood = 'morning', o = {}) {
   { const tx = vis(TX, 800); if (tx !== null) { const k = dir * (0.012 * gust + 0.01 * wa * Math.sin(t * 3.3)) + 0.003 * Math.sin(t * 0.7); drawShear(g, L.tree, TGY, k, tx - TX); } }
   if (amb) windStreaks(g, t, { x0: -M, x1: W + M, y0: 250, y1: 700 }, dir, clamp(wa * 1.2 - 0.3), 10, 7302);   // behind the actors: never across a face
   if (amb && wa < 0.5 && m.name !== 'evening') butterflies(g, t, 3, { x0: 200, x1: 1800, y0: 560, y1: 760 }, 7304, 1 - wa * 2, 1.3);   // behind the actors: never spots on them
+  if ((o.longShadow ?? m.name === 'evening') && (o.actors || o.behind)) longShadow(g, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); }, o.shadowY ?? walkW(wrapX(960 + camX)));
   gradeActors(g, o.grade !== false ? (m.name === 'evening' ? NIGHT_GRADE.road_evening : m.name === 'windy' ? NIGHT_GRADE.road_windy : null) : null, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   drawStrip(g, L.front, -camX * PAR.front);
   if (o.front) o.front(g);

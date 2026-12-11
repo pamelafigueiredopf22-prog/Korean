@@ -60,6 +60,8 @@ seg('hero: the Sun shines on the road and the apple tree', 'road', 'sunny', (g, 
   actors: (g) => { sun(g, t, 560, 200, 0.85, { face: -1, shine: 1, intensity: 1 }); badger(g, t, 760, Ro.walkY(760, Ro.cams.tree), Ro.s, { face: -1, warm: 1, coat: 0, holdCoat: 1 }); dog(g, t, 520, Ro.walkY(520, Ro.cams.tree) + 4, Ro.s, { face: -1, roll: 1, happy: 1, rollWiggle: 0.5 }); } }), true);
 seg('hero: the badger and Biscuit in the apple tree\'s shade', 'road', 'sunny', (g, t) => { const camX = Ro.cams.tree, T = Ro.tree; SC.drawRoad(g, t, V(Ro.view.tree), 'sunny', { camX,
   actors: (g) => { if (!SHOW) return; drawCoat(g, 'spread', T.coat.x - camX, T.coat.y, Ro.s, { face: -1 }); badger(g, t, T.shade.x - camX, T.shade.y, Ro.s, { face: -1, sitGround: 1, coat: 0, offer: 1, prop: 'appleBitten', warm: 0.6 }); dog(g, t, T.pup.x - camX, T.pup.y, Ro.s, { face: -1, sit: 1, beg: 1 }); } }); }, true);
+seg('hero: evening, off home in the golden light', 'road', 'evening', (g, t) => SC.drawRoad(g, t, view(860, 600, 1.4), 'evening', { camX: Ro.cams.post, windAmt: 0.3, dir: 1,
+  actors: (g) => walkers(g, t, Ro.cams.post, 820, { windAmt: 0.3, windDir: -1, happy: 0.4 }) }), true);
 seg('hero: the sheep fluffed up like dandelions', 'road', 'windy', (g, t) => SC.drawRoad(g, t, V(Ro.view.sheep), 'windy', { camX: 0, windAmt: 1, dir: -1 }), true);
 // ---------------------------------------------------------------- 3. home
 const Ho = SC.HOME;
