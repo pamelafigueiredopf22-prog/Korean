@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// biscuit3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _biscuit --stills 0   (needs build/_biscuit/timeline.json: {"duration":5,"lines":[]})
+//   ?vs       the approved design (fables/_nws/biscuit.js, option C "Spotty") beside the rig, facing left and right
+//   ?turn     the turn: side -> 3/4 -> front -> 3/4 -> other side (one-piece head, the paws step round, spots and ears stay his own)
+//   ?actions  every story pose, FACING RIGHT, with Mr Badger (badger3) at scale
+//   ?gait     the trot and the bound, 8 phases each, big (the leg read: knee forward, short hock, vertical pastern)
+//   ?faces    expressions (heads, big)
+//   ?dbg&[{state},...]  big single poses for checking
+import { paper } from '../../engine/watercolor.js';
+import { makeBiscuit3 } from '../../engine/characters/biscuit3.js';
+import { makeBadger3 } from '../../engine/characters/badger3.js';
+import { DOG, drawDog } from '../_nws/biscuit.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'vs';
+let D, B, PAPER;
+const label = (txt, x, y, sz = 24, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const hrule = (y, x0 = 30, x1 = 1890) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+function dog(st, x, y, s, face = 1, o = {}) { const q = { ...base, face, ...st }; g.save(); g.translate(x, y); g.scale(s, s); if (!o.noShadow) D.shadow(g, q); D.draw(g, q); g.restore(); }
+function badger(st, x, y, s, face = 1) { const q = { ...base, face, ...st }; g.save(); g.translate(x, y); g.scale(s, s); B.shadow(g, q); B.draw(g, q); g.restore(); }
+function head(st, cx, cy, s, w, h) { const q = { ...base, ...st }, hp = D.head(q, { x: 0, y: 0, scale: s });
+  g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h / 2, w, h); g.clip(); dog(q, cx - hp.x, cy - hp.y, s, q.face ?? 1, { noShadow: true }); g.restore();
+  g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.strokeRect(cx - w / 2, cy - h / 2, w, h); g.restore(); }
+const SHEETS = {
+  vs() {
+    label('biscuit3 vs the approved design (option C "Spotty": one ear up, one ear down)', 960, 46, 30);
+    const gy = 470; ground(40, 1880, gy);
+    g.save(); g.translate(300, gy); g.scale(1.9, 1.9); drawDog(g, DOG.C, { pose: 'trot' }); g.restore();
+    label('design: facing left', 300, gy + 44, 22);
+    dog({}, 820, gy, 1.9, 1); label('biscuit3: facing left (face 1)', 820, gy + 44, 22);
+    dog({}, 1330, gy, 1.9, -1); label('facing RIGHT (face -1): his other side', 1330, gy + 44, 22);
+    dog({ turn: 0.5 }, 1720, gy, 1.9); label('front (turn .5)', 1720, gy + 44, 22);
+    hrule(560);
+    const y2 = 1000; ground(40, 1880, y2);
+    g.save(); g.translate(240, y2); g.scale(1.6, 1.6); drawDog(g, DOG.C, { pose: 'sit' }); g.restore(); label('design: sit', 240, y2 + 40, 20);
+    dog({ sit: 1, happy: 1 }, 560, y2, 1.6, -1); label('sit', 560, y2 + 40, 20);
+    g.save(); g.translate(1000, y2); g.scale(1.5, 1.5); drawDog(g, DOG.C, { pose: 'sleep' }); g.restore(); label('design: asleep', 1000, y2 + 40, 20);
+    dog({ lie: 1, sleep: 1 }, 1420, y2, 1.6, -1); label('curled asleep', 1420, y2 + 40, 20);
+    dog({ walk: 0.3, walkAmt: 1 }, 1760, y2, 1.4, -1); label('trot', 1760, y2 + 40, 20);
+  },
+  turn() {
+    label('biscuit3 turning round: his own spots and his own up-ear (right) stay put; both ears always show', 960, 46, 28);
+    const T = [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1];
+    const gy = 470; ground(30, 1890, gy);
+    T.forEach((tu, i) => { dog({ turn: tu }, 150 + i * 270, gy, 1.5); label('turn ' + tu, 150 + i * 270, gy + 40, 20); });
+    hrule(560);
+    const g2 = 1000; ground(30, 1890, g2);
+    label('face 1 (left) and face -1 (right), happy / curious / woof / in the wind', 960, 600, 22);
+    [[{ happy: 1 }, 1], [{ happy: 1 }, -1], [{ curious: 1 }, -1], [{ woof: 0.5 }, -1], [{ windAmt: 1, t: 2.3 }, -1], [{ windAmt: 1, t: 2.3 }, 1]].forEach(([st, f], i) => dog(st, 190 + i * 310, g2, 1.4, f));
+  },
+  faces() {
+    label('biscuit3 expressions (heads, facing right)', 960, 46, 30);
+    const F = [['neutral', {}], ['happy', { happy: 1 }], ['excited', { excited: 1 }], ['oops / surprised', { oops: 1 }], ['curious', { curious: 1 }],
+      ['woof!', { woof: 0.5 }], ['share? (beg)', { sit: 1, beg: 1 }], ['talking (mouth .5)', { mouth: 0.5 }], ['in the wind', { windAmt: 1 }], ['asleep', { sleep: 1 }]];
+    F.forEach(([n, st], i) => { const cx = 200 + (i % 5) * 380, cy = 290 + Math.floor(i / 5) * 470; head({ face: -1, ...st }, cx, cy, 2.6, 350, 380); label(n, cx, cy + 222, 22); });
+  },
+  actions() {
+    label('biscuit3 story poses, facing RIGHT (Mr Badger at the same scale)', 960, 40, 28);
+    const A = [['trot .0', { walk: 0, walkAmt: 1 }], ['trot .25', { walk: 0.25, walkAmt: 1 }], ['bound .1', { bound: 0.1, boundAmt: 1 }], ['bound .45', { bound: 0.45, boundAmt: 1 }], ['bound .75', { bound: 0.75, boundAmt: 1 }],
+      ['sit', { sit: 1, happy: 0.6 }], ['share? (beg, head tilt)', { sit: 1, beg: 1 }], ['wag', { wag: 1, t: 2.3 }], ['ears in the wind', { windAmt: 1, t: 2.3 }], ['woof', { woof: 0.5 }],
+      ['tummy up in the sun', { roll: 1, rollWiggle: 1 }], ['curled asleep by the fire', { lie: 1, sleep: 1 }], ['lying, awake', { lie: 1, happy: 0.5 }], ['sniff', { sniff: 1 }]];
+    const S = 1.15;
+    A.forEach(([n, st], i) => { const cx = 190 + (i % 5) * 380, gy = 330 + Math.floor(i / 5) * 330; ground(cx - 170, cx + 170, gy); dog(st, cx, gy, S, -1); label(n, cx, gy + 34, 20); });
+    const gy = 990; ground(1360, 1890, gy); badger({ walk: 0.25, walkAmt: 1, happy: 0.5, wave: 1 }, 1520, gy, S, -1); dog({ sit: 1, beg: 1 }, 1760, gy, S, -1);
+    label('with Mr Badger', 1640, gy + 34, 20);
+  },
+  gait() {
+    label('biscuit3 gaits, facing right: trot (rows 1-2) and bound (rows 3-4), 8 phases each', 960, 36, 26);
+    for (let i = 0; i < 16; i++) { const cx = 260 + (i % 4) * 470, gy = 250 + Math.floor(i / 4) * 255, b = i >= 8, ph = (i % 8) / 8;
+      ground(cx - 200, cx + 200, gy); dog(b ? { bound: ph, boundAmt: 1 } : { walk: ph, walkAmt: 1 }, cx, gy, 1.3, -1); label((b ? 'bound ' : 'trot ') + ph, cx + 180, gy - 10, 17); }
+  },
+  dbg() {
+    const L = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '[{}]'));
+    L.forEach((st, i) => { const cx = 1920 / (L.length + 1) * (i + 1); ground(cx - 300, cx + 300, 900); dog(st, cx, 900, Math.min(3.4, 7 / L.length), st.face ?? -1); label(JSON.stringify(st), cx, 960, 18); });
+  },
+};
+if (location.search.includes("DBGJ")) globalThis.DBGJ = 1;
+window.FABLE = {
+  async setup() { PAPER = paper(); D = makeBiscuit3(2, 43); B = makeBadger3(2, 7); },
+  frame() { g.drawImage(PAPER, 0, 0); SHEETS[Q](); },
+};
+</script></body></html>
