@@ -174,30 +174,50 @@ function drawRaw(g, O, st) {
   }
   g.restore();
 }
+// the coat, taken off and folded on the grass beside him: a folded bundle with its collar, a sleeve and buttons
+function foldedCoat(g, x, y) {
+  const body = smooth([[x - 46, y], [x - 50, y - 20], [x - 42, y - 34], [x + 40, y - 36], [x + 50, y - 22], [x + 48, y]]);
+  form(g, body, COAT, { base: '#a07a5a', sh: 0.3, shw: 14, dx: 4, dy: -4, seed: 111, paint: (gg) => pool(gg, x - 10, y - 26, 30, 8, '#b88a62', 0.5) });
+  penLine(g, smooth([[x - 48, y - 14], [x, y - 17], [x + 49, y - 14]], false), { color: INK, w: 1.4, alpha: 0.5 }); // the fold
+  // the collar: two lapels in a V on top of the bundle
+  const col = smooth([[x - 40, y - 33], [x - 22, y - 44], [x - 4, y - 34], [x + 14, y - 44], [x + 32, y - 33], [x + 14, y - 28], [x - 4, y - 20], [x - 22, y - 28]]);
+  form(g, col, shade(COAT, 0.15), { base: '#8a6448', sh: 0.2, shw: 6, w: 1.8, seed: 112 });
+  penLine(g, [[x - 4, y - 34], [x - 4, y - 20]], { color: INK, w: 1.4, alpha: 0.6 });
+  // a sleeve laid across the front, with its cuff
+  const sl = tube([[x + 44, y - 30], [x + 20, y - 14], [x - 18, y - 8]], 17, 15);
+  form(g, sl, COAT, { base: '#a07a5a', sh: 0.3, shw: 8, seed: 113 });
+  penLine(g, [[x - 12, y - 17], [x - 13, y + 1]], { color: INK, w: 1.6, alpha: 0.7 });
+  for (const bx of [x + 30, x + 40]) { g.save(); g.fillStyle = '#d8b070'; g.beginPath(); g.arc(bx, y - 4 - (bx - x - 30) * 0.2, 4.2, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1.2; g.stroke(); g.restore(); }
+  g.save(); g.fillStyle = '#d8b070'; g.beginPath(); g.arc(x - 4, y - 14, 4.2, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1.2; g.stroke(); g.restore();
+}
 function drawSit(g, O, st) {
-  // sitting on his spread coat under the tree, coat off (a green waistcoat over a white shirt), sharing an apple
-  form(g, smooth([[-150, 6], [-130, -8], [40, -12], [70, -22], [96, -6], [80, 10], [-120, 12]]), COAT, { base: '#a07a5a', sh: 0.2, shw: 10, seed: 101 });
-  penLine(g, smooth([[40, -12], [60, -4], [84, 2]], false), { color: INK, w: 1.4, alpha: 0.5 }); // a sleeve of the coat
+  // sitting on the grass under the tree, coat off (a green waistcoat over a white shirt), knees up, one leg crossed
+  // over the other, sharing an apple; his coat folded on the grass beside him
+  g.save(); g.translate(142, 0); g.scale(1.25, 1.25); foldedCoat(g, 0, 0); g.restore();
   const H = [0, -186];
   if (O.kind === 'hedgehog') form(g, fluffy(30, -122, 50, 30, 12, 0.4, 7), '#8a6a4a', { base: '#9a7a5a', sh: 0.3, shw: 10, seed: 90 });
   arm(g, O, [[42, -110], [60, -70], [62, -26]], SHIRT, true);                         // the far arm, hand on the grass
-  legs(g, O, [[[12, -22], [-28, -40], [-62, -16], -0.25, true], [[-16, -20], [-56, -34], [-92, -14], -0.2, false]]);
+  // the far leg: knee up, boot flat on the grass
+  legs(g, O, [[[10, -24], [-64, -80], [-92, -14], 0, true]]);
   const torso = smooth([[-48, -18], [-56, -60], [-46, -102], [-24, -124], [10, -130], [38, -120], [56, -90], [58, -48], [48, -16], [0, -8]]);
   form(g, torso, SHIRT, { base: '#f8f4ea', sh: 0.25, shw: 18, seed: 103 });
   const vest = smooth([[-48, -18], [-56, -60], [-46, -100], [-28, -118], [-8, -84], [14, -126], [38, -118], [56, -90], [58, -48], [48, -16], [0, -8]]);
   form(g, vest, VEST, { base: '#8aa478', sh: 0.3, shw: 18, seed: 104 });
   penLine(g, smooth([[-8, -84], [-12, -50], [-10, -12]], false), { color: INK, w: 1.5, alpha: 0.6 });
   for (const y of [-72, -52, -32]) { g.save(); g.fillStyle = '#d8b070'; g.beginPath(); g.arc(-15, y, 3.8, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1; g.stroke(); g.restore(); }
+  // the near leg crossed over: the thigh forward, the ankle resting on the far knee, the boot sticking out past it
+  limb(g, [[-20, -26], [-50, -46], [-74, -86]], 30, 24, O.leg, { seed: 57 });
+  form(g, boot(-80, -80, -0.45), BOOT, { base: '#6a4a36', sh: 0.25, shw: 8, seed: 58, paint: (gg) => pool(gg, -84, -92, 8, 4, '#a88a70', 0.5) });
   g.save(); g.translate(...H); g.rotate(-0.04); head(g, O, { mouth: 'talk', eyes: 'happy', ...st });
   overHat(g, O); g.save(); g.translate(0, -0.66 * r); g.rotate(0.06); hatRaw(g); g.restore();
   g.restore();
   // the near arm, holding out a crisp red apple to share
-  arm(g, O, [[-34, -108], [-62, -84], [-92, -78]], SHIRT);
-  const ax = -100, ay = -94;
+  arm(g, O, [[-34, -108], [-64, -112], [-90, -132]], SHIRT);
+  const ax = -98, ay = -148;
   form(g, smooth([[ax - 15, ay], [ax - 12, ay - 13], [ax, ay - 15], [ax + 12, ay - 13], [ax + 15, ay], [ax + 8, ay + 14], [ax, ay + 15], [ax - 9, ay + 14]]), '#c83a30', { base: '#d8584a', sh: 0.3, shw: 8, w: 1.8, seed: 107, paint: (gg) => pool(gg, ax - 5, ay - 6, 5, 4, '#ffffff', 0.7) });
   penLine(g, [[ax, ay - 14], [ax + 2, ay - 22]], { color: '#5a3a20', w: 2.4, alpha: 0.9 });
   form(g, smooth([[ax + 2, ay - 18], [ax + 12, ay - 24], [ax + 16, ay - 18], [ax + 8, ay - 16]]), '#7f9e5a', { sh: 0, w: 1.2, seed: 108 });
-  hand(g, O, -92, -80);
+  hand(g, O, -90, -134);
 }
 export function drawTraveller(g, O, st = {}, res = 2) {
   baked(g, 'trav' + O.kind + JSON.stringify(st), [-160, -370, 200, 20], res, (gg) => drawRaw(gg, O, st));

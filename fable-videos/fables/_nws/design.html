@@ -69,13 +69,17 @@ function travSheet() {
     const S = 0.8, gy = y0 + 300;
     box(320, y0 + 10, 400, 315, () => { ground(330, 710, gy); at(510, gy, S, () => { shadow(0, 0, 70); drawTraveller(g, O, { pose: 'walk', mouth: 'talk' }); }); }, DAY);
     box(730, y0 + 10, 560, 315, () => { ground(740, 1280, gy); windLines(760, y0 + 60, 500); at(900, gy, S, () => { shadow(0, 0, 70); drawTraveller(g, O, { pose: 'windy' }); }); at(1150, gy - 80, 0.9, () => { g.rotate(2.4); drawHat(g, O); }); }, DAY);
-    box(1300, y0 + 10, 600, 315, () => { tree(1760, gy); ground(1310, 1890, gy); at(1600, gy, S, () => drawTraveller(g, O, { pose: 'sit' })); });
+    box(1300, y0 + 10, 600, 315, () => { tree(1790, gy); grass(1300, gy, 600); at(1560, gy, S, () => drawTraveller(g, O, { pose: 'sit' })); });
     if (k === 'A') { ['walking: "Come on, Biscuit!"', 'the North Wind blows', 'coat off, sharing an apple'].forEach((s, j) => label(s, [520, 1010, 1600][j], y0 + 318, 17));
       label('old draft (for comparison):', 24, y0 + 150, 16, 'left', '#6a5848'); at(150, y0 + 318, 0.5, () => OLD.trav.draw(g, { t: 0, walk: 0.25 }), 1); }
   });
 }
 const shadow = (x, y, w) => pool(g, x, y + 2, w, 12, '#2a1e12', 0.28);
 function windLines(x, y, w) { for (let k = 0; k < 4; k++) { const yy = y + k * 45, pts = []; for (let i = 0; i <= 10; i++) pts.push([x + i * w / 10, yy + Math.sin(i * 0.9 + k) * 6]); penLine(g, pts, { color: '#8a9ab8', w: 2, alpha: 0.45 }); } }
+function grass(x, gy, w) {
+  form(g, smooth([[x - 10, gy + 40], [x - 10, gy - 14], [x + w * 0.4, gy - 20], [x + w + 10, gy - 12], [x + w + 10, gy + 40]]), '#8fae64', { base: '#a8c084', sh: 0.15, inkA: 0.4, seed: 21 });
+  for (let k = 0; k < 40; k++) { const gx = x + 8 + k * w / 40, h = 6 + (k * 7) % 9; penLine(g, [[gx, gy - 10], [gx + 2, gy - 10 - h]], { color: '#5f7e40', w: 1.6, alpha: 0.6 }); }
+}
 function tree(x, gy) {
   form(g, smooth([[x - 40, gy + 6], [x - 26, gy - 120], [x - 30, gy - 230], [x + 30, gy - 230], [x + 24, gy - 120], [x + 44, gy + 6]]), '#7a5a40', { base: '#8a6a4e', sh: 0.35, shw: 20, seed: 9 });
   form(g, fluffy(x - 60, gy - 300, 240, 110, 12, 0.2, 11), '#7f9e5a', { base: '#9ab478', sh: 0.3, shw: 40, dy: 20, seed: 12 });
@@ -83,9 +87,9 @@ function tree(x, gy) {
 }
 function dogSheet() {
   rows('Biscuit, the little dog (one ear up, one ear down): three options  ·  chasing the tumbling hat, sitting for his share of the apple, asleep by the fire, face', DOG, (k, O, y0) => {
-    const S = 1.55, gy = y0 + 290;
+    const S = 1.45, gy = y0 + 290;
     box(320, y0 + 10, 470, 315, () => { ground(330, 780, gy); windLines(340, y0 + 50, 420); at(660, gy, S, () => { shadow(0, 0, 70); drawDog(g, O, { pose: 'trot', pant: 1 }); }); at(420, gy - 40, 0.75, () => { g.rotate(-0.9); drawHat(g, {}); }); }, DAY);
-    box(800, y0 + 10, 340, 315, () => { ground(810, 1130, gy); at(1000, gy, S, () => { shadow(0, 0, 60); drawDog(g, O, { pose: 'sit', happy: 1 }); }); apple(880, gy - 8); });
+    box(800, y0 + 10, 340, 315, () => { ground(810, 1130, gy); at(1000, gy, S * 0.88, () => { shadow(0, 0, 60); drawDog(g, O, { pose: 'sit', happy: 1 }); }); apple(880, gy - 8); });
     box(1150, y0 + 10, 450, 315, () => { hearth(1150, y0 + 10, 450, 315, gy); at(1440, gy - 4, S, () => drawDog(g, O, { pose: 'sleep' })); }, EVE);
     box(1610, y0 + 10, 290, 315, () => at(1775, y0 + 170, 1, () => drawDog(g, O, { pose: 'head' })));
     if (k === 'A') ['chasing the tumbling hat', 'sitting for his share', 'asleep by the fire', 'face'].forEach((s, j) => label(s, [555, 970, 1375, 1755][j], y0 + 318, 17, 'center', j === 2 ? '#f3e8d0' : '#4a3a2c'));
