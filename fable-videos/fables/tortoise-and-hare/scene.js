@@ -83,7 +83,7 @@
 import { W, H, rng, canvas, pool, smooth, ellipse, fluffy, rgba, shade, tint, mix, noise1, penLine, path, ink, sketch,
   hatch, clamp, lerp, granulate, shadeEdge, ribbon } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
-import { cumulus, grassFlicks } from '../north-wind-and-sun/scene.js';
+import { cumulus, grassFlicks } from '../north-wind-and-sun/legacy.js';
 import * as LM from '../lion-and-mouse/scene.js';
 import * as FC from '../fox-and-crow/scene.js';
 

@@ -6,7 +6,7 @@ import { makeDove } from '../../engine/characters/dove.js';
 import { makeAnt } from '../../engine/characters/insects.js';
 import { makeFox2 } from '../../engine/characters/fox2.js';
 import { MOOD, paintSky, paintLand, paintOak, reedSpots, drawReeds, DOOR, HOUSE_WIN } from './scene.js';
-import { brushWash, flecks, grassFlicks } from '../north-wind-and-sun/scene.js';
+import { brushWash, flecks, grassFlicks } from '../north-wind-and-sun/legacy.js';
 import { net } from './props.js';
 
 let S, dove, ant, fox, P = {}, REEDS, PERCH;

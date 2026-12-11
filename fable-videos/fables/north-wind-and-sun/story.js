@@ -4,7 +4,7 @@ import { leaf } from '../../engine/scenery.js';
 import { M, MY, LW, LH, INK, layer, cam, drawLayer, fireflies, motes, nightGrade, sunlight, stars, moon, zzz, makeStage } from '../../engine/stage.js';
 import { makeWind, makeSun, windStreams } from '../../engine/characters/sky.js';
 import { makeTraveller } from '../../engine/characters/traveller.js';
-import { MOOD, LANE, laneW, paintSky, paintLand, paintLaneAndWalls, flowerSpots, drawFlowers, appleTree, drawAppleTree, CLOUDS, cloudSprite, TREE } from './scene.js';
+import { MOOD, LANE, laneW, paintSky, paintLand, paintLaneAndWalls, flowerSpots, drawFlowers, appleTree, drawAppleTree, CLOUDS, cloudSprite, TREE } from './legacy.js';
 
 let S, wind, sun, tr, P = {}, FLOWERS, BUF, LEAVES;
 const line = (id) => S.line(id);

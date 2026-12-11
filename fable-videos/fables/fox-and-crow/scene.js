@@ -55,7 +55,7 @@ import { W, H, rng, canvas, pool, smooth, ellipse, fluffy, rgba, shade, tint, mi
   hatch, clamp, lerp, granulate, shadeEdge, ribbon, speckle } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
 import { drawCheese } from '../../engine/characters/fox3.js';
-import { cumulus, grassFlicks } from '../north-wind-and-sun/scene.js';
+import { cumulus, grassFlicks } from '../north-wind-and-sun/legacy.js';
 import * as LM from '../lion-and-mouse/scene.js';
 
 const { dwash: wash, brushW, dz, rect, yOn, hillLine, hillBand, stone, softShadow, limb, limbShape, clump, oakLeaf, roundTree,

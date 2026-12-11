@@ -47,7 +47,7 @@ import { W, H, rng, canvas, wash as wash0, pool, smooth, ellipse, fluffy, rgba, 
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
 import { plant, fern as fern0 } from '../../engine/scenery.js';
 import { brushWash, softStars } from '../crow-and-pitcher/scene.js';
-import { grassFlicks, cumulus } from '../north-wind-and-sun/scene.js';
+import { grassFlicks, cumulus } from '../north-wind-and-sun/legacy.js';
 
 export { softStars };
 const INKC = '#3a2c24';

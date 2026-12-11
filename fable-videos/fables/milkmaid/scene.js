@@ -34,7 +34,7 @@ import { W, H, rng, canvas, wash as wash0, pool, smooth, ellipse, fluffy, rgba, 
 import { M, MY, LW, LH, cam, fireflies, moon } from '../../engine/stage.js';
 import { foliage, plant, PAL } from '../../engine/scenery.js';
 import { brushWash, softStars } from '../crow-and-pitcher/scene.js';
-import { flecks, grassFlicks, cumulus } from '../north-wind-and-sun/scene.js';
+import { flecks, grassFlicks, cumulus } from '../north-wind-and-sun/legacy.js';
 
 const INKC = '#3a2c24';
 const TAU = Math.PI * 2;

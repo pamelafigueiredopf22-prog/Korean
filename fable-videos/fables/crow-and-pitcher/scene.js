@@ -23,7 +23,7 @@
 import { W, H, rng, canvas, wash, pool, smooth, ellipse, fluffy, rgba, shade, tint, mix, noise1, glaze, penLine, sprite, drawSprite,
   bbox, path, ink, sketch, hatch, clamp, lerp, ease, ribbon, granulate, shadeEdge } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam, fireflies, stars, moon } from '../../engine/stage.js';
-import { flecks, grassFlicks, cumulus } from '../north-wind-and-sun/scene.js';
+import { flecks, grassFlicks, cumulus } from '../north-wind-and-sun/legacy.js';
 
 const INKC = '#3a2c24';
 const TAU = Math.PI * 2;

@@ -4,7 +4,7 @@ import { paper, drawSprite, canvas, granulate } from '../../engine/watercolor.js
 import { sunlight } from '../../engine/stage.js';
 import { makeWind, makeSun, windStreams } from '../../engine/characters/sky.js';
 import { makeTraveller } from '../../engine/characters/traveller.js';
-import { MOOD, paintSky, paintLand, paintLaneAndWalls, flowerSpots, drawFlowers, appleTree, drawAppleTree } from '../north-wind-and-sun/scene.js';
+import { MOOD, paintSky, paintLand, paintLaneAndWalls, flowerSpots, drawFlowers, appleTree, drawAppleTree } from '../north-wind-and-sun/legacy.js';
 const ctx = document.getElementById('c').getContext('2d');
 let cold = {}, warm = {}, wind, sun, tr, P;
 function bake(m, o) {

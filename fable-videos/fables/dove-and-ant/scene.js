@@ -3,7 +3,7 @@
 // Pen-and-wash, painted in the current ctx coordinates (a 1920x1080 page). Moods: 'day', 'dusk'.
 import { wash, pool, smooth, ellipse, fluffy, rng, rgba, shade, tint, mix, noise1, glaze, penLine, sprite, bbox, path, ink, sketch, hatch, clamp } from '../../engine/watercolor.js';
 import { oak } from '../../engine/scenery.js';
-import { brushWash, flecks, grassFlicks, cumulus } from '../north-wind-and-sun/scene.js';
+import { brushWash, flecks, grassFlicks, cumulus } from '../north-wind-and-sun/legacy.js';
 
 const INKC = '#3a2c24';
 export const MOOD = {

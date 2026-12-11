@@ -63,7 +63,7 @@
 // mist, softStars, drawMoon, butterflies, bees, dewGlints, dandelionSeeds, glowFlies re-exported from the other sets.
 import { W, H, rng, canvas, pool, smooth, ellipse, fluffy, rgba, shade, tint, mix, noise1, penLine, path, ink, hatch, clamp, lerp, shadeEdge } from '../../engine/watercolor.js';
 import { M, MY, LW, LH, cam } from '../../engine/stage.js';
-import { grassFlicks } from '../north-wind-and-sun/scene.js';
+import { grassFlicks } from '../north-wind-and-sun/legacy.js';
 import * as LM from '../lion-and-mouse/scene.js';
 import * as FC from '../fox-and-crow/scene.js';
 import * as TH from '../tortoise-and-hare/scene.js';

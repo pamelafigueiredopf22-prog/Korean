@@ -1,0 +1,99 @@
+<!doctype html><html><head><meta charset="utf-8"><title>North Wind and Sun sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The North Wind and the Sun scenery: every set in its moods with the REAL rigs (badger3, biscuit3, wind3,
+// sun3) at the documented spots and story scales. Each segment is 6 s: segment i covers [6i, 6i+6); stills at 6i+3.
+//   PAGE='index.html?set=road&mood=windy' node tools/render.js _nwsset --stills 3,9
+//   ?set=sky,road,home,cottage  only those sets;  &mood=...  only that mood;  &view=hero  only the hero framings
+//   (&view=wide: only the plain ones);  ?clean: no labels;  ?nospots: no actors;  ?band: show the caption band (y > 842)
+import { makeStage } from '../../engine/stage.js';
+import { makeBadger3, drawCoat, drawArmchair, drawApple } from '../../engine/characters/badger3.js';
+import { makeBiscuit3 } from '../../engine/characters/biscuit3.js';
+import { makeWind3, drawBreath } from '../../engine/characters/wind3.js';
+import { makeSun3, drawCloud } from '../../engine/characters/sun3.js';
+import * as SC from '../north-wind-and-sun/scene.js';
+const { view } = SC;
+let S, BAD, DOG, WIND, SUN;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots'), BAND = Q.has('band');
+const ONLY = Q.get('set') ? Q.get('set').split(',') : null, MOOD = Q.get('mood'), VIEW = Q.get('view');
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, mood, fn, hero = false) => { if (want(set) && (!MOOD || MOOD === mood) && (!VIEW || (VIEW === 'hero') === hero)) SEGS.push([`${set} - ${mood} - ${label}`, set, fn, mood]); };
+const V = (v) => view(v.cx, v.cy, v.z);
+// a rig at (x, y), scale s (the rigs mirror themselves: face 1 = facing LEFT, -1 = RIGHT)
+function rig(R, g, t, x, y, s, st = {}, o = {}) {
+  if (!SHOW) return; const q = { t, life: 1, ...st }; g.save(); g.translate(x, y); g.scale(s, s); if (o.shadow !== false && R.shadow) R.shadow(g, q); R.draw(g, q); g.restore();
+}
+const badger = (...a) => rig(BAD, ...a), dog = (...a) => rig(DOG, ...a);
+const wind = (g, t, x, y, s, st = {}) => rig(WIND, g, t, x, y, s, st, { shadow: false });
+const sun = (g, t, x, y, s, st = {}) => rig(SUN, g, t, x, y, s, st, { shadow: false });
+const blow = (g, t, P, st, to, k, sc = 1) => { if (!SHOW) return; const m = WIND.mouth({ t, life: 1, ...st }, { x: P.x, y: P.y, scale: P.s }); drawBreath(g, [m.x, m.y], to, t, k, { scale: sc, spread: 0.22 }); };
+// ---------------------------------------------------------------- 1. the sky
+const Sk = SC.SKY;
+const twoShot = (g, t, ws = {}, ss = {}) => { wind(g, t, Sk.wind.x, Sk.wind.y, Sk.wind.s, { face: -1, ...ws }); sun(g, t, Sk.sun.x, Sk.sun.y, Sk.sun.s, { face: 1, intensity: 0.3, ...ss }); };
+seg('good morning: the Wind boasts, the Sun smiles', 'sky', 'morning', (g, t) => SC.drawSky(g, t, view(960, 540, 1), 'morning', { actors: (g) => twoShot(g, t, { boast: 1, mouth: 0.4 + 0.3 * Math.sin(t * 9) }, { amused: 0.6 }) }));
+seg('the contest: he blows down at the road far below', 'sky', 'bright', (g, t) => SC.drawSky(g, t, view(960, 540, 1), 'bright', { windAmt: 0.8,
+  actors: (g) => { const st = { face: 1, blow: 1, strain: 0.5, t }; wind(g, t, 1250, 380, 1.2, st); blow(g, t, { x: 1250, y: 380, s: 1.2 }, st, [Sk.road.x - 300, Sk.road.y - 60], 0.85, 1.2); sun(g, t, 380, 300, 1.0, { face: -1, amused: 0.5, intensity: 0.2 }); } }));
+seg('out of puff: flopped on the cloud cushion', 'sky', 'morning', (g, t) => SC.drawSky(g, t, view(960, 540, 1), 'morning', { actors: (g) => { const B = Sk.cloudBed, st = { face: -1, flop: 1, t };
+  if (SHOW) { g.save(); g.translate(B.x, B.y); g.scale(B.s, B.s); WIND.drawCloudBed(g, 'back', st); WIND.draw(g, st); WIND.drawCloudBed(g, 'front', st); g.restore(); } sun(g, t, Sk.sun.x, Sk.sun.y, Sk.sun.s, { face: 1, teach: 0.4 }); } }));
+seg('sunset: the Sun sinks behind the far hills', 'sky', 'sunset', (g, t) => SC.drawSky(g, t, view(960, 540, 1), 'sunset', { behindLand: (g) => sun(g, t, Sk.setSun.x, Sk.setSun.y, Sk.setSun.s, { face: 1, sleepy: 0.8, intensity: 0.5 }),
+  actors: (g) => wind(g, t, 500, 420, 0.9, { face: -1, gentle: 1 }) }));
+seg('hero: the two-shot', 'sky', 'morning', (g, t) => SC.drawSky(g, t, V(Sk.view.two), 'morning', { actors: (g) => twoShot(g, t, { sheepish: 0.4, mouth: 0.3 + 0.3 * Math.sin(t * 8) }, { teach: 0.6 }) }), true);
+// ---------------------------------------------------------------- 2. the road
+const Ro = SC.ROAD;
+const walkers = (g, t, camX, x, st = {}, face = -1, dst = {}) => { const d = t * 70, s = Ro.s; badger(g, t, x, Ro.walkY(x, camX), s, { face, walk: d / BAD.STRIDE, walkAmt: 1, ...st }); dog(g, t, x + face * -170, Ro.walkY(x + face * -170, camX), s, { face, walk: d / DOG.STRIDE + 0.3, walkAmt: 1, ...dst }); };
+seg('along the winding road (main stage)', 'road', 'morning', (g, t) => SC.drawRoad(g, t, view(960, 540, 1), 'morning', { camX: 0, actors: (g) => walkers(g, t, 0, 700, { smile: 0.8 }) }));
+seg('tracking shot: the road runs on to the right (camX = t * 160)', 'road', 'morning', (g, t) => { const camX = (t % LEN) * 160 + 900; SC.drawRoad(g, t, view(960, 540, 1), 'morning', { camX, actors: (g) => walkers(g, t, 900, 900) }); });
+seg('whoosh: grass bows, leaves whirl, hedges toss, sheep fluff', 'road', 'windy', (g, t) => SC.drawRoad(g, t, view(960, 540, 1), 'windy', { camX: 0, windAmt: 1, dir: -1,
+  actors: (g) => { badger(g, t, 1100, Ro.walkY(1100), Ro.s, { face: -1, clutch: 1, lean: 0.22, chilly: 0.7, windAmt: 1, scarfUp: 0.6, hatPull: 0.6 }); dog(g, t, 880, Ro.walkY(880), Ro.s, { face: -1, windAmt: 1, sit: 1 }); } }));
+seg('the Sun shines: daisies open, warm light, the dappled shade', 'road', 'sunny', (g, t) => SC.drawRoad(g, t, view(960, 540, 1), 'sunny', { camX: Ro.cams.tree,
+  actors: (g) => { sun(g, t, 420, 200, 0.95, { face: -1, shine: 1, intensity: 0.9 }); badger(g, t, 640, Ro.walkY(640, Ro.cams.tree), Ro.s, { face: -1, warm: 1, coatOpen: 1 }); dog(g, t, 360, Ro.walkY(360, Ro.cams.tree) + 6, Ro.s, { face: -1, roll: 1, rollWiggle: 0.6, happy: 1 }); } }));
+seg('evening: long shadows, off home up the hill (a friendly push)', 'road', 'evening', (g, t) => SC.drawRoad(g, t, view(960, 540, 1), 'evening', { camX: Ro.cams.post, windAmt: 0.3, dir: 1,
+  actors: (g) => walkers(g, t, Ro.cams.post, 820, { windAmt: 0.3, windDir: -1, happy: 0.4 }) }));
+// hero framings
+seg('hero: the Wind blows at the badger on the road', 'road', 'windy', (g, t) => SC.drawRoad(g, t, V(Ro.view.wind), 'windy', { camX: Ro.cams.wind, windAmt: 1, dir: -1,
+  actors: (g) => { const st = { face: 1, blow: 1, strain: 0.6, t }, P = { x: 1500, y: 260, s: 0.95 }; wind(g, t, P.x, P.y, P.s, st);
+    badger(g, t, 900, Ro.walkY(900, Ro.cams.wind), Ro.s, { face: -1, clutch: 1, lean: 0.25, chilly: 0.8, windAmt: 1, scarfUp: 0.8 }); dog(g, t, 680, Ro.walkY(680, Ro.cams.wind), Ro.s, { face: -1, windAmt: 1, oops: 0.6 });
+    blow(g, t, P, st, [700, 560], 0.8, 0.9); } }), true);
+seg('hero: the Sun shines on the road and the apple tree', 'road', 'sunny', (g, t) => SC.drawRoad(g, t, view(1000, 500, 1.15), 'sunny', { camX: Ro.cams.tree,
+  actors: (g) => { sun(g, t, 560, 200, 0.85, { face: -1, shine: 1, intensity: 1 }); badger(g, t, 760, Ro.walkY(760, Ro.cams.tree), Ro.s, { face: -1, warm: 1, coat: 0, holdCoat: 1 }); dog(g, t, 520, Ro.walkY(520, Ro.cams.tree) + 4, Ro.s, { face: -1, roll: 1, happy: 1, rollWiggle: 0.5 }); } }), true);
+seg('hero: the badger and Biscuit in the apple tree\'s shade', 'road', 'sunny', (g, t) => { const camX = Ro.cams.tree, T = Ro.tree; SC.drawRoad(g, t, V(Ro.view.tree), 'sunny', { camX,
+  actors: (g) => { if (!SHOW) return; drawCoat(g, 'spread', T.coat.x - camX, T.coat.y, Ro.s, { face: -1 }); badger(g, t, T.shade.x - camX, T.shade.y, Ro.s, { face: -1, sitGround: 1, coat: 0, offer: 1, prop: 'appleBitten', warm: 0.6 }); dog(g, t, T.pup.x - camX, T.pup.y, Ro.s, { face: -1, sit: 1, beg: 1 }); } }); }, true);
+seg('hero: the sheep fluffed up like dandelions', 'road', 'windy', (g, t) => SC.drawRoad(g, t, V(Ro.view.sheep), 'windy', { camX: 0, windAmt: 1, dir: -1 }), true);
+// ---------------------------------------------------------------- 3. home
+const Ho = SC.HOME;
+const chairBadger = (g, t, st) => { if (!SHOW) return; const C = Ho.chair; drawArmchair(g, 'back', C.x, C.y, C.s, 1); badger(g, t, C.x, C.y, C.s, { face: 1, sitChair: 1, coat: 0, hat: 0, ...st }, { shadow: false }); drawArmchair(g, 'front', C.x, C.y, C.s, 1); };
+seg('home by the crackling fire: soup, the kettle singing', 'home', 'evening', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'evening', {
+  actors: (g) => { chairBadger(g, t, { bowl: 1, sip: 0.2, warm: 0.6 }); dog(g, t, Ho.rug.x, Ho.rug.y, Ho.rug.s, { face: -1, lie: 1, happy: 0.6 }); } }));
+seg('goodnight: lamplight, the moon in the window', 'home', 'goodnight', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'goodnight', {
+  actors: (g) => { chairBadger(g, t, { doze: 1, sleep: 1 }); dog(g, t, Ho.rug.x, Ho.rug.y, Ho.rug.s, { face: -1, lie: 1, sleep: 1 }); } }));
+seg('hero: home by the fire', 'home', 'evening', (g, t) => SC.drawHome(g, t, V(Ho.view.fire), 'evening', {
+  actors: (g) => { chairBadger(g, t, { bowl: 1, warm: 0.8, mouth: 0.3 + 0.3 * Math.sin(t * 8) }); dog(g, t, Ho.rug.x, Ho.rug.y, Ho.rug.s, { face: -1, lie: 1, happy: 0.6 }); } }), true);
+// ---------------------------------------------------------------- 4. the cottage on the hill
+const Co = SC.COTTAGE;
+seg('sunset: the Sun sinks behind the hill, pink and gold', 'cottage', 'sunset', (g, t) => SC.drawCottage(g, t, view(960, 540, 1), 'sunset', { sun: (g) => sun(g, t, Co.setSun.x, Co.setSun.y, Co.setSun.s, { face: 1, sleepy: 1, intensity: 0.6 }) }));
+seg('night: the moon up, the lit window, smoke, fireflies', 'cottage', 'night', (g, t) => SC.drawCottage(g, t, view(960, 540, 1), 'night', { actors: (g) => wind(g, t, Co.wind.x, Co.wind.y, Co.wind.s, { face: 1, hum: 1 }) }));
+seg('hero: the Wind hums a lullaby round the chimney', 'cottage', 'night', (g, t) => SC.drawCottage(g, t, V(Co.view.chimney), 'night', { actors: (g) => { wind(g, t, Co.wind.x, Co.wind.y, Co.wind.s, { face: 1, hum: 1 }); SC.notes(g, t, Co.wind.x - 70, Co.wind.y - 30, 1, 3, 0.8, '#f0ecff'); } }), true);
+seg('hero: the sunset', 'cottage', 'sunset', (g, t) => SC.drawCottage(g, t, V(Co.view.sunset), 'sunset', { sun: (g) => sun(g, t, Co.setSun.x, Co.setSun.y, Co.setSun.s, { face: 1, sleepy: 1, intensity: 0.6 }) }), true);
+// ---------------------------------------------------------------- dispatch
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, t, u);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (BAND) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.setLineDash([12, 10]); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 842); g.lineTo(1920, 842); g.stroke(); g.setLineDash([]); }
+  if (!CLEAN) { g.font = '24px Georgia'; g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(40, 40, g.measureText(`${i}: ${SEGS[i][0]}`).width + 40, 42); g.fillStyle = 'rgba(255,250,240,0.95)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    BAD = makeBadger3(1.5, 7); DOG = makeBiscuit3(1.5, 43); WIND = makeWind3(1.5, 7); SUN = makeSun3(1.5, 7);
+    const t0 = performance.now();
+    for (const [, set, , mood] of SEGS) SC.layersFor(set, mood);
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))), 'segments', SEGS.length);
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>
