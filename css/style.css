@@ -424,3 +424,21 @@ body.booklet-open .examhead { top: 50vh; }
   body.booklet-open .tabs { left: 56vw; }
   body.booklet-open .sheet { grid-template-columns: 1fr; }
 }
+
+/* ---- Tutor (practise with Claude) ---- */
+.tutorcard .d-num { font-size: 15px; background: var(--live); }
+.tutor-steps { display: grid; gap: 12px; margin: 12px 0; }
+.tstep { background: var(--card); border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow); }
+.tstep h3 { margin: 0 0 10px; display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.tstep h3 span { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 14px; }
+.tlabel { font-size: 13px; color: var(--muted); margin: 12px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1.5px solid var(--line); background: var(--paper); color: var(--ink); border-radius: 999px; padding: 7px 13px; font-size: 14px; }
+.chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.row.tl { justify-content: flex-start; }
+.tprompt { width: 100%; font-size: 13px; margin-top: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+#timport { width: 100%; font-size: 15px; }
+.tstep select.txt { width: 100%; }
+.muted { color: var(--muted); font-weight: 400; }
+.chatlist .en { display: block; color: var(--muted); font-size: 14px; }
+.chatlist .ko { font-family: var(--serif); font-size: 18px; }

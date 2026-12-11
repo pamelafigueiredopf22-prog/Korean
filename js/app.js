@@ -124,7 +124,7 @@
   }
   const isDue = id => { const r = state.srs[id]; return r && r.due <= Date.now(); };
   function dueCount() {
-    const chs = BOOK.filter(chapterDone);
+    const chs = BOOK.filter(chapterDone).concat(chatChapter() ? [chatChapter()] : []);
     return poolFor(chs).filter(it => isDue(it.id) && state.srs[it.id].b < 6).length;
   }
 
@@ -144,7 +144,7 @@
     $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === (TAB_OF[name] || 'home')));
     fn(...args);
   }
-  const TAB_OF = { home: 'home', book: 'book', chapter: 'book', lesson: 'book', review: 'review', live: 'live', scene: 'live', settings: 'settings', exam: 'exam', examedit: 'exam', examtake: 'exam', examresult: 'exam' };
+  const TAB_OF = { home: 'home', book: 'book', chapter: 'book', lesson: 'book', review: 'review', live: 'live', scene: 'live', tutor: 'live', settings: 'settings', exam: 'exam', examedit: 'exam', examtake: 'exam', examresult: 'exam' };
   window.addEventListener('hashchange', render);
 
   function topbar(title, backHash, opts) {
@@ -350,6 +350,7 @@
       chapters = BOOK.filter(chapterDone);
       if (!chapters.length) chapters = BOOK.filter(c => c.lessons.some(l => lessonDone(l.id)));
       if (!chapters.length && state.settings.unlockAll) chapters = BOOK.slice();
+      if (chatChapter()) chapters = chapters.concat([chatChapter()]);
       if (!chapters.length) {
         view().innerHTML = topbar('Daily review', 'home') + `<section class="pagehead"><h1>Nothing to review yet</h1>
           <p class="lede">Finish your first chapter in the Book and its cards will appear here.</p><a class="btn primary" href="#/book">Open the Book →</a></section>`;
@@ -722,6 +723,8 @@
     view().innerHTML = topbar('Live It', 'home') + `
       <section class="pagehead"><p class="eyebrow">말 · Live It</p><h1>Role-play</h1>
       <p class="lede">Jump into real situations and use what you’ve learned. Type in Hangul or romanization, tap a suggestion, or speak. Stuck? Tap the 💡 for help.</p></section>
+      <a class="daily tutorcard" href="#/tutor"><span class="d-num">대화</span>
+        <span class="d-text"><b>Practise with Claude</b><br>Free conversation, role-plays and drills built from what you’ve studied — in the Claude app, at no extra cost</span></a>
       <div class="scenes">${SCENES.map(sc => {
         const un = sceneUnlocked(sc), st = state.scenes[sc.id];
         const req = sc.requires.map(id => `Ch. ${chapterById(id).n}`).join(', ');
@@ -1212,6 +1215,177 @@
       <div class="stack"><a class="btn primary" href="#/examtake/${e.id}">Take it again</a><a class="btn ghost" href="#/exam">All papers</a></div>`;
   };
 
+  // ===========================================================================
+  // TUTOR — practise with Claude in the Claude app (uses the user's own subscription).
+  // The app writes a prompt from the user's progress; the chat ends with a review list
+  // that the user pastes back here, and those items join the Daily review.
+  const TUTOR_TOPICS = ['my day', 'food and cooking', 'weekend plans', 'family', 'hobbies', 'the weather', 'shopping', 'a trip to Korea', 'work or studies', 'surprise me'];
+  const TUTOR_ROLES = [
+    ['At a café in Seoul', 'You are the barista; I am a customer ordering.'],
+    ['At a restaurant', 'You are the server; I order food, ask about spice and pay.'],
+    ['Clothes shopping', 'You are the shop assistant; I look for clothes, ask about size and colour, and maybe exchange something.'],
+    ['Asking for directions', 'You are a friendly passer-by in Seoul; I ask how to get somewhere by subway or on foot.'],
+    ['At the doctor’s', 'You are the doctor; I explain how I feel and you give advice.'],
+    ['Making plans with a friend', 'You are my Korean friend; we decide what to do this weekend, when and where to meet.'],
+    ['Meeting someone new', 'You are a Korean student I just met at a language exchange; we introduce ourselves.'],
+    ['A phone call', 'You are a friend calling me; we talk about what we did yesterday and plan to meet.'],
+  ];
+
+  function studiedChapters() {
+    let chs = BOOK.filter(c => c.lessons.some(l => lessonDone(l.id)));
+    if (!chs.length) chs = BOOK.slice(0, 5);
+    return chs;
+  }
+  function tutorData() {
+    const chs = studiedChapters();
+    const words = [], seen = new Set();
+    chs.forEach(c => c.items.forEach(it => { if (it.kind === 'word' && !seen.has(it.ko)) { seen.add(it.ko); words.push(it); } }));
+    (state.chat || []).forEach(it => { if (!seen.has(it.ko) && !it.ko.includes(' ')) { seen.add(it.ko); words.push(it); } });
+    // words about to be forgotten: due now, or answered wrong more than right
+    const pool = poolFor(chs.concat(chatChapter() ? [chatChapter()] : []));
+    const weak = pool.filter(it => ['word', 'phrase'].includes(it.kind) && state.srs[it.id] && (isDue(it.id) || state.srs[it.id].w > state.srs[it.id].r))
+      .sort((a, b) => (state.srs[b.id].w - state.srs[b.id].r) - (state.srs[a.id].w - state.srs[a.id].r)).slice(0, 25);
+    const grammar = [];
+    chs.filter(c => c.n >= 5).forEach(c => c.lessons.forEach(l => { if (lessonDone(l.id) || !c.lessons.some(x => lessonDone(x.id))) grammar.push(`${l.title} (${l.ko})`); }));
+    return { chs, words: words.slice(-300), weak, grammar };
+  }
+
+  function tutorPrompt(o) {
+    const d = tutorData();
+    const name = state.settings.nameKo;
+    const lines = [];
+    lines.push('You are my Korean tutor. Chat with me in Korean so I practise and remember what I have studied.', '');
+    lines.push('ABOUT ME');
+    lines.push(`- I am learning Korean with a textbook app, aiming for TOPIK I level 2 (about A2).${name ? ` Call me ${name}.` : ''}`);
+    lines.push(`- Chapters I have studied: ${d.chs.map(c => `${c.n}. ${c.title}`).join('; ')}.`);
+    if (d.grammar.length) lines.push(`- Grammar I know: ${d.grammar.join('; ')}.`);
+    lines.push('- I usually type in romanization because I have no Korean keyboard (e.g. "jeoneun haksaeng-ieyo"). Read it as Korean and never count spelling in romanization as a mistake.');
+    lines.push('');
+    if (d.words.length) lines.push(`WORDS I KNOW (build the conversation from these): ${d.words.map(w => w.ko).join(', ')}`, '');
+    if (d.weak.length) lines.push(`WORDS I AM ABOUT TO FORGET (bring each one into the conversation naturally, more than once): ${d.weak.map(w => `${w.ko} (${w.en})`).join(', ')}`, '');
+    lines.push('HOW TO TALK WITH ME');
+    lines.push('- Use standard polite Korean (해요체). Keep your messages short: 1–2 sentences, and ask one question at a time.');
+    lines.push('- Only use the grammar and words above. Introduce at most one new word per message and give its meaning in brackets.');
+    if (o.english === 'always') lines.push('- After each Korean message, add the English translation on a new line in italics.');
+    else lines.push('- Do not translate your messages unless I type "?" — then translate your last message and give me a hint for my answer.');
+    if (o.rom) lines.push('- After each Korean message, also add the romanization (Revised Romanization) on a new line.');
+    lines.push('- If my message has a mistake, start your reply with ✏️ and the corrected sentence, plus a one-line explanation in English. Then continue the conversation. If my message is correct, do not comment on it — just reply naturally.');
+    lines.push('- If something can be said in more than one correct way, say so instead of marking it wrong.');
+    lines.push('- If I write in English or seem stuck, give me the first words of a possible answer so I can finish it.');
+    lines.push('- Every few messages, reuse words or patterns I got wrong earlier.');
+    lines.push('');
+    lines.push('TODAY');
+    if (o.mode === 'chat') lines.push(o.topic === 'surprise me' ? '- Free conversation. Choose an everyday topic that fits my level and start.' : `- Free conversation about ${o.topic}. Start by asking me a simple question about it.`);
+    if (o.mode === 'role') { const r = TUTOR_ROLES[o.role] || TUTOR_ROLES[0]; lines.push(`- A role-play: ${r[0]}. ${r[1]} Stay in character, keep it realistic, and start the scene.`); }
+    if (o.mode === 'grammar') lines.push(`- A mini-lesson on: ${o.point}. Explain it in 3 short lines in English with 2 examples. Then give me 8 short exercises one at a time (translate a sentence, or complete it), using words I know. Then chat with me for a few messages using this grammar.`);
+    if (o.mode === 'vocab') lines.push('- A vocabulary workout. One at a time, give me an English word or short sentence from my "about to forget" list (or from the words I know) and ask me to say it in Korean. When I answer, ask me to use it in my own sentence. Mix in a few questions about my life using these words.');
+    lines.push('');
+    lines.push('WHEN I WRITE 끝 (or "review list")');
+    lines.push('Stop the conversation and give me: (1) two or three things I did well, (2) my main mistakes with the correct form, and (3) a review list inside a code block, in exactly this format — the word REVIEW on the first line, then one item per line as "Korean = English", up to 15 items: words I did not know or got wrong, new words you taught me, and my wrong sentences in their corrected form.');
+    lines.push('```', 'REVIEW', '가방 = bag', '어제 친구를 만났어요. = I met a friend yesterday.', '```');
+    lines.push('');
+    lines.push('Start now with your first message.');
+    return lines.join('\n');
+  }
+
+  /** Items brought back from Claude chats form a virtual chapter in the Daily review */
+  function chatChapter() {
+    if (!state.chat || !state.chat.length) return null;
+    return { id: 'chat', n: 0, title: 'From my chats', ko: '대화', lessons: [], items: state.chat.map(c => ({ id: c.id, kind: c.ko.includes(' ') ? 'phrase' : 'word', ko: c.ko, en: c.en })) };
+  }
+  /** Parse "한국어 = English" lines (bullets, numbers, romanization in brackets are tolerated) */
+  function parseReview(text) {
+    const out = [], seen = new Set();
+    String(text).split(/\r?\n/).forEach(line => {
+      line = line.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim();
+      const m = line.match(/^(.+?)\s*(?:=|→|—|–|:)\s*(.+)$/);
+      if (!m) return;
+      let ko = m[1].replace(/\s*[([][^)\]]*[A-Za-z][^)\]]*[)\]]\s*/g, ' ').replace(/[*_`]/g, '').trim();
+      const en = m[2].replace(/[*_`]/g, '').trim();
+      if (!H.hasHangul(ko) || /[A-Za-z]/.test(ko) || !/[A-Za-z]/.test(en)) return;
+      ko = ko.replace(/\s+/g, ' ');
+      if (seen.has(ko)) return; seen.add(ko);
+      out.push({ ko, en });
+    });
+    return out;
+  }
+  const hashStr = s => { let h = 0; for (const c of s) h = (h * 31 + c.codePointAt(0)) >>> 0; return h.toString(36); };
+
+  routes.tutor = function () {
+    const t = state.tutor = Object.assign({ mode: 'chat', topic: 'my day', role: 0, point: '', english: 'ask', rom: false }, state.tutor || {});
+    const d = tutorData();
+    if (!d.grammar.includes(t.point)) t.point = d.grammar[d.grammar.length - 1] || '';
+    const chip = (group, val, label, on) => `<button class="chip ${on ? 'on' : ''}" data-g="${group}" data-v="${esc(String(val))}">${esc(label)}</button>`;
+    view().innerHTML = topbar('Practise with Claude', 'live') + `
+      <section class="pagehead"><p class="eyebrow">대화 · Conversation practice</p><h1>Chat with a tutor</h1>
+      <p class="lede">The app writes instructions for Claude based on what you’ve studied — your chapters, your words, and the words you’re about to forget. You chat in the Claude app (your subscription, no extra cost), then bring what you practised back here.</p></section>
+      <div class="tutor-steps">
+        <div class="tstep"><h3><span>1</span> Choose today’s practice</h3>
+          <div class="chips">${chip('mode', 'chat', '💬 Free chat', t.mode === 'chat')}${chip('mode', 'role', '🎭 Role-play', t.mode === 'role')}${d.grammar.length ? chip('mode', 'grammar', '📐 Grammar', t.mode === 'grammar') : ''}${chip('mode', 'vocab', '🧠 Vocabulary', t.mode === 'vocab')}</div>
+          ${t.mode === 'chat' ? `<p class="tlabel">Topic</p><div class="chips">${TUTOR_TOPICS.map(x => chip('topic', x, x, t.topic === x)).join('')}</div>` : ''}
+          ${t.mode === 'role' ? `<p class="tlabel">Situation</p><div class="chips">${TUTOR_ROLES.map((r, i) => chip('role', i, r[0], +t.role === i)).join('')}</div>` : ''}
+          ${t.mode === 'grammar' ? `<p class="tlabel">Grammar point</p><select class="txt" id="point">${d.grammar.map(g => `<option ${g === t.point ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>` : ''}
+          ${t.mode === 'vocab' ? `<p class="note">${d.weak.length ? `${d.weak.length} words you’re about to forget will be included: ${d.weak.slice(0, 8).map(w => esc(w.ko)).join(', ')}${d.weak.length > 8 ? '…' : ''}` : 'No weak words yet — Claude will quiz you on the words you know.'}</p>` : ''}
+          <p class="tlabel">English help</p>
+          <div class="chips">${chip('english', 'ask', 'Only when I type ?', t.english === 'ask')}${chip('english', 'always', 'Always translate', t.english === 'always')}</div>
+          <label class="switch"><input type="checkbox" id="trom" ${t.rom ? 'checked' : ''}> Show romanization under Claude’s messages</label>
+        </div>
+        <div class="tstep"><h3><span>2</span> Copy the instructions and open Claude</h3>
+          <div class="row tl"><button class="btn primary" id="tcopy">📋 Copy instructions</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a></div>
+          <p class="note">In Claude, start a new chat, paste, and send. Type <b>?</b> when you’re stuck. To practise speaking, use the microphone or voice mode in the Claude app. When you’re done, type <b>끝</b> (or “review list”).</p>
+          <details><summary>See the instructions</summary><textarea class="txt tprompt" id="tprompt" readonly rows="10"></textarea></details>
+        </div>
+        <div class="tstep"><h3><span>3</span> Bring back what you practised</h3>
+          <p class="note">Copy Claude’s review list (the box starting with REVIEW) and paste it here. Those words and sentences join your Daily review, so they come back before you forget them.</p>
+          <textarea class="txt" id="timport" rows="5" placeholder="REVIEW&#10;가방 = bag&#10;어제 친구를 만났어요. = I met a friend yesterday."></textarea>
+          <p class="count" id="tcount"></p>
+          <button class="btn primary" id="tadd" disabled>Add to my review</button>
+        </div>
+      </div>
+      ${(state.chat || []).length ? `<h3>From my chats <small class="muted">(${state.chat.length})</small></h3>
+        <ul class="phrases chatlist">${state.chat.slice().reverse().slice(0, 30).map(c => `<li data-say="${esc(c.ko)}"><span><span class="ko">${esc(c.ko)}</span> ${rom(c.ko)}<span class="en">${esc(c.en)}</span></span><button class="linkbtn" data-del="${c.id}" aria-label="Delete">✕</button></li>`).join('')}</ul>
+        <a class="btn ghost wide" href="#/review/all">Practise them in the Daily review →</a>` : ''}`;
+    const prompt = () => tutorPrompt(t);
+    $('#tprompt').value = prompt();
+    $$('.chip').forEach(b => b.onclick = () => { t[b.dataset.g] = b.dataset.g === 'role' ? +b.dataset.v : b.dataset.v; save(); routes.tutor(); });
+    const pt = $('#point'); if (pt) pt.onchange = () => { t.point = pt.value; save(); $('#tprompt').value = prompt(); };
+    $('#trom').onchange = e => { t.rom = e.target.checked; save(); $('#tprompt').value = prompt(); };
+    $('#tcopy').onclick = async () => {
+      const text = prompt();
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+        const ta = $('#tprompt'); ta.closest('details').open = true; ta.focus(); ta.select();
+        try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      }
+      toast(ok ? 'Copied! Now open Claude and paste.' : 'Select the text below and copy it.');
+    };
+    const imp = $('#timport'), cnt = $('#tcount'), add = $('#tadd');
+    imp.oninput = () => {
+      const got = parseReview(imp.value);
+      cnt.textContent = imp.value.trim() ? (got.length ? `${got.length} item${got.length > 1 ? 's' : ''} found` : 'No “Korean = English” lines found yet.') : '';
+      add.disabled = !got.length;
+    };
+    add.onclick = () => {
+      const got = parseReview(imp.value);
+      state.chat = state.chat || [];
+      let n = 0;
+      got.forEach(g => {
+        const id = 'chat-' + hashStr(g.ko);
+        const old = state.chat.find(c => c.id === id);
+        if (old) { old.en = g.en; }
+        else { state.chat.push({ id, ko: g.ko, en: g.en, added: Date.now() }); n++; }
+        // due now, so it shows up in the next Daily review
+        state.srs[id] = Object.assign(state.srs[id] || { b: 0, r: 0, w: 0 }, { due: 0, b: 0 });
+      });
+      H.addToDictionary(got.map(g => g.ko));
+      save(); toast(`${n} new, ${got.length - n} updated — they’re in your Daily review`); routes.tutor();
+    };
+    $$('[data-del]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation();
+      state.chat = state.chat.filter(c => c.id !== b.dataset.del); delete state.srs[b.dataset.del]; save(); routes.tutor();
+    });
+  };
+
   routes.settings = function () {
     const s = state.settings;
     view().innerHTML = topbar('Settings', 'home', { right: '<span></span>' }) + `
@@ -1262,6 +1436,7 @@
   SCENES.forEach(sc => Object.values(sc.steps).forEach(st => (st.responses || []).forEach(r => { if (Array.isArray(r.say)) dictWords.push(...r.say.filter(x => !x.includes('{'))); })));
   COUNTRIES.forEach(([c]) => dictWords.push(c));
   dictWords.push('저는', '사람이에요', '주세요', '있어요', '이에요', '예요', '씨');
+  (state.chat || []).forEach(c => dictWords.push(c.ko));
   H.addToDictionary(dictWords);
   if (state.settings.nameKo) H.addToDictionary([state.settings.nameKo]);
   render();
