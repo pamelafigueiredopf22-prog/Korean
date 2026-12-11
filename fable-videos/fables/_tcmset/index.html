@@ -1,0 +1,111 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Town and country mouse sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The Town Mouse and the Country Mouse scenery: every set in its moods with the REAL rigs (cousins3 mice,
+// puppy3, marmalade3 + cat3's velvet cushion, the maid prop) standing at the documented spots and story scales.
+//   PAGE='index.html?set=dining&mood=party' node tools/render.js _tcmset --stills 3,9     (each segment is 6 s:
+//   segment i covers [6i, 6i+6); the stills at 6i+3)
+//   ?set=country,burrow,journey,town,dining,table,hole  only those sets;  &mood=...  only that mood's segments
+//   ?clean: no labels;  ?nospots: no actors;  ?band: show the caption band (bottom 22%, y > 842)
+import { makeStage } from '../../engine/stage.js';
+import { makeCousin3 } from '../../engine/characters/cousins3.js';
+import { makePuppy3 } from '../../engine/characters/puppy3.js';
+import { makeMarmalade3, HOP, CUSHION } from '../../engine/characters/marmalade3.js';
+import { drawCushion } from '../../engine/characters/cat3.js';
+import * as SC from '../town-and-country-mouse/scene.js';
+const { view } = SC;
+let S, CM, TM, PUP, CAT;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots'), BAND = Q.has('band');
+const ONLY = Q.get('set') ? Q.get('set').split(',') : null, MOOD = Q.get('mood');
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, mood, fn) => { if (want(set) && (!MOOD || MOOD === mood)) SEGS.push([`${set} - ${mood} - ${label}`, set, fn, mood]); };
+const B = { life: 1 };
+// a rig at (x, y), scale s; face 1 = as drawn (facing LEFT), -1 = facing right
+function rig(R, g, t, x, y, s, st = {}, face = 1, o = {}) {
+  if (!SHOW) return; g.save(); g.translate(x, y); g.scale(face * s, s); const q = { t, ...B, ...st }; if (o.shadow !== false && R.shadow) R.shadow(g, q); R.draw(g, q, o); g.restore();
+}
+const country = (...a) => rig(CM, ...a), town = (...a) => rig(TM, ...a);
+// peeping over a rim at rimY (front-rim height under the chin): head + paws, the rim's front drawn between (front(g))
+function peep(m, g, t, x, rimY, s, face, st, front) {
+  if (!SHOW) { if (front) front(g); return; }
+  const q = { t, ...B, peep: 1, ...st }, p = m.paws(q, { x: 0, y: 0, scale: s, face }), yy = rimY - (p.near.y + p.far.y) / 2 + 2;
+  rig(m, g, t, x, yy, s, q, face, { only: 'head', shadow: false }); if (front) { front(g); rig(m, g, t, x, yy, s, q, face, { only: 'paws', shadow: false }); }
+}
+// ---------------------------------------------------------------- 1. country
+const Co = SC.COUNTRY;
+seg('the visit: she welcomes him on the doorstep, door open', 'country', 'morning', (g, t) => SC.drawCountry(g, t, view(800, 560, 1), 'morning', { door: 1, puff: 0.5,
+  actors: (g) => { country(g, t, Co.doorstep.x, Co.doorstep.y, Co.s, { wave: 1, delight: 0.6 }, -1); town(g, t, Co.visitor.x - 220, Co.walkY(Co.visitor.x - 220), Co.s, { bow: 1 }); } }));
+seg('leaving: they scamper off through the wheat', 'country', 'late', (g, t) => SC.drawCountry(g, t, view(960, 540, 1), 'late', {
+  actors: (g) => { const d = (t % LEN) * 40; town(g, t, 1300 - d, Co.walkY(1300 - d), Co.s, { walk: d / CM.STRIDE, walkAmt: 1, scurry: 1, pocketBerry: 1 }, -1); country(g, t, 1160 - d, Co.walkY(1160 - d), Co.s, { walk: d / CM.STRIDE + 0.3, walkAmt: 1, scurry: 1 }, -1); } }));
+seg('her return: crickets, the big round moon rising over the wheat', 'country', 'evening', (g, t) => SC.drawCountry(g, t, view(960, 540, 1), 'evening', { door: 0.25,
+  actors: (g) => country(g, t, Co.meet.x, Co.meet.y, Co.s, { happy: 0.7, tummy: 0.3 }) }));
+seg('goodnight far away: the moonlit hedge and the lit round window', 'country', 'night', (g, t) => SC.drawCountry(g, t, view(760, 560, 1.15), 'night', {}));
+// ---------------------------------------------------------------- 2. burrow
+const Bu = SC.BURROW;
+seg('supper on a clean green leaf: she offers, he nibbles a barley grain', 'burrow', 'day', (g, t) => SC.drawBurrow(g, t, view(960, 540, 1), 'day', {
+  actors: (g) => { country(g, t, Bu.host.x, Bu.host.y, Bu.s, { offer: 1, happy: 0.5 }, -1); town(g, t, Bu.guest.x, Bu.guest.y, Bu.s, { nibble: 1, sniffy: 1 }); } }));
+seg('goodnight: asleep in her thistledown bed, moonlight through the round window', 'burrow', 'night', (g, t) => SC.drawBurrow(g, t, view(Bu.bedView.cx, Bu.bedView.cy, Bu.bedView.z), 'night', {
+  actors: (g) => country(g, t, Bu.bed.x, Bu.bed.y, Bu.bed.s, { curl: 1, sleep: 1, blanket: 1 }, 1, { shadow: false }) }));
+// ---------------------------------------------------------------- 3. journey
+const Jo = SC.JOURNEY;
+const riders = (g, t, st0 = {}, st1 = {}) => { const [a, b] = Jo.seats; town(g, t, b.x, b.y, b.s, { ride: 1, bump: t * 2.4 + 0.4, pocketBerry: 1, ...st1 }, 1, { shadow: false }); country(g, t, a.x, a.y, a.s, { ride: 1, bump: t * 2.4, delight: 0.6, ...st0 }, 1, { shadow: false }); };
+seg('off to market: bumpety bump in the cabbage basket', 'journey', 'day', (g, t) => SC.drawJourney(g, t, view(960, 540, 1), 'day', { actors: (g) => riders(g, t) }));
+seg('by starlight they reach the town', 'journey', 'arrival', (g, t) => SC.drawJourney(g, t, view(960, 540, 1), 'arrival', { actors: (g) => riders(g, t, { surprise: 0.6 }) }));
+seg('her ride home (mirrored, going right)', 'journey', 'return', (g, t) => SC.drawJourney(g, t, view(1100, 560, 1.25), 'return', { dir: -1, actors: (g) => { const a = Jo.seats[0]; country(g, t, a.x + 60, a.y, a.s, { ride: 1, bump: t * 2.4, happy: 0.6 }, 1, { shadow: false }); } }));
+// ---------------------------------------------------------------- 4. town
+const Tw = SC.TOWN;
+seg('creeping along the wall to the crack (starlight, the lit window)', 'town', 'night', (g, t) => SC.drawTown(g, t, view(960, 540, 1), 'night', {
+  actors: (g) => { town(g, t, Tw.creep.x - 260, Tw.groundAt(900), Tw.s, { walk: 0.3, walkAmt: 1, scurry: 0.6 }); country(g, t, Tw.creep.x, Tw.groundAt(1180), Tw.s, { walk: 0.8, walkAmt: 1, scurry: 0.6, surprise: 0.4 }); } }));
+const hug = (g, t, A, Bp) => { const hc = { hug: 1, t }, ht = { hug: 1, t, pocketBerry: 1 }; const nC = CM.nose({ ...B, ...hc }, { x: 0, y: 0, scale: A.s, face: -1 }), nT = TM.nose({ ...B, ...ht }, { x: 0, y: 0, scale: A.s, face: 1 });
+  const xc = A.x, xt = xc + nC.x - nT.x - 2; country(g, t, xc, A.y, A.s, hc, -1); town(g, t, xt, A.y, A.s, ht, 1); country(g, t, xc, A.y, A.s, hc, -1, { only: 'nearArm', shadow: false }); };
+seg('goodbye at dawn: nose to nose, the cart waiting down the lane', 'town', 'dawn', (g, t) => SC.drawTown(g, t, view(1240, 600, 1.15), 'dawn', { actors: (g) => hug(g, t, Tw.hug[0]) }));
+// ---------------------------------------------------------------- 5. the dining room, from the floor
+const Dn = SC.DINING;
+const catOn = (g, t, st) => rig(CAT, g, t, Dn.cat.x, Dn.cat.y, Dn.cat.s, { hopUp: 1, ...st }, 1, { shadow: false });
+seg('the door creaks open; the puppy skids across the boards; a mouse peeps from the hole', 'dining', 'party', (g, t, u) => SC.drawDining(g, t, view(960, 540, 1), 'party', { door: 0.6,
+  hole: (g, sill) => peep(TM, g, t, Dn.hole.x, Dn.hole.y, Dn.hole.s, 1, { worry: 0.4 }, sill),
+  cat: (g) => catOn(g, t, { curl: 1, snore: 1 }),
+  actors: (g) => { const k = Dn.k(Dn.skid.y); rig(PUP, g, t, 1330, 880, Dn.skid.s, { skid: 0.45, oops: 0.6 }); country(g, t, 960, 760, Dn.s * Dn.k(760), { scurry: 1, walk: t * 3, walkAmt: 1, startle: 0.3 }); void k; } }));
+seg('close: the town mouse peeps out of the mousehole', 'dining', 'party', (g, t) => SC.drawDining(g, t, view(Dn.view.hole.cx, Dn.view.hole.cy, Dn.view.hole.z), 'party', {
+  hole: (g, sill) => peep(TM, g, t, Dn.hole.x, Dn.hole.y, Dn.hole.s * 1.25, 1, { delight: 0.5 }, sill) }));
+seg('swish, swish: here comes the maid with her broom', 'dining', 'party', (g, t, u) => SC.drawDining(g, t, view(960, 540, 1), 'party', {
+  cat: (g) => catOn(g, t, { curl: 1, snore: 1 }), maid: { ...Dn.maid, sweep: t * 0.9 },
+  actors: (g) => country(g, t, 1000, 800, Dn.s * Dn.k(800), { scurry: 1, walk: t * 3, walkAmt: 1, worry: 0.6 }) }));
+seg('goodnight far away: old Marmalade snores on his cushion by the low fire', 'dining', 'goodnight', (g, t) => SC.drawDining(g, t, view(Dn.view.cushion.cx, Dn.view.cushion.cy, Dn.view.cushion.z), 'goodnight', {
+  cat: (g) => catOn(g, t, { curl: 1, snore: 1 }) }));
+// ---------------------------------------------------------------- 6. the tabletop feast
+const Tb = SC.TABLE;
+seg('the feast: they nibble the cheese; the jelly wobbles', 'table', 'party', (g, t) => SC.drawTable(g, t, view(960, 540, 1), 'party', { jelly: 0.5,
+  actors: (g) => { country(g, t, 640, 832, Tb.s, { eat: 1, delight: 0.7 }); town(g, t, 880, 834, Tb.s, { bow: 0.3, delight: 0.5 }); } }));
+seg('in the teacup: a mouse peeps over the rim', 'table', 'party', (g, t) => SC.drawTable(g, t, view(Tb.view.cup.cx, Tb.view.cup.cy, Tb.view.cup.z), 'party', { jelly: 0.15,
+  cup: (g, front) => peep(CM, g, t, Tb.cup.x, Tb.cup.lip, Tb.s, 1, { worry: 0.5 }, front) }));
+// ---------------------------------------------------------------- 7. inside the mousehole
+const Ho = SC.HOLE;
+seg('safe in the mousehole, the bright room outside', 'hole', 'party', (g, t) => SC.drawHole(g, t, view(960, 540, 1), 'party', {
+  outside: (g) => rig(CAT, g, t, Dn.cat.x, Dn.cat.y, Dn.cat.s, { hopUp: 1, curl: 1, snore: 1 }, 1, { shadow: false }),
+  actors: (g) => { country(g, t, Ho.safe[0].x, Ho.safe[0].y, Ho.s, { worry: 0.8, pant: 1 }, -1); town(g, t, Ho.safe[1].x, Ho.safe[1].y, Ho.s, { worry: 0.5 }); } }));
+seg('goodbye in the mousehole by the candle stub', 'hole', 'night', (g, t) => SC.drawHole(g, t, view(Ho.view.hug.cx, Ho.view.hug.cy, Ho.view.hug.z), 'night', {
+  actors: (g) => hug(g, t, Ho.hug) }));
+// ---------------------------------------------------------------- dispatch
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, t, u);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (BAND) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.setLineDash([12, 10]); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 842); g.lineTo(1920, 842); g.stroke(); g.setLineDash([]); }
+  if (!CLEAN) { g.font = '24px Georgia'; g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(40, 40, g.measureText(`${i}: ${SEGS[i][0]}`).width + 40, 42); g.fillStyle = 'rgba(255,250,240,0.95)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    CM = makeCousin3(1.5, 61, { who: 'country' }); SC.useCushion(drawCushion); TM = makeCousin3(1.5, 65, { who: 'town' }); PUP = makePuppy3(1.5, 41); CAT = makeMarmalade3(1.5, 61);
+    const t0 = performance.now();
+    for (const [, set, , mood] of SEGS) SC.layersFor(set, mood);
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))));
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>
