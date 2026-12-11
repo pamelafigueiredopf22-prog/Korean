@@ -39,6 +39,7 @@
 //    sheepS, cams.{start, sheep, tree, stile, post, wind} (camX values), view.{wide, walk, tree (at cams.tree), sheep, sky
 //    (room for the Wind and the Sun over the road), stile, wind (at cams.wind: no tree, open sky on the right for the Wind
 //    to blow from)} (at cams.start unless noted). The tree's spots are in WORLD x: screen x = toScreen(x, camX).
+//    o.noSheep [x0, x1]: leave out the sheep whose screen x falls in that range (keeps the field clear behind a face).
 //    drawSheep(g, t, x, y, s, { fluff, face, graze, seed }) is exported for close-ups.
 // 3. HOME   homeLayers / drawHome(g, t, c, mood, o)   moods 'evening' | 'goodnight'   (s6, s7 close)
 //    The badger's cottage, inside: the stone inglenook with a crackling fire, the singing kettle on the hob, the soup pot
@@ -571,7 +572,7 @@ export function drawRoad(g, t, c, mood = 'morning', o = {}) {
   drawStrip(g, L.far, -camX * PAR.far); drawStrip(g, L.mid, -camX * PAR.mid); drawStrip(g, L.field, -camX * PAR.field);
   // the sheep in their meadow (backs to the wind when it blows)
   { const off = camX * PAR.field, fl = clamp(o.fluff ?? wa), turn = (o.sheepTurn ?? (wa > 0.45 ? 1 : 0)) > 0.5;
-    for (const s of B.sheep) for (const k of [-1, 0, 1]) { const x = s.x - off + k * SPER.field; if (x < -M - 200 || x > W + M + 200) continue;
+    for (const s of B.sheep) for (const k of [-1, 0, 1]) { const x = s.x - off + k * SPER.field; if (x < -M - 200 || x > W + M + 200 || (o.noSheep && x > o.noSheep[0] && x < o.noSheep[1])) continue;
       drawSheep(g, t, x, s.y, ROAD.sheepS * s.k, { fluff: fl, windDir: dir, face: turn ? -dir : s.f, graze: turn ? 0 : 0.5 + 0.5 * Math.sin(t * 0.4 + s.sd), seed: s.sd }); } }
   // the hedges toss: sheared about their foot by the gust (plus a ripple)
   const hk = dir * (0.03 * gust + 0.025 * wa * Math.sin(t * 4.1)) + 0.006 * Math.sin(t * 0.8);

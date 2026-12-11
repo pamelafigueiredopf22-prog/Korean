@@ -1,385 +1,526 @@
-// The North Wind and the Sun: scenes, staging and timing.
-import { W, H, rng, canvas, pool, smooth, ellipse, sprite, drawSprite, noise1, rgba, shade, tint, clamp, lerp, ease, span, granulate, penLine, wash, glaze } from '../../engine/watercolor.js';
-import { leaf } from '../../engine/scenery.js';
-import { M, MY, LW, LH, INK, layer, cam, drawLayer, fireflies, motes, nightGrade, sunlight, stars, moon, zzz, makeStage } from '../../engine/stage.js';
-import { makeWind, makeSun, windStreams } from '../../engine/characters/sky.js';
-import { makeTraveller } from '../../engine/characters/traveller.js';
-import { MOOD, LANE, laneW, paintSky, paintLand, paintLaneAndWalls, flowerSpots, drawFlowers, appleTree, drawAppleTree, CLOUDS, cloudSprite, TREE } from './legacy.js';
+// The North Wind and the Sun: shots, camera, timing and acting (badger3 Mr Badger, biscuit3 Biscuit, wind3 the North
+// Wind, sun3 the Sun) on the painted sets of scene.js (SKY, ROAD, HOME, COTTAGE).
+//
+// Same architecture as fables/town-and-country-mouse/story.js. The cast are rigs drawn with drawAt (follow-through) from
+// a pose FUNCTION of time, so every number eases and nothing pops. Each place is one continuous performance (the sky
+// over the valley, the road in the wind, the road in the sun and the apple tree, the evening road, home by the fire, the
+// cottage at sunset and at night); the shots are cameras on it, eased, cut or dissolved. Gaits are distance-driven (the
+// root moves by exactly gait phase x stride x scale), so feet stay planted. Mouths follow the voice envelopes (wind w*,
+// sun s*, traveller t*). Beat times were measured from the voice envelopes (build/north-wind-and-sun/timeline.json,
+// 24 Hz speech runs). The journey reads LEFT TO RIGHT (home is over the hill to the right): the badger and Biscuit face
+// and walk right (face -1); the North Wind blows into the badger's face from the right. The rigs mirror themselves
+// (st.face): never scale(-1, 1) them here.
+import { W, H, canvas, clamp, lerp, span, ease } from '../../engine/watercolor.js';
+import { cam, makeStage, zzz } from '../../engine/stage.js';
+import { makeBadger3, drawHat, drawCoat, drawApple, drawArmchair } from '../../engine/characters/badger3.js';
+import { makeBiscuit3 } from '../../engine/characters/biscuit3.js';
+import { makeWind3, drawBreath } from '../../engine/characters/wind3.js';
+import { makeSun3, drawCloud } from '../../engine/characters/sun3.js';
+import { INK } from '../../engine/characters/kit.js';
+import * as SC from './scene.js';
+const { view, SKY: SK, ROAD: RO, HOME: HO, COTTAGE: CO } = SC;
 
-let S, wind, sun, tr, P = {}, FLOWERS, BUF, LEAVES;
-const line = (id) => S.line(id);
-const say = (id, t) => S.talking(id, t);
-const SPLIT = 880;                       // walls whose foot is nearer than this are drawn in front of the traveller
-const SKYCAM = { z: 1.3, x: 0, y: -170 }; // looking up into the sky
-const TREECAM = { z: 1.5, x: 405, y: 180 };
-const DUSKCAM = { z: 1.15, x: 150, y: 90 };
-const SIT = [1650, 905], COAT_AT = [1850, 915], PACK_AT = [1500, 905];
-const camLerp = (a, b, k) => ({ z: lerp(a.z, b.z, k), x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
+let S;
+const R = {};
+const wTalk = (t) => S.talk(['w01', 'w02', 'w03', 'w04', 'w05', 'w06', 'w07'], t);
+const sTalk = (t) => S.talk(['s01', 's02', 's03', 's04', 's05'], t);
+const bTalk = (t) => S.talk(['t01', 't02', 't03', 't04'], t);
 
-// ---------------------------------------------------------------- painting the places (two moods)
-function paintMood(m, seed) {
-  const Q = {};
-  Q.sky = layer((g) => paintSky(g, m, 3, { clouds: false }));
-  const front = canvas(LW, LH), fg = front.getContext('2d'); fg.translate(M, MY);
-  Q.land = layer((g) => { paintLand(g, m); paintLaneAndWalls(g, fg, m, SPLIT); });
-  granulate(Q.land.getContext('2d'), LW, LH, 0.2, 5);
-  Q.front = front;
-  Q.clouds = CLOUDS.map(([cx, cy, cw], i) => ({ cx, cy, s: cloudSprite(m, cx, cy, cw, 150 + i * 13) }));
-  Q.tree = appleTree(m);
-  return Q;
-}
-// the lane as a walkable path: points far -> near, with the "ground distance" so he walks at an even pace
-let PATH;
-function lanePath() {
-  const pts = smooth(LANE, false, 12), out = [];
-  let d = 0;
-  for (let i = 0; i < pts.length; i++) {
-    if (i) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; d += Math.hypot(x1 - x0, (y1 - y0) / 0.35) / (laneW((y0 + y1) / 2) / 270); }
-    out.push({ x: pts[i][0], y: pts[i][1], d });
+// ---------------------------------------------------------------- timing helpers
+const s5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const sm = (t, a, b) => s5((t - a) / (b - a));
+const bump = (t, a, b, c, d) => sm(t, a, b) * (1 - sm(t, c, d));
+const hold = (t, a, b, r = 0.4) => bump(t, a - r, a, b, b + r);
+const phase = (t, a, len) => { const u = (t - a) / len; return u > 0 && u < 1 ? u : 0; };
+const mixv = (a, b, k) => { const z = Math.exp(lerp(Math.log(a.z), Math.log(b.z), k)); return { z, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; };
+function camPath(t, v0, moves) {
+  let c = typeof v0 === 'function' ? v0(t) : v0;
+  for (const m of moves) {
+    if (m.cut !== undefined) { if (t >= m.cut) c = typeof m.v === 'function' ? m.v(t) : m.v; continue; }
+    c = mixv(c, typeof m[2] === 'function' ? m[2](t) : m[2], sm(t, m[0], m[1]));
   }
-  return out;
+  return c;
 }
-// where on the lane is the traveller after walking `d` (ground distance)? returns x, y, scale, facing
-function onLane(d) {
-  let i = 1; while (i < PATH.length - 1 && PATH[i].d < d) i++;
-  const a = PATH[i - 1], b = PATH[i], k = clamp((d - a.d) / ((b.d - a.d) || 1));
-  const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k);
-  let j = i; while (j < PATH.length - 1 && Math.abs(PATH[j].x - a.x) < 4) j++;
-  return { x, y, sc: laneW(y) / 270, face: PATH[j].x >= a.x ? 1 : -1 };
+const cams = (v0, moves) => (t) => camPath(t, v0, moves);
+// a camera on (cx, ground gy) at zoom z, with that ground at screen y sy (so the cast stand clear of the caption band)
+const V = (cx, gy, z, sy = 800) => view(cx, gy - (sy - 540) / z, z);
+const HV = (v, dz = 1, dx = 0, dy = 0) => view(v.cx + dx, v.cy + dy, v.z * dz);
+const wig = (t, a, b, f = 9) => hold(t, a, b, 0.25) * Math.sin((t - a) * f);
+// distance 0 -> D over [t0, t1]: speeding up over the fraction ai of the time, steady, slowing over the last ao
+function travel(t, t0, t1, D, ai = 0.25, ao = 0.25) {
+  const u = clamp((t - t0) / (t1 - t0)), area = 1 - ai / 2 - ao / 2;
+  let s;
+  if (ai > 0 && u < ai) s = u * u / (2 * ai);
+  else if (u < 1 - ao || ao <= 0) s = ai / 2 + (Math.min(u, 1) - ai);
+  else { const r = 1 - u; s = area - r * r / (2 * ao); }
+  return D * s / area;
 }
-let STOP_D, RATE = 26;   // the spot where he stands to face the wind
-function findStop() { let best = PATH[0]; for (const p of PATH) if (Math.abs(p.y - 792) < Math.abs(best.y - 792)) best = p; return best.d; }
+// a steady stroll from t0 at v per s, easing in over r seconds (distance)
+const stroll = (t, t0, v, r = 1.2) => (t < t0 ? 0 : t < t0 + r ? v * (t - t0) ** 2 / (2 * r) : v * (r / 2 + (t - t0 - r)));
+const gaitAmt = (t, t0, t1, out = 0.35) => bump(t, t0 - 0.12, t0 + 0.12, t1, t1 + out);
 
-// ---------------------------------------------------------------- little creatures and things
-function butterfly(g, x, y, t, col, s = 1) {
-  const f = 0.25 + 0.75 * Math.abs(Math.sin(t * 13));
-  g.save(); g.translate(x, y); g.scale(s, s); g.rotate(Math.sin(t * 2) * 0.2);
-  for (const sd of [-1, 1]) {
-    g.save(); g.scale(sd * f, 1);
-    g.fillStyle = rgba(col, 0.92); g.beginPath(); g.ellipse(8, -6, 10, 8, -0.5, 0, 7); g.fill(); g.beginPath(); g.ellipse(6, 6, 7, 5, 0.5, 0, 7); g.fill();
-    g.fillStyle = rgba('#ffffff', 0.5); g.beginPath(); g.arc(9, -7, 2.5, 0, 7); g.fill();
-    g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1; g.beginPath(); g.ellipse(8, -6, 10, 8, -0.5, 0, 7); g.stroke(); g.beginPath(); g.ellipse(6, 6, 7, 5, 0.5, 0, 7); g.stroke();
-    g.restore();
-  }
-  g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0, 2, 8, 0, 0, 7); g.fill();
-  g.strokeStyle = rgba(INK, 0.8); g.lineWidth = 0.8; g.beginPath(); g.moveTo(0, -7); g.quadraticCurveTo(-3, -13, -5, -14); g.moveTo(0, -7); g.quadraticCurveTo(3, -13, 5, -14); g.stroke();
+// ---------------------------------------------------------------- drawing the cast
+// A = { pose(t) (with face), root(t) -> {x, y, s} }. The rigs mirror themselves from pose.face (1 LEFT, -1 RIGHT).
+function drawRig(g, rig, A, t, since, o = {}) {
+  const r = A.root(t);
+  g.save(); g.translate(r.x, r.y); g.scale(r.s, r.s);
+  if (o.shadow !== false && rig.shadow) rig.shadow(g, A.pose(t));
+  rig.drawAt(g, A.pose, t, { since });
   g.restore();
 }
-function bee(g, x, y, t, s = 1) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  const f = Math.abs(Math.sin(t * 40));
-  g.fillStyle = `rgba(255,255,255,${0.45 + 0.3 * f})`; g.beginPath(); g.ellipse(-2, -8, 5, 7 * (0.6 + 0.4 * f), -0.4, 0, 7); g.fill(); g.beginPath(); g.ellipse(4, -8, 5, 7 * (0.6 + 0.4 * f), 0.4, 0, 7); g.fill();
-  g.fillStyle = '#e8b030'; g.beginPath(); g.ellipse(0, 0, 9, 6.5, 0, 0, 7); g.fill();
-  g.fillStyle = '#3a2a20'; for (const x0 of [-3, 2]) { g.fillRect(x0, -6, 2.4, 12); }
-  g.beginPath(); g.arc(8, -1, 3.4, 0, 7); g.fill();
-  g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, 9, 6.5, 0, 0, 7); g.stroke();
-  g.restore();
-}
-// a robin on a branch: bobs, and sings little notes
-function robin(g, x, y, t, s, singing, ph = 0) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  const bob = Math.max(0, Math.sin(t * 3 + ph)) * 3, open = singing ? Math.max(0, Math.sin(t * 9 + ph)) : 0;
-  g.strokeStyle = rgba(INK, 0.8); g.lineWidth = 1.4; g.beginPath(); g.moveTo(-2, 10); g.lineTo(-3, 18); g.moveTo(4, 10); g.lineTo(5, 18); g.stroke();
-  g.fillStyle = '#8a6a4a'; g.beginPath(); g.moveTo(-14, 2); g.lineTo(-26, -2 + Math.sin(t * 4 + ph) * 2); g.lineTo(-24, 6); g.closePath(); g.fill();
-  g.fillStyle = '#9a7656'; g.beginPath(); g.ellipse(0, 0, 16, 13, 0, 0, 7); g.fill();
-  g.fillStyle = '#d8643a'; g.beginPath(); g.ellipse(6, 2, 10, 10, 0, 0, 7); g.fill();
-  g.save(); g.translate(8, -12 - bob * 0.3); g.rotate(-open * 0.3);
-  g.fillStyle = '#9a7656'; g.beginPath(); g.arc(0, 0, 9, 0, 7); g.fill();
-  g.fillStyle = '#d8643a'; g.beginPath(); g.arc(4, 4, 6, 0, 7); g.fill();
-  g.fillStyle = '#e0b060'; g.beginPath(); g.moveTo(8, -2); g.lineTo(15, -1 - open * 3); g.lineTo(8, 1); g.closePath(); g.fill(); g.beginPath(); g.moveTo(8, 1); g.lineTo(14, 2 + open * 3); g.lineTo(8, 3); g.closePath(); g.fill();
-  g.fillStyle = '#1a120c'; g.beginPath(); g.arc(3, -2, 2.2, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(2.4, -2.8, 0.8, 0, 7); g.fill();
-  g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1.1; g.beginPath(); g.arc(0, 0, 9, 0, 7); g.stroke();
-  g.restore();
-  g.strokeStyle = rgba(INK, 0.7); g.lineWidth = 1.2; g.beginPath(); g.ellipse(0, 0, 16, 13, 0, 0, 7); g.stroke();
-  g.restore();
-  if (singing) { // notes drifting up
-    g.save(); g.font = '30px "Fell", serif'; g.fillStyle = INK;
-    for (let k = 0; k < 3; k++) { const p = ((t * 0.45 + k / 3 + ph) % 1); g.globalAlpha = Math.sin(p * Math.PI) * 0.6; g.fillText(k % 2 ? '♫' : '♪', x + 20 * s + p * 50 + Math.sin(p * 7) * 8, y - 30 * s - p * 90); }
-    g.restore();
-  }
-}
-// leaves torn off in the gale, tumbling across to the left
-function leafStorm(g, t, k, area, seed = 3) {
-  if (k <= 0.01) return;
-  const n = Math.round(26 * k);
-  for (let i = 0; i < n; i++) {
-    const sp = 500 + noise1(i, seed) * 300, span_ = area.x1 - area.x0 + 400;
-    const x = area.x0 - 200 + ((t * sp + (noise1(i * 3, seed) + 1) * span_) % span_);
-    const y = area.y0 + (noise1(i * 5, seed) * 0.5 + 0.5) * (area.y1 - area.y0) + Math.sin(t * 3 + i) * 40;
-    g.save(); g.translate(x, y); g.rotate(t * (4 + (i % 3)) + i); g.scale(1, Math.sin(t * 6 + i)); drawSprite(g, LEAVES[i % LEAVES.length], Math.min(1, k * 1.5)); g.restore();
-  }
-}
-// grass in the near corners that bows in the wind
-function fgGrass(g, t, bend, seed = 7) {
-  const r = rng(seed);
-  g.save(); g.lineCap = 'round';
-  for (let i = 0; i < 90; i++) {
-    const side = i % 2, x = side ? r.range(1450, 2000) : r.range(-80, 520), y = r.range(1010, 1110), h = r.range(50, 110);
-    const b = -bend * (0.6 + r() * 0.4) + Math.sin(t * (1.5 + bend * 6) + i) * (0.05 + bend * 0.12);
-    g.strokeStyle = i % 4 === 0 ? rgba('#3a2c24', 0.6) : rgba(['#7f9068', '#93a274', '#6a7a52'][i % 3], 0.9); g.lineWidth = i % 4 === 0 ? 1.2 : 2.6;
-    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.sin(b) * h * 0.5, y - h * 0.55, x + Math.sin(b * 1.6) * h, y - h * Math.cos(b * 1.2)); g.stroke();
-  }
-  g.restore();
-}
+const item = (rig, A, t, since, on = true, o = {}) => ({ on, y: on ? (o.y ?? A.root(t).y) : 0, draw: (g) => drawRig(g, rig, A, t, since, o) });
+function drawCast(g, list) { list.filter((a) => a && a.on).sort((a, b) => a.y - b.y).forEach((a) => a.draw(g)); }
+const oOf = (A, t) => { const r = A.root(t); return { x: r.x, y: r.y, scale: r.s }; };
+// the Wind's breath from his lips toward a point (page coordinates)
+function breath(g, A, t, since, to, k, sc = 1, seed = 3) { if (k <= 0.01) return; const m = R.wind.mouthAt(A.pose, t, { ...oOf(A, t), since }); drawBreath(g, [m.x, m.y], to, t, k, { scale: sc, spread: 0.22, seed }); }
 
-// ---------------------------------------------------------------- the world, drawn in layers
-// o: mood k (0 cold .. 1 warm), wind strength, tree bend, flower opening, sun/wind actors, actors (traveller), extras
-function world(g, t, c, o = {}) {
-  const k = o.warm ?? 0, cold = P.cold, warm = P.warm;
-  S.paperBg(g);
-  const both = (fn) => { if (k < 1) { g.globalAlpha = 1; fn(cold); } if (k > 0) { g.globalAlpha = k; fn(warm); } g.globalAlpha = 1; };
-  both((Q) => drawLayer(g, c, Q.sky, 0.3));
-  // drifting clouds (the wind pushes them along)
-  const drift = o.cloudDrift ?? -t * 4;
-  both((Q) => { const a = g.globalAlpha; cam(g, c, 0.4); for (const [i, cl] of Q.clouds.entries()) { g.save(); g.translate(((-drift * (1 + i * 0.15) + cl.cx + 400) % 2700 + 2700) % 2700 - 400 - cl.cx, 0); g.globalAlpha = a * (o.cloudA ?? 1); drawSprite(g, cl.s); g.restore(); } });
-  if (o.behindHills) { cam(g, c, 1); o.behindHills(g); }
-  both((Q) => drawLayer(g, c, Q.land, 1));
-  cam(g, c, 1);
-  drawFlowers(g, k > 0.5 ? MOOD.warm : MOOD.cold, FLOWERS, o.open ?? 0, t, (o.wind || 0) * 0.5);
-  both((Q) => { const a = g.globalAlpha; cam(g, c, 1); g.globalAlpha = a; drawAppleTree(g, Q.tree, t, -(o.bend ?? 0), (gg, sp) => drawSprite(gg, sp)); });
-  cam(g, c, 1);
-  if (o.actors) o.actors(g);
-  both((Q) => drawLayer(g, c, Q.front, 1));
-  if (o.sky) { cam(g, c, 1); o.sky(g); }
-  cam(g, c, 1);
-  if (o.after) o.after(g);
-}
-function grade(g, o = {}) {
-  sunlight(g, o.sun ?? 0, o.sunset || 0);
-  if (o.sunset) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(255,160,150,${0.5 * o.sunset})`; g.fillRect(0, 0, W, H); g.restore(); }
-  if (o.grey) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(120,135,160,${0.35 * o.grey})`; g.fillRect(0, 0, W, H); g.restore(); }
-  nightGrade(g, o.night || 0);
-}
-// cross-fade between two drawings of the same character (a change of pose or clothes)
-function blend(g, k, drawA, drawB) {
-  if (k <= 0) return drawA(g);
-  if (k >= 1) return drawB(g);
-  const b = BUF.getContext('2d');
-  for (const [fn, a] of [[drawA, 1 - k], [drawB, k]]) {
-    b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, W, H); b.setTransform(g.getTransform()); fn(b);
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = a; g.drawImage(BUF, 0, 0); g.restore();
-  }
-}
-const TR = (g, x, y, sc, face, st) => { g.save(); g.translate(x, y); g.scale(sc * face, sc); tr.draw(g, st); g.restore(); };
-const WIND = (g, x, y, sc, st) => { g.save(); g.translate(x, y); g.scale(-sc, sc); wind.draw(g, st); g.restore(); }; // he faces right, blowing to the right
-const SUN = (g, x, y, sc, st) => { g.save(); g.translate(x, y); g.scale(sc, sc); sun.draw(g, st); g.restore(); };
-
-// ---------------------------------------------------------------- scenes
+// ================================================================ TITLE CARD (0 .. 6.6)
+const titleB = (t) => ({ t, face: -1, wave: bump(t, 2.3, 2.7, 4.6, 5.2), happy: 0.4 * bump(t, 2.4, 2.8, 4.4, 5.0), smile: 0.85 });
+const titleD = (t) => ({ t, face: -1, wag: 0.8, happy: 0.5, headTilt: 0.15 * Math.sin(t * 1.4) });
+const titleW = (t) => ({ t, face: -1, boast: 0.5 * bump(t, 2.0, 2.6, 4.0, 4.8), puff: 0.4 * bump(t, 3.2, 3.6, 4.4, 5.0) });
+const titleS = (t) => ({ t, face: 1, shine: 0.5, intensity: 0.35, amused: 0.4 });
 function drawTitle(g, t) {
-  S.paperBg(g); g.fillStyle = 'rgba(250,214,160,0.18)'; g.fillRect(0, 0, W, H);
+  S.paperBg(g); g.fillStyle = 'rgba(200,225,250,0.10)'; g.fillRect(0, 0, W, H);
   cam(g, { z: 1 + t * 0.004, x: 0, y: 0 }, 1);
-  g.save(); g.textAlign = 'center'; g.fillStyle = INK;
-  const a1 = span(t, 0.6, 2.4), a2 = span(t, 1.4, 3.2), a3 = span(t, 2.4, 4.0);
-  g.globalAlpha = a1 * 0.9; g.font = '110px "Fell"'; g.fillText('The North Wind', 960, 470 + (1 - a1) * 10);
-  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Sun', 960, 600 + (1 - a2) * 10);
-  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 690);
+  g.save(); g.textAlign = 'center'; g.fillStyle = '#4a3226';
+  const a1 = span(t, 0.5, 2.2), a2 = span(t, 1.2, 3.0), a3 = span(t, 2.2, 3.8);
+  g.globalAlpha = a1 * 0.9; g.font = '110px "Fell"'; g.fillText('The North Wind', 960, 250 + (1 - a1) * 10);
+  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Sun', 960, 360 + (1 - a2) * 10);
+  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 445);
   g.restore();
-  g.save(); g.globalAlpha = span(t, 0.3, 1.8); WIND(g, 520, 260, 0.5, { t, eyes: 1 - S.blink(t, 6), smile: 0.6, gust: 0.2 }); SUN(g, 1400, 270, 0.6, { t, glow: 0.4, eyes: 1 - S.blink(t, 2) }); g.restore();
+  // the Wind and the Sun float down into the top corners, the traveller and Biscuit rise with the paper (all opaque)
+  const dn = (1 - s5(span(t, 0.3, 1.9))) * 420, up = (1 - s5(span(t, 0.2, 1.6))) * 420;
+  g.save(); g.translate(270, 250 - dn); g.scale(0.72, 0.72); R.wind.drawAt(g, titleW, t, { since: 0 }); g.restore();
+  g.save(); g.translate(1650, 250 - dn); g.scale(0.72, 0.72); R.sun.drawAt(g, titleS, t, { since: 0 }); g.restore();
+  g.save(); g.translate(860, 930 + up); g.scale(1.05, 1.05); R.bad.shadow(g, titleB(t)); R.bad.drawAt(g, titleB, t, { since: 0 }); g.restore();
+  g.save(); g.translate(1120, 930 + up); g.scale(1.05, 1.05); R.dog.shadow(g, titleD(t)); R.dog.drawAt(g, titleD, t, { since: 0 }); g.restore();
 }
 
-// the Sun and the Wind argue; then we look down and see the traveller on the lane
-function drawSky(g, t) {
-  const n03 = line('n03'), w01 = line('w01'), w02 = line('w02'), s01 = line('s01'), s02 = line('s02');
-  const down = ease(span(t, n03.start + 0.5, n03.start + 6));
-  const c = camLerp({ z: SKYCAM.z + Math.sin(t * 0.1) * 0.01, x: Math.sin(t * 0.07) * 20, y: SKYCAM.y }, { z: 1, x: 0, y: 0 }, down);
-  const boast = S.mood(t, 'w01', 0.2, 0.6), laugh = S.mood(t, 'w02', 0.2, 0.8), amused = S.mood(t, 's01', 0.3, 1.2);
-  const walkD = Math.max(0, t - (n03.start + 1)) * RATE;   // ground distance walked
-  world(g, t, c, {
-    warm: 0, wind: 0.05, bend: 0.05, open: 0,
-    actors: (g2) => { if (t > n03.start) { const p = onLane(Math.min(walkD, STOP_D)); TR(g2, p.x, p.y, p.sc, p.face, { t, walk: t * 1.3, smile: 0.6 }); } },
-    sky: (g2) => {
-      SUN(g2, 1010, 210, 0.75, { t, glow: 0.4, eyes: 1 - S.blink(t, 2), mouth: Math.max(say('s01', t), say('s02', t)) * 0.9, smile: 0.7 + amused * 0.2, browUp: amused * 0.5 });
-      WIND(g2, 560, 230, 0.62 * (1 + boast * 0.08 + Math.abs(Math.sin(t * 10)) * laugh * 0.03), { t, eyes: 1 - S.blink(t, 6), mouth: Math.max(say('w01', t), say('w02', t)) * 0.9, smile: 0.6 + boast * 0.3, browUp: boast * 0.8, happy: laugh > 0.5 && say('w02', t) < 0.3, gust: 0.25 + boast * 0.3 });
+// ================================================================ THE SKY (s1): 6.0 .. 51.9, and the cutaway (s2): 74 .. 89.4
+const SWX = SK.wind, SSX = SK.sun;
+const windSky = {
+  pose: (t) => ({ t, face: -1, smile: 0.7,
+    puff: 0.8 * hold(t, 20.6, 21.6, 0.3) + 0.55 * hold(t, 84.1, 84.6, 0.15) + 0.7 * hold(t, 85.5, 86.1, 0.15),
+    laugh: 0.7 * hold(t, 22.0, 22.9, 0.25) + 0.6 * hold(t, 45.0, 46.1, 0.25) + 0.8 * hold(t, 82.4, 83.8, 0.25),
+    boast: hold(t, 30.8, 34.4, 0.4) + hold(t, 35.0, 38.6, 0.3) + 0.7 * hold(t, 46.8, 48.2, 0.3) + hold(t, 48.6, 50.8, 0.3) + hold(t, 86.4, 89.6, 0.3),
+    roll: 0.12 * wig(t, 31.1, 34.2, 3.2), lookX: 0.4 * hold(t, 74.4, 89, 0.5), lookY: 0.7 * hold(t, 74.4, 83.0, 0.5) + 0.5 * hold(t, 87.2, 89.0, 0.3),
+    tilt: -0.1 * hold(t, 74.4, 80.5, 0.5), mouth: wTalk(t) }),
+  root: (t) => { const k = s5(span(t, 15.3, 17.3)); return { x: lerp(-380, SWX.x, k) + 1700 * s5(span(t, 88.9, 90.0)), y: SWX.y - 70 * Math.sin(Math.PI * k) - 40 * s5(span(t, 88.9, 90.0)), s: SWX.s }; },
+};
+const sunSky = {
+  pose: (t) => ({ t, face: 1, intensity: 0.25 + 0.35 * hold(t, 25.0, 27.8, 0.6) + 0.15 * hold(t, 41, 44.4, 0.5), shine: 0.9 * hold(t, 25.2, 27.6, 0.4),
+    amused: 0.6 * hold(t, 30.4, 38.8, 0.6) + hold(t, 41.2, 44.3, 0.3) + 0.6 * hold(t, 45.0, 51.5, 0.5) + 0.5 * hold(t, 82.0, 89.4, 0.5),
+    teach: hold(t, 39.3, 40.5, 0.3) + 0.6 * hold(t, 77.0, 80.8, 0.3), lookY: 0.7 * hold(t, 74.3, 76.6, 0.4), mouth: sTalk(t) }),
+  root: (t) => { const k = s5(span(t, 16.4, 18.3)); return { x: lerp(2340, SSX.x, k), y: SSX.y - 60 * Math.sin(Math.PI * k), s: SSX.s }; },
+};
+const skyShot = (camf, mood = 'morning') => (g, t) => {
+  S.paperBg(g);
+  SC.drawSky(g, t, camf(t), mood, { actors: (h) => { drawRig(h, R.wind, windSky, t, 6, { shadow: false }); drawRig(h, R.sun, sunSky, t, 6, { shadow: false }); } });
+};
+const shotSky1 = skyShot(cams(view(960, 400, 1.12), [[10.2, 13.8, view(960, 700, 1.22)], [15.0, 17.6, HV(SK.view.two)],
+  [19.2, 20.5, HV(SK.view.wind)], [23.4, 24.8, HV(SK.view.sun)], { cut: 28.3, v: HV(SK.view.two, 1.05) }, [30.6, 33.8, HV(SK.view.wind, 0.9)], [35.0, 37.0, HV(SK.view.wind)],
+  { cut: 39.0, v: HV(SK.view.sun) }, [41.0, 44.2, HV(SK.view.sun, 1.06)], { cut: 44.7, v: HV(SK.view.wind) }, [48.6, 50.8, HV(SK.view.two)]]));
+const shotSky2 = skyShot(cams(HV(SK.view.sun), [[76.8, 79.0, HV(SK.view.two)], { cut: 81.5, v: HV(SK.view.wind) }, [86.5, 88.8, HV(SK.view.wind, 1.08)], [88.9, 89.6, HV(SK.view.two)]]), 'bright');
+
+// ================================================================ THE ROAD (s2): 51.2 .. 74
+const RS = RO.s, VW = 74;                         // badger units / s: a stroll
+const W0 = 51.2, BX0 = 230, DGAP = 215;           // Biscuit trots a little behind him (spaced apart, never crossing)
+const r2d = (t) => stroll(t, W0 - 1.2, VW, 1.2);  // units walked (already strolling as the shot dissolves in)
+const r2cam = (t) => stroll(t, 56.6, VW * RS, 3.0); // px of road the camera has tracked
+const r2bx = (t) => BX0 + r2d(t) * RS - r2cam(t);
+const badgerWalk = {
+  pose: (t) => ({ t, face: -1, walk: r2d(t) / R.bad.STRIDE, walkAmt: 1, smile: 0.8, happy: 0.25 + 0.5 * hold(t, 72.0, 73.6, 0.3),
+    wave: hold(t, 69.9, 71.6, 0.3), headTurn: 0.18 + 0.3 * hold(t, 69.8, 71.0, 0.3), windAmt: 0.15, mouth: bTalk(t) }),
+  root: (t) => { const x = r2bx(t); return { x, y: RO.walkY(x, r2cam(t)), s: RS }; },
+};
+const dogWalk = {
+  pose: (t) => ({ t, face: -1, walk: (r2d(t) + 30) / R.dog.STRIDE, walkAmt: 1, happy: 0.4 + 0.4 * hold(t, 70.4, 72.4, 0.3),
+    earUp: -0.5 * hold(t, 67.0, 67.6, 0.15) + 0.4 * hold(t, 67.75, 68.2, 0.12), earDown: 0.8 * hold(t, 66.8, 67.3, 0.15), headRoll: 0.22 * hold(t, 66.6, 68.9, 0.4),
+    woof: phase(t, 70.45, 0.55), wag: hold(t, 70.3, 73.6, 0.4), windAmt: 0.15 }),
+  root: (t) => { const x = r2bx(t) - DGAP; return { x, y: RO.walkY(x, r2cam(t)) - 4, s: RS }; },
+};
+const r2gy = (t) => RO.walkY(r2bx(t), r2cam(t));
+const shotRoad = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, V(820, r2gy(t), 1.15, 790), [[54.4, 57.2, (tt) => V(r2bx(tt) + 60, r2gy(tt), 1.6)], [57.6, 59.6, (tt) => V(r2bx(tt) + 40, r2gy(tt), 2.05, 815)],
+    [62.6, 64.6, (tt) => V(r2bx(tt) - DGAP + 30, r2gy(tt), 2.2, 805)], [69.0, 70.6, (tt) => V(r2bx(tt) - DGAP / 2 + 20, r2gy(tt), 1.6)]]);
+  SC.drawRoad(g, t, c, 'morning', { camX: r2cam(t), actors: (h) => drawCast(h, [item(R.bad, badgerWalk, t, 50), item(R.dog, dogWalk, t, 50)]) });
+};
+
+// ================================================================ THE WIND ON THE ROAD (s3): 89.2 .. 155.5
+const WCX = RO.cams.wind;                         // the open stretch: no tree, open sky on the right
+const WP = { x: 1560, y: 400, s: 0.95 };          // the North Wind, high on the right, blowing LEFT into the badger's face
+const wgy = (x) => RO.walkY(x, WCX);
+const WA = (t) => clamp(0.12 + 0.88 * (sm(t, 96.3, 97.2) - 0.5 * bump(t, 120.4, 121.4, 125.3, 126.3) - sm(t, 150.6, 152.6)) + 0.25 * hold(t, 153.2, 153.8, 0.2));
+// the badger: strolls in and stops as the wind rises; the hat flies off behind him; he turns to watch Biscuit fetch it
+const BW = { x0: 520, x1: 900, w: [89.2, 96.6] };
+const TURN1 = [104.2, 105.0], TURN2 = [110.9, 111.7];
+const HAT_T = 103.25, HAND_T = [109.3, 109.75], HAT_ON = [115.4, 1.0];
+let BW_D = 0, REACH = { x: 70, y: -110 };
+const STEP = [111.85, 113.1];
+const bwD = (t) => travel(t, BW.w[0], BW.w[1], BW_D, 0, 0.45) + travel(t, STEP[0], STEP[1], R.bad.STRIDE, 0.3, 0.4);   // one more stride after the hand-off: room between them
+const bwX = (t) => BW.x0 + bwD(t) * RS;
+const bFace = (t) => (t < TURN1[1] || t >= TURN2[1] ? -1 : 1);
+const bSince = (t) => (t < TURN1[1] ? 89 : t < TURN2[1] ? TURN1[1] : TURN2[1]);
+const badgerWind = {
+  pose: (t) => { const f = bFace(t), wa = WA(t);
+    return { t, face: f, turn: t < TURN1[1] ? sm(t, TURN1[0], TURN1[1]) : t < TURN2[1] ? sm(t, TURN2[0], TURN2[1]) : 0,
+      walk: bwD(t) / R.bad.STRIDE, walkAmt: gaitAmt(t, BW.w[0], BW.w[1]) + gaitAmt(t, STEP[0], STEP[1], 0.25),
+      windAmt: wa * (f < 0 ? 1 : 0.7), windDir: f < 0 ? 1 : -1, smile: 0.7 - 0.3 * sm(t, 97, 98), happy: 0.3 * (1 - sm(t, 95, 96.5)) + 0.7 * hold(t, 109.0, 110.7, 0.3),
+      lean: 0.24 * sm(t, 96.6, 97.6) * (f < 0 ? 1 : 0) * (1 - 0.6 * bump(t, 120.4, 121.4, 125.3, 126.3)) * (1 - sm(t, 150.8, 152.8)),
+      surprised: hold(t, 103.4, 105.4, 0.25) + 0.7 * hold(t, 108.5, 108.95, 0.15),
+      chilly: 0.8 * sm(t, 97.4, 99.0) * (1 - 0.8 * hold(t, 103.3, 110.6, 0.4)) + 0.2 * hold(t, 111.2, 114.4, 0.4),
+      hat: t < HAT_T ? 1 : t >= HAT_ON[0] + HAT_ON[1] ? 1 : 0, holdHat: t >= HAND_T[1] && t < HAT_ON[0] + HAT_ON[1] ? 1 : 0, hatOn: phase(t, HAT_ON[0], HAT_ON[1]),
+      hatPull: hold(t, 116.45, 117.3, 0.3), reach: hold(t, 109.0, 109.9, 0.4), reachX: REACH.x, reachY: REACH.y,
+      clutch: (hold(t, 117.7, 121.2, 0.4) + hold(t, 126.0, 152.2, 0.5) + 0.6 * hold(t, 99.2, 102.9, 0.3)) * (1 - hold(t, 143.15, 145.85, 0.3)),
+      scarfWind: hold(t, 143.25, 145.8, 0.3), scarfUp: 0.72 * sm(t, 143.4, 145.6) + 0.28 * sm(t, 146.2, 147.3),
+      headTurn: 0.18 + 0.35 * hold(t, 105.0, 108.4, 0.4), mouth: bTalk(t) }; },
+  root: (t) => { const x = bwX(t); return { x, y: wgy(x), s: RS }; },
+};
+// Biscuit: trots behind him, bounds back down the road after the hat, picks it up and trots it back to him
+const DW = { x0: 300, flip1: 105.85, bound: [105.85, 107.0], sniff: [106.95, 107.55], turn2: [107.45, 107.95], back: [107.95, 109.15] };
+let DW_X = { stop: 685, catch: 320, give: 700 }, DW_BD = 0, DW_TD = 0;
+const dFace = (t) => (t < DW.flip1 || t >= DW.turn2[1] ? -1 : 1);
+const dSince = (t) => (t < DW.flip1 ? 89 : t < DW.turn2[1] ? DW.flip1 : DW.turn2[1]);
+const dwX = (t) => {
+  if (t < DW.flip1) return DW.x0 + travel(t, BW.w[0], BW.w[1], (DW_X.stop - DW.x0) / RS, 0, 0.45) * RS;
+  if (t < DW.turn2[1]) return DW_X.stop - travel(t, DW.bound[0], DW.bound[1], DW_BD, 0.25, 0.3) * RS;
+  return DW_X.catch + travel(t, DW.back[0], DW.back[1], DW_TD, 0.25, 0.4) * RS;
+};
+const dogWind = {
+  pose: (t) => { const f = dFace(t), wa = WA(t);
+    const trot = t < DW.flip1 ? travel(t, BW.w[0], BW.w[1], (DW_X.stop - DW.x0) / RS, 0, 0.45) : t >= DW.turn2[1] ? travel(t, DW.back[0], DW.back[1], DW_TD, 0.25, 0.4) : 0;
+    return { t, face: f, turn: t < DW.flip1 ? sm(t, 105.3, DW.flip1) : t < DW.turn2[1] ? sm(t, DW.turn2[0], DW.turn2[1]) : 0,
+      walk: trot / R.dog.STRIDE, walkAmt: t < DW.flip1 ? gaitAmt(t, BW.w[0], BW.w[1]) : t >= DW.turn2[1] ? gaitAmt(t, DW.back[0], DW.back[1], 0.25) : 0,
+      bound: t >= DW.flip1 && t < DW.turn2[1] ? travel(t, DW.bound[0], DW.bound[1], DW_BD, 0.25, 0.3) / R.dog.BSTRIDE : 0, boundAmt: t >= DW.flip1 && t < DW.turn2[1] ? bump(t, DW.bound[0] - 0.1, DW.bound[0] + 0.1, DW.bound[1] - 0.12, DW.bound[1] + 0.1) : 0,
+      sniff: t >= DW.flip1 && t < DW.turn2[1] ? hold(t, 107.05, 107.3, 0.18) : 0,
+      windAmt: f < 0 ? wa : 0.3 * wa, oops: 0.7 * hold(t, 96.9, 98.6, 0.3) + 0.4 * hold(t, 103.3, 104.4, 0.2) + 0.35 * hold(t, 126.5, 150.5, 0.8),
+      excited: 0.8 * hold(t, 105.2, 106.9, 0.3), happy: 0.4 * (1 - sm(t, 96, 97)) + 0.9 * hold(t, 109.3, 111.0, 0.3), wag: hold(t, 107.6, 111.4, 0.4),
+      sit: sm(t, 99.6, 100.4) * (1 - sm(t, 104.6, 105.2)) + sm(t, 110.0, 110.6), headTurn: 0.25 + 0.15 * hold(t, 112, 150, 1), mouth: 0.35 * hold(t, 107.3, 109.6, 0.15) }; },
+  root: (t) => { const x = dwX(t); return { x, y: wgy(x) - 4, s: RS }; },
+};
+const dogWindA = { pose: dogWind.pose, root: dogWind.root };
+// the hat: lifts off his head, tumbles back down the road (high over Biscuit's head), bounces to rest; in Biscuit's mouth;
+// handed up into the badger's near paw
+let HAT0 = null, HAT_REST = null;
+const HAT_FLY = [HAT_T, 105.35], HAT_BOUNCE = 106.3, HAT_LIFT = [107.2, 107.5];
+function hatState(t) {
+  if (t < HAT_T || t >= HAND_T[1]) return null;
+  const mouth = (tt) => { const m = R.dog.mouthAt(dogWindA.pose, tt, { ...oOf(dogWindA, tt), since: dSince(tt) }); return { x: m.x - 40 * dFace(tt), y: m.y + 20 }; };
+  if (t < HAT_FLY[1]) { const u = (t - HAT_FLY[0]) / (HAT_FLY[1] - HAT_FLY[0]), ux = 1 - (1 - u) ** 1.6;
+    return { x: lerp(HAT0.x, HAT_REST.x + 50, ux), y: lerp(HAT0.y, HAT_REST.y, u * u) - 190 * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.3), r: HAT0.rot - 4 * Math.PI * (1 - (1 - u) ** 1.4) }; }
+  if (t < HAT_LIFT[0]) { const u = clamp((t - HAT_FLY[1]) / (HAT_BOUNCE - HAT_FLY[1])), e = 1 - (1 - u) ** 2;
+    return { x: HAT_REST.x + 50 * (1 - e), y: HAT_REST.y - 34 * Math.abs(Math.sin(u * Math.PI * 2)) * (1 - u), r: HAT0.rot - 4 * Math.PI + 0.35 * Math.sin(u * Math.PI * 3) * (1 - u) }; }
+  const rest = { x: HAT_REST.x, y: HAT_REST.y, r: HAT0.rot - 4 * Math.PI };
+  const rr = Math.round(rest.r / (2 * Math.PI)) * 2 * Math.PI;   // the tumbles end the right way up
+  if (t < HAT_LIFT[1]) { const k = sm(t, HAT_LIFT[0], HAT_LIFT[1]), m = mouth(t); return { x: lerp(rest.x, m.x, k), y: lerp(rest.y, m.y, k), r: lerp(rest.r, rr + 0.25, k) }; }
+  const m = mouth(t);
+  if (t < HAND_T[0]) return { x: m.x, y: m.y, r: rr + 0.25 + 0.06 * Math.sin(t * 7) };
+  const hn = R.bad.handsAt(badgerWind.pose, t, { ...oOf(badgerWind, t), since: bSince(t) }).near, k = sm(t, HAND_T[0], HAND_T[1]);
+  return { x: lerp(m.x, hn.x - 4, k), y: lerp(m.y, hn.y - 8, k), r: rr + 0.25 - 0.6 * k };
+}
+// the North Wind on the road shot: breathes in, puffs, blows; a bigger puff; out of puff
+const WE = [89.2, 90.5];
+const windRoad = {
+  pose: (t) => ({ t, face: 1, inhale: hold(t, 91.3, 93.0, 0.3), puff: hold(t, 93.25, 95.1, 0.25) + 0.6 * hold(t, 153.3, 153.8, 0.12),
+    blow: sm(t, 95.1, 95.5) * (1 - sm(t, 120.25, 120.6)) + sm(t, 125.8, 126.2) * (1 - sm(t, 150.6, 151.3)),
+    strain: 0.35 * hold(t, 97.2, 120.0, 0.6) + sm(t, 126.4, 128.4) * (1 - sm(t, 150.4, 151.0)),
+    tired: sm(t, 150.8, 151.6), sheepish: hold(t, 121.0, 122.8, 0.3), boast: hold(t, 123.3, 125.2, 0.3),
+    mouth: Math.max(wTalk(t), 0.55 * hold(t, 153.3, 153.8, 0.1), 0.45 * hold(t, 154.35, 155.4, 0.1) * (0.5 + 0.5 * Math.sin(t * 22))) }),
+  root: (t) => ({ x: WP.x, y: lerp(-260, WP.y, s5(span(t, WE[0], WE[1]))), s: WP.s }),
+};
+const BRS = (t) => 0.82 * sm(t, 95.2, 95.8) * (1 - sm(t, 120.2, 120.6)) + 0.08 * hold(t, 96.8, 97.6, 0.2) + 0.95 * sm(t, 125.8, 126.4) * (1 - sm(t, 150.6, 151.4)) + 0.32 * hold(t, 153.3, 153.8, 0.15);
+const WIND_CU = view(1560, 330, 2.0), WV0 = V(1060, RO.walkY(900, RO.cams.wind), 1.3, 780);
+const shotWind = (g, t) => {
+  S.paperBg(g);
+  const gy = wgy(900);
+  const c = camPath(t, WV0, [[90.6, 92.2, WIND_CU], [94.6, 96.6, WV0], [98.2, 100.0, V(820, gy, 1.4, 780)], [100.2, 101.7, V(800, gy, 1.65, 800)], [102.6, 105.2, V(640, gy, 1.35, 780)],
+    { cut: 108.3, v: V(800, gy, 1.75, 800) }, [115.0, 116.6, V(980, gy, 2.1, 815)], { cut: 120.5, v: WIND_CU }, [125.6, 127.6, WV0], { cut: 128.9, v: V(1000, gy, 2.2, 820) },
+    { cut: 137.4, v: WV0 }, [139.4, 141.2, V(960, gy, 1.9, 810)], [145.8, 147.4, V(1000, gy, 2.45, 860)], { cut: 149.2, v: WIND_CU }]);
+  SC.drawRoad(g, t, c, 'windy', { camX: WCX, windAmt: WA(t), dir: -1, sheepTurn: t > 97.5 ? 1 : 0,
+    behind: (h) => { drawRig(h, R.wind, windRoad, t, 89, { shadow: false }); const b = badgerWind.root(t); breath(h, windRoad, t, 89, [b.x + 70, b.y - 330], BRS(t), 0.95); },
+    actors: (h) => {
+      drawCast(h, [item(R.bad, badgerWind, t, bSince(t)), item(R.dog, dogWind, t, dSince(t))]);
+      const hs = hatState(t); if (hs) drawHat(h, hs.x, hs.y, hs.r, RS, { face: -1, windAmt: 1, t });
+    } });
+};
+// the sheep turn their woolly backs, all fluffed up like dandelions
+const shotSheep = (g, t) => { S.paperBg(g); SC.drawRoad(g, t, camPath(t, view(900, 690, 1.9), [[132.0, 136.8, view(960, 700, 2.2)]]), 'windy',
+  { camX: 0, windAmt: 1, dir: -1, sheepTurn: t > 132.95 ? 1 : 0, fluff: 0.25 + 0.75 * sm(t, 134.4, 135.6) }); };
+
+// ================================================================ OUT OF PUFF, ON THE CLOUD (s3 end, s4 start): 155.5 .. 174.6
+const CB = SK.cloudBed;
+const windFlop = {
+  pose: (t) => ({ t, face: -1, tired: 1 - sm(t, 156.2, 156.9), flop: sm(t, 155.8, 156.6), mouth: wTalk(t), lookX: 0.5 * hold(t, 164.8, 168.2, 0.4), smile: 0.6 + 0.3 * hold(t, 164.8, 167.5, 0.3) }),
+  root: (t) => { const k = s5(span(t, 155.6, 156.6)), b = t > 156.6 ? 10 * Math.sin((t - 156.6) * 7) * Math.exp(-(t - 156.6) * 2.4) : 0; return { x: CB.x + 40 * (1 - k), y: CB.y - 240 * (1 - k) + b, s: CB.s }; },
+};
+const sunFlop = {
+  pose: (t) => ({ t, face: 1, intensity: 0.25 + 0.2 * sm(t, 171.6, 173.4), amused: 0.6 * hold(t, 160, 168.2, 0.6), teach: hold(t, 168.7, 170.5, 0.3), shine: 0.7 * hold(t, 171.8, 174.6, 0.4), mouth: sTalk(t) }),
+  root: () => ({ x: SSX.x, y: SSX.y, s: SSX.s }),
+};
+const shotFlop = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, HV(SK.view.flop), [[165.0, 167.2, HV(SK.view.two)], [168.2, 169.8, HV(SK.view.sun)]]);
+  SC.drawSky(g, t, c, 'bright', { actors: (h) => {
+    const r = windFlop.root(t), st = windFlop.pose(t);
+    h.save(); h.translate(r.x, r.y); h.scale(r.s, r.s); R.wind.drawCloudBed(h, 'back', st); R.wind.drawAt(h, windFlop.pose, t, { since: 155 }); R.wind.drawCloudBed(h, 'front', st); h.restore();
+    drawRig(h, R.sun, sunFlop, t, 155, { shadow: false }); } });
+};
+
+// ================================================================ THE SUN ON THE ROAD (s4): 174.6 .. 207.9
+const SU = { bx: 700, dx: 470 };
+const SUN_R = { x: 380, y: 260, s: 0.8 };   // over the gate on the left, behind them: clear of the apple tree
+const SA = (t) => 0.05 + 0.3 * sm(t, 176.5, 185) + 0.65 * sm(t, 186.3, 188.0);
+const SUW = [205.0, 208.6];
+const suD = (t) => travel(t, SUW[0], SUW[1], 330, 0.25, 0);
+const suCam = (t) => suD(t) * RS * 0.75;
+const UNB = [200.8, 1.6], COFF = [202.6, 2.4];
+const badgerSun = {
+  pose: (t) => ({ t, face: -1, windAmt: 0.08, chilly: 0.8 * (1 - sm(t, 178.5, 184.5)), clutch: 1 - sm(t, 180.0, 184.0), warm: 0.8 * sm(t, 181.0, 185.0) + 0.2 * sm(t, 193.6, 194.6),
+    happy: 0.5 * hold(t, 194.2, 198.0, 0.3) + 0.3 * hold(t, 205, 209, 0.4), scarfUp: (t < 199 ? 1 - 0.7 * sm(t, 193.5, 194.2) : 0.3 * (1 - sm(t, 199.1, 200.3))),
+    scarfWind: hold(t, 199.05, 200.3, 0.25), unbutton: phase(t, UNB[0], UNB[1]), coatOpen: t >= UNB[0] + UNB[1] ? 1 : 0,
+    coatOff: phase(t, COFF[0], COFF[1]), coat: t >= COFF[0] + COFF[1] ? 0 : 1, holdCoat: t >= COFF[0] + COFF[1] ? 1 : 0,
+    headTilt: 0.18 * hold(t, 194.2, 195.6, 0.4) + 0.12 * hold(t, 179, 186, 1), walk: suD(t) / R.bad.STRIDE, walkAmt: gaitAmt(t, SUW[0], SUW[1]), mouth: bTalk(t) }),
+  root: (t) => { const x = SU.bx + suD(t) * RS - suCam(t); return { x, y: RO.walkY(x, suCam(t)), s: RS }; },
+};
+const dogSun = {
+  pose: (t) => ({ t, face: -1, sit: (1 - sm(t, 188.7, 189.4)) * (1 - sm(t, 205.0, 205.4)) + sm(t, 194.6, 195.4) * (1 - sm(t, 205.0, 205.4)), roll: hold(t, 189.0, 194.4, 0.5), rollWiggle: hold(t, 189.8, 193.6, 0.5),
+    happy: 0.3 + 0.7 * hold(t, 189.2, 194.4, 0.4), oops: 0.3 * (1 - sm(t, 177, 181)), windAmt: 0.08, headTurn: 0.3, wag: hold(t, 195.0, 198.0, 0.5),
+    walk: travel(t, SUW[0] + 0.3, SUW[1], 330, 0.25, 0) / R.dog.STRIDE, walkAmt: gaitAmt(t, SUW[0] + 0.3, SUW[1]) }),
+  root: (t) => { const x = SU.dx + travel(t, SUW[0] + 0.3, SUW[1], 330, 0.25, 0) * RS - suCam(t); return { x, y: RO.walkY(x, suCam(t)) - 4, s: RS }; },
+};
+const sunRoad = {
+  pose: (t) => ({ t, face: -1, intensity: 0.12 + 0.3 * sm(t, 178.2, 181) + 0.25 * sm(t, 181.6, 183.2) + 0.33 * sm(t, 183.6, 185.3), shine: sm(t, 178.3, 179.6), lookY: 0.5, lookX: -0.3 * (1 - sm(t, 177, 178.4)) }),
+  root: (t) => ({ x: SUN_R.x - 60 * (1 - s5(span(t, 175.4, 177.6))), y: SUN_R.y, s: SUN_R.s }),
+};
+const shotSun = (g, t) => {
+  S.paperBg(g);
+  const gy = RO.walkY(SU.bx, 0), trk = (tt) => { const r = badgerSun.root(tt); return V(r.x + 90, r.y, 1.75, 800); };
+  const c = camPath(t, HV(RO.view.sky), [[175.0, 177.4, view(400, 250, 2.0)], { cut: 178.6, v: V(760, gy, 1.05, 780) }, [179.0, 182.0, V(760, gy, 1.1, 780)], [182.4, 185.2, V(720, gy, 1.75, 800)],
+    [185.6, 187.6, V(540, gy, 2.1, 810)], [193.4, 194.8, V(730, gy, 2.0, 810)], [198.8, 200.4, V(740, gy, 1.85, 805)], [204.6, 206.0, trk]]);
+  SC.drawRoad(g, t, c, 'sunny', { camX: suCam(t), sunAmt: SA(t), windAmt: 0.08,
+    behind: (h) => { drawRig(h, R.sun, sunRoad, t, 174, { shadow: false }); const k = s5(span(t, 175.3, 178.2)); drawCloud(h, SUN_R.x + 20 - 420 * k, SUN_R.y + 10 - 30 * k, 360, 170, { seed: 41, t, res: 1.5 }); },
+    actors: (h) => drawCast(h, [item(R.bad, badgerSun, t, 174), item(R.dog, dogSun, t, 174)]) });
+};
+
+// ================================================================ UNDER THE APPLE TREE (s4 end, s5): 207.9 .. 220.4, 256.9 .. 267.6
+let TCX = RO.cams.tree;
+const TR = RO.tree;
+let TB_X = 720, TB_Y = TR.shade.y, TD_X = 980, TD_X0 = 1000, COAT_AT = null;   // he sits left of the trunk; Biscuit between him and it
+// at the cut he is standing under the low bough: he picks an apple, sits down with it in his lap, and offers it to Biscuit,
+// who sits up, steps in for his crunch and settles beside him
+const PICK = [207.95, 208.75], TC_APPLE = 208.42, BITE = 217.3, DSTEP = [214.35, 214.95];
+let APPLE_SRC = null;
+const badgerTree = {
+  pose: (t) => ({ t, face: -1, coat: 0, coatOpen: 1, sitGround: sm(t, 208.85, 209.95), warm: 0.6 + 0.4 * hold(t, 256.9, 267.6, 0.6), happy: 0.35 + 0.4 * hold(t, 215.0, 218.4, 0.4),
+    reach: hold(t, PICK[0] + 0.25, PICK[1] - 0.25, 0.25), reachX: 125, reachY: -265, prop: t >= TC_APPLE ? (t >= BITE ? 'appleBitten' : 'apple') : undefined,
+    offer: hold(t, 214.6, 218.0, 0.45), windAmt: 0.08 + 0.2 * hold(t, 257.1, 259.8, 0.5), headTurn: 0.25, headTilt: 0.25 * hold(t, PICK[0], PICK[1], 0.2) + 0.12 * hold(t, 257.1, 259.8, 0.5),
+    mouth: bTalk(t) }),
+  root: () => ({ x: TB_X, y: TB_Y, s: RS }),
+};
+const tdD = (t) => travel(t, DSTEP[0], DSTEP[1], (TD_X0 - TD_X) / RS, 0.3, 0.4);
+const dogTree = {
+  pose: (t) => ({ t, face: 1, sit: 1 - sm(t, 211.3, 212.4) + sm(t, 213.8, 214.3), lie: sm(t, 211.3, 212.4) * (1 - sm(t, 213.8, 214.3)) + sm(t, 218.8, 219.8),
+    walk: tdD(t) / R.dog.STRIDE, walkAmt: gaitAmt(t, DSTEP[0], DSTEP[1], 0.2),
+    beg: hold(t, 215.1, 217.9, 0.35), excited: 0.4 * hold(t, 213.8, 214.8, 0.3), happy: 0.5 + 0.5 * hold(t, 217.8, 219.5, 0.3), headTurn: 0.3,
+    woof: phase(t, 217.15, 0.45) || phase(t, 217.65, 0.45), mouth: 0.5 * hold(t, 216.4, 216.9, 0.15), tongue: hold(t, 218.0, 219.0, 0.3),
+    sleep: sm(t, 258.0, 259.6), wag: hold(t, 207.9, 210.0, 0.4) + 0.6 * hold(t, 214.4, 218.0, 0.4) }),
+  root: (t) => ({ x: TD_X0 - tdD(t) * RS, y: TB_Y + 2, s: RS }),
+};
+// the Wind and the Sun in the sky over the tree (the wide at the end of the lesson)
+const windTreeSky = { pose: (t) => ({ t, face: -1, gentle: 1, smile: 0.8 }), root: () => ({ x: 330, y: 200, s: 0.55 }) };
+const sunTreeSky = { pose: (t) => ({ t, face: 1, shine: 0.6, intensity: 0.7 }), root: () => ({ x: 1590, y: 190, s: 0.6 }) };
+const treeShot = (camf, o = {}) => (g, t) => {
+  S.paperBg(g);
+  SC.drawRoad(g, t, camf(t), 'sunny', { camX: TCX, noSheep: [790, 1010], windAmt: o.wind ? o.wind(t) : 0.08,
+    behind: (h) => {
+      if (o.sky) { drawRig(h, R.wind, windTreeSky, t, 256, { shadow: false }); drawRig(h, R.sun, sunTreeSky, t, 256, { shadow: false }); }
+      // the apple hanging on its twig from the lowest bough, right where his paw will reach; picked, the twig springs back
+      if (t < TC_APPLE + 1.2) { const a = APPLE_SRC, k = t < TC_APPLE ? 0 : sm(t, TC_APPLE, TC_APPLE + 0.5), sw = 3 * Math.sin(t * 1.7);
+        h.save(); h.strokeStyle = '#5a4a2e'; h.lineWidth = 3.2; h.lineCap = 'round'; h.beginPath(); h.moveTo(a.x + 70, a.y - 150); h.quadraticCurveTo(a.x + 30 + sw, a.y - 90 - 40 * k, a.x + sw * (1 - k), a.y - 14 * RS - 40 * k); h.stroke();
+        h.fillStyle = '#6e8a3e'; h.beginPath(); h.ellipse(a.x + 30, a.y - 82 - 30 * k, 16, 7, -0.6, 0, 7); h.fill(); h.restore();
+        if (t < TC_APPLE) drawApple(h, a.x + sw, a.y, RS, false); }
+      drawCoat(h, 'folded', COAT_AT.x, COAT_AT.y, RS, { face: -1 });
     },
-  });
-  grade(g, { grey: 0.6 });
+    actors: (h) => { drawCast(h, [item(R.bad, badgerTree, t, o.since ?? 207.5), item(R.dog, dogTree, t, o.since ?? 207.5)]); } });
+};
+
+// ================================================================ THE LESSON IN THE SKY (s5): 220.4 .. 256.9
+const windLesson = {
+  pose: (t) => ({ t, face: -1, sheepish: hold(t, 220.8, 228.9, 0.4), laugh: 0.5 * hold(t, 221.4, 222.7, 0.2) + 0.5 * hold(t, 242.1, 242.9, 0.2), puff: 0.45 * hold(t, 227.8, 228.5, 0.15),
+    gentle: hold(t, 239.6, 256.9, 0.5) * (1 - 0.7 * hold(t, 253.0, 256.6, 0.3)), lookY: -0.6 * hold(t, 239.6, 241.6, 0.4), lookX: 0.5 * hold(t, 223.1, 225.6, 0.3),
+    nod: 0.5 * hold(t, 247.2, 252.2, 0.3) * (0.5 + 0.5 * Math.sin(t * 4)), push: hold(t, 253.0, 256.7, 0.3), tilt: -0.25 * hold(t, 253.0, 256.7, 0.3), mouth: wTalk(t) }),
+  root: () => ({ x: SWX.x, y: SWX.y, s: SWX.s }),
+};
+const sunLesson = {
+  pose: (t) => ({ t, face: 1, intensity: 0.55 + 0.2 * hold(t, 232.5, 234.4, 0.4), teach: hold(t, 229.5, 231.6, 0.3) + hold(t, 234.4, 238.6, 0.3) + hold(t, 247.1, 248.6, 0.3),
+    shine: 0.7 * hold(t, 232.5, 234.4, 0.4), amused: 0.4 * hold(t, 220.6, 229.0, 0.5) + hold(t, 249.2, 252.1, 0.3) + 0.5 * hold(t, 239.4, 246.5, 0.5), mouth: sTalk(t) }),
+  root: () => ({ x: SSX.x, y: SSX.y, s: SSX.s }),
+};
+const shotLesson = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, HV(SK.view.wind), [{ cut: 229.3, v: HV(SK.view.sun) }, [233, 238.6, HV(SK.view.sun, 1.06)], { cut: 239.3, v: HV(SK.view.wind) }, { cut: 246.9, v: HV(SK.view.two) }, [252.8, 254.4, HV(SK.view.wind, 0.92, 80, 40)]]);
+  SC.drawSky(g, t, c, 'bright', { windAmt: 0.1 * hold(t, 253, 256.8, 0.3), actors: (h) => { drawRig(h, R.wind, windLesson, t, 220, { shadow: false }); drawRig(h, R.sun, sunLesson, t, 220, { shadow: false });
+    breath(h, windLesson, t, 220, [SK.road.x + 250, SK.road.y - 100], 0.3 * hold(t, 253.2, 256.6, 0.4), 1.0, 7); } });
+};
+
+// ================================================================ THE EVENING ROAD (s6): 267.6 .. 279.4
+const EV = { bx: 830, dx: 1050, w: 272.8 };
+const evD = (t) => stroll(t, EV.w, VW, 1.0);
+const evCam = (t) => evD(t) * RS;
+const COP = [270.35, 2.4];
+const badgerEve = {
+  pose: (t) => ({ t, face: -1, coat: t >= COP[0] + COP[1] ? 1 : 0, holdCoat: t < COP[0] ? 1 : 0, coatPutOn: phase(t, COP[0], COP[1]), happy: 0.35 + 0.3 * hold(t, 275.4, 278.6, 0.5),
+    walk: evD(t) / R.bad.STRIDE, walkAmt: sm(t, EV.w - 0.1, EV.w + 0.2), windAmt: 0.06 + 0.28 * hold(t, 275.2, 279.4, 0.5), windDir: -1, smile: 0.8 }),
+  root: (t) => { const x = EV.bx; return { x, y: RO.walkY(x, evCam(t)), s: RS }; },
+};
+const dogEve = {
+  pose: (t) => ({ t, face: -1, sit: 1 - sm(t, 272.3, 272.8), walk: (evD(t) + 40) / R.dog.STRIDE, walkAmt: sm(t, EV.w - 0.1, EV.w + 0.2), happy: 0.5, wag: hold(t, 268, 272.6, 0.5), headTurn: 0.3 }),
+  root: (t) => { const x = EV.dx; return { x, y: RO.walkY(x, evCam(t)) - 4, s: RS }; },
+};
+const windEve = { pose: (t) => ({ t, face: -1, push: hold(t, 275.2, 278.8, 0.3), gentle: 0.6, smile: 0.85 }), root: (t) => ({ x: lerp(-220, 330, s5(span(t, 274.0, 275.3))), y: 330, s: 0.6 }) };
+const shotEve = (g, t) => {
+  S.paperBg(g);
+  const gy = RO.walkY(EV.bx, 0);
+  const c = camPath(t, V(930, gy, 1.6, 800), [[272.8, 275.0, V(900, gy, 1.1, 770)]]);
+  SC.drawRoad(g, t, c, 'evening', { camX: TCX + evCam(t), windAmt: 0.06 + 0.3 * hold(t, 275.2, 279.4, 0.5), dir: 1,
+    behind: (h) => { if (t > 273.8) { drawRig(h, R.wind, windEve, t, 273.5, { shadow: false }); breath(h, windEve, t, 273.5, [EV.bx - 30, RO.walkY(EV.bx, evCam(t)) - 240], 0.3 * hold(t, 275.3, 278.7, 0.4), 0.8, 11); } },
+    actors: (h) => drawCast(h, [item(R.bad, badgerEve, t, 267), item(R.dog, dogEve, t, 267)]) });
+};
+
+// ================================================================ HOME BY THE FIRE (s6): 279.4 .. 292.6, goodnight 312.2 ..
+const CH = HO.chair, RUG = HO.rug;
+const pegs = (h) => { drawCoat(h, 'hang', HO.peg.x, HO.peg.y, 1, { face: 1 }); drawHat(h, HO.peg.x - 96, HO.peg.y + 6, -0.15, 0.9, { face: 1 }); };
+function homeCast(h, t, bp, dp, since) {
+  drawArmchair(h, 'back', CH.x, CH.y, CH.s, 1);
+  drawRig(h, R.bad, { pose: bp, root: () => ({ x: CH.x, y: CH.y, s: CH.s }) }, t, since, { shadow: false });
+  drawArmchair(h, 'front', CH.x, CH.y, CH.s, 1);
+  drawRig(h, R.dog, { pose: dp, root: () => ({ x: RUG.x, y: RUG.y, s: RUG.s }) }, t, since);
+}
+const badgerSoup = (t) => ({ t, face: 1, sitChair: 1, coat: 0, hat: 0, bowl: 1, sip: hold(t, 283.4, 284.3, 0.3) + hold(t, 292.0, 293, 0.3), warm: 0.6, happy: 0.7 * hold(t, 289.4, 291.8, 0.3),
+  headTurn: 0.18 + 0.25 * hold(t, 286.3, 288.6, 0.4), mouth: bTalk(t) });
+const dogSoup = (t) => ({ t, face: -1, lie: 1, happy: 0.6, wag: hold(t, 286.5, 288.4, 0.4) + 0.5 * hold(t, 289.6, 291.6, 0.4), headTilt: 0.15 * hold(t, 287.0, 288.5, 0.4), headTurn: 0.4 });
+const shotHome = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, HV(HO.view.fire, 0.95), [[280.0, 283.0, HV(HO.view.fire)], [284.3, 285.8, view(640, 620, 1.75)], [286.2, 287.6, HV(HO.view.chair, 0.95, -60)], [289.2, 291.6, HV(HO.view.fire, 1.04)]]);
+  SC.drawHome(g, t, c, 'evening', { kettle: 0.4 + 0.6 * hold(t, 284.4, 286.4, 0.5), actors: (h) => { pegs(h); homeCast(h, t, badgerSoup, dogSoup, 279); } });
+};
+const badgerNight = (t) => ({ t, face: 1, sitChair: 1, coat: 0, hat: 0, yawn: phase(t, 312.7, 2.2), sleepy: 0.5 + 0.5 * sm(t, 312.4, 314.6), doze: sm(t, 314.6, 315.8), sleep: sm(t, 314.8, 316) });
+const dogNight = (t) => ({ t, face: -1, lie: 1, sleep: 1 });
+const homeNight = (camf, since = 312) => (g, t) => {
+  S.paperBg(g);
+  SC.drawHome(g, t, camf(t), 'goodnight', { actors: (h) => { pegs(h); homeCast(h, t, t < 330 ? badgerNight : (tt) => ({ ...badgerNight(tt), yawn: 0 }), dogNight, t < 330 ? since : 330); },
+    after: (h) => zzz(h, t, RUG.x + 40, RUG.y - 120, 313.0, 1e9) });
+};
+
+// ================================================================ THE COTTAGE: sunset (n18) and night (n18, n19, n21, the tail)
+const sunSet = { pose: (t) => ({ t, face: 1, sleepy: 1, yawn: phase(t, 294.0, 2.2), intensity: 0.6 }), root: (t) => ({ x: CO.setSun.x, y: CO.setSun.y - 110 + 270 * sm(t, 293.8, 298.8), s: CO.setSun.s }) };
+const shotSunset = (g, t) => { S.paperBg(g); SC.drawCottage(g, t, camPath(t, HV(CO.view.sunset), [[295.8, 298.8, HV(CO.view.wide, 1.05)]]), 'sunset', { sun: (h) => drawRig(h, R.sun, sunSet, t, 292, { shadow: false }) }); };
+// the Wind sweeps in and curls once round the chimney (behind it on the far half), then hums by it
+const WC = { in: [304.4, 305.25], loop: [305.25, 307.5] };
+function windCurl(t) {
+  const P = CO.wind, C = CO.chimney, rx = P.x - C.x;
+  if (t < WC.in[1]) { const k = s5(span(t, WC.in[0], WC.in[1])); return { x: lerp(2100, P.x, k), y: P.y - 80 * (1 - k), back: false }; }
+  const a = 2 * Math.PI * s5(span(t, WC.loop[0], WC.loop[1]));
+  return { x: C.x + rx * Math.cos(a), y: P.y - 30 * Math.sin(a), back: Math.sin(a) > 0 };
+}
+const windNight = { pose: (t) => ({ t, face: 1, hum: sm(t, 307.4, 308.2), gentle: 1 - sm(t, 307.4, 308.2), smile: 0.8 }), root: (t) => { const p = windCurl(t); return { x: p.x, y: p.y, s: CO.wind.s }; } };
+const cottageNight = (camf, o = {}) => (g, t) => {
+  S.paperBg(g);
+  const on = t > WC.in[0], p = windCurl(t), wd = (h) => { drawRig(h, R.wind, windNight, t, 304, { shadow: false }); SC.notes(h, t, CO.wind.x - 80, CO.wind.y - 40, sm(t, 307.6, 308.6), 3, 0.8, '#f0ecff'); };
+  SC.drawCottage(g, t, camf(t), 'night', { moonRise: (t - 299) * 8, behind: (h) => { if (on && p.back) wd(h); }, actors: (h) => { if (on && !p.back) wd(h); } });
+};
+
+// ---------------------------------------------------------------- the end titles
+function drawEnd(g, t) {
+  const last = S.line('n21'), END = S.TL.duration;
+  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, Math.min(END - 12, last.end + 28), Math.min(END - 7, last.end + 34)));
+  if (a <= 0) return;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
+  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 250 - 30 * (1 - a));
+  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 305 - 30 * (1 - a));
+  g.restore();
 }
 
-// the Wind blows and blows
-function drawBlow(g, t) {
-  const n04 = line('n04'), n05 = line('n05'), t01 = line('t01'), n06 = line('n06'), n07 = line('n07');
-  const inhale = span(t, n04.start + 0.6, n04.start + 2.2) * (1 - span(t, n04.start + 2.4, n04.start + 2.6));
-  const blowT = n04.start + 2.4;
-  const harder = 0.18 * span(t, n06.start + 1.5, n06.start + 2.2) + 0.18 * span(t, n06.start + 2.6, n06.start + 3.3);
-  const tiredK = span(t, n07.start + 1, n07.end + 0.5);
-  let strength = 0.62 * span(t, blowT, blowT + 0.8) + harder;
-  strength *= 1 - ease(span(t, n07.start + 1.5, n07.end - 0.5)) * 0.85;
-  const huff = t > n07.start + 1.5 && t < n07.end - 1 ? 0.5 + 0.5 * Math.sin(t * 5) : 0;
-  const puff = t < n07.start + 1.5 ? span(t, blowT - 0.2, blowT + 0.2) : huff * (1 - tiredK);
-  const gaveUp = span(t, n07.end - 1.2, n07.end + 0.2);
-  const s = strength * (1 - gaveUp);
-  // the camera pushes in as the gale grows, with a little shake
-  const push1 = ease(span(t, n04.start + 3, n05.start + 3)), push2 = ease(span(t, n06.start, n06.end));
-  const shake = s * 4;
-  let c = camLerp({ z: 1, x: 0, y: 0 }, { z: 1.3, x: -310, y: 20 }, push1);
-  c = camLerp(c, { z: 1.42, x: -260, y: 50 }, push2);
-  c.x += Math.sin(t * 23) * shake; c.y += Math.cos(t * 19) * shake;
-  // the traveller: walks on into the wind until he reaches his spot, then braces himself
-  const walkD = Math.max(0, t - (line('n03').start + 1)) * RATE, there = walkD >= STOP_D;
-  const p = onLane(Math.min(walkD, STOP_D));
-  // the gust snatches his hat: it tumbles up and back, his paw shoots up and catches it, and he pulls it back on
-  const tA = n05.start + 3.5, catchT = tA + 0.55, backT = tA + 0.85;
-  let hatFly = null;
-  if (t > tA && t < backT + 0.6) {
-    const at = (tt) => { const e = clamp((tt - tA) / 0.55); return { dx: -95 * e, dy: -110 * Math.sin(e * Math.PI / 2) + 20 * e * e, rot: -1.5 * e }; };
-    const f = at(Math.min(t, catchT)), b = ease(clamp((t - backT) / 0.6));
-    const wob = t < catchT ? Math.sin(t * 25) * 0.12 : 0;
-    hatFly = { dx: f.dx * (1 - b), dy: f.dy * (1 - b), rot: (f.rot + wob) * (1 - b) };
-  }
-  const hatReach = ease(span(t, tA + 0.12, catchT)) * (1 - span(t, n07.end + 0.8, n07.end + 1.6));
-  const hud = Math.max(0.35 * span(t, blowT, blowT + 1.5), span(t, n06.start + 3.5, n06.start + 5)) * (1 - 0.6 * span(t, n07.end, n07.end + 1.5));
-  const shiver = s * Math.sin(t * 30) * 1.5;
-  world(g, t, c, {
-    warm: 0, wind: s, bend: 0.05 + s, open: 0, cloudDrift: -t * 4 - Math.max(0, t - blowT) * 60 * Math.min(1, s * 2),
-    actors: (g2) => TR(g2, p.x + shiver, p.y, p.sc, p.face, { t, walk: there ? null : t * (1.3 - s * 0.6), huddle: hud, wind: s, hatFly, hatReach, mouth: say('t01', t) * 0.9,
-      browUp: S.mood(t, 't01') * 0.8, eyes: (1 - S.blink(t, 4)) * (1 - 0.5 * s), smile: 0.4 - s * 0.4 }),
-    sky: (g2) => {
-      WIND(g2, 420, 300, 0.58 * (1 + inhale * 0.14 + puff * 0.04 - tiredK * 0.1), { t, puff: Math.max(puff, inhale * 0.6), eyes: inhale > 0.3 ? 0 : 1 - S.blink(t, 6), tired: tiredK, gust: 0.3 + s * 0.7, smile: 0.4 - tiredK * 0.6, browUp: inhale * 0.6 });
-      if (s > 0.01) { cam(g2, c, 0); windStreams(g2, t, s, { x0: 380, x1: 2100, y0: 300, y1: 900 }, { n: Math.round(6 + 8 * s), seed: 5, dir: 1 }); leafStorm(g2, t, Math.max(0, s - 0.3) * 1.4, { x0: 300, x1: 2100, y0: 300, y1: 900 }); }
-    },
-    after: (g2) => { cam(g2, c, 1.15); fgGrass(g2, t, -s * 0.8); },
-  });
-  grade(g, { grey: 0.8 });
+// ---------------------------------------------------------------- the edit: shots with cuts, dissolves and fades
+let SHOTS, BUF_A, BUF_B, MASKC;
+function dissolveInto(g, t, A, B, p, fade) {
+  const ga = BUF_A.getContext('2d'), gb = BUF_B.getContext('2d');
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  A(ga, t); B(gb, t);
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (fade) { g.drawImage(BUF_A, 0, 0); g.globalAlpha = s5(p); g.drawImage(BUF_B, 0, 0); g.globalAlpha = 1; return; }
+  const w = MASKC.width, h = MASKC.height, mg = MASKC.getContext('2d'), img = mg.createImageData(w, h), th = p * 1.5 - 0.3;
+  for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = 255 * clamp((th - S.maskNoise[i]) / 0.3);
+  mg.putImageData(img, 0, 0);
+  gb.save(); gb.globalCompositeOperation = 'destination-in'; gb.imageSmoothingQuality = 'high'; gb.filter = 'blur(14px)';
+  gb.drawImage(MASKC, -20, -20, W + 40, H + 40); gb.restore();
+  g.drawImage(BUF_A, 0, 0); g.drawImage(BUF_B, 0, 0);
+}
+function master(g, t) {
+  let i = 0; while (i + 1 < SHOTS.length && t >= SHOTS[i + 1][0]) i++;
+  const [start, draw, tr] = SHOTS[i], D = typeof tr === 'object' ? tr.fade : tr || 0;
+  if (i > 0 && D > 0 && t < start + D) dissolveInto(g, t, SHOTS[i - 1][1], draw, (t - start) / D, typeof tr === 'object');
+  else draw(g, t);
+  drawEnd(g, t);
 }
 
-// the Sun's turn: the clouds part, everything warms, the flowers open
-function drawShine(g, t) {
-  const s03 = line('s03'), n08 = line('n08'), n09 = line('n09'), t02 = line('t02'), n10 = line('n10');
-  const rise = ease(span(t, s03.start - 2.5, s03.start + 0.4));
-  const part = ease(span(t, n08.start + 0.5, n08.start + 5));
-  const k = ease(span(t, n08.start + 1, n08.end + 0.5));
-  const open = span(t, n09.start, n09.start + 5);
-  const close = ease(span(t, t02.start - 2.5, t02.start));
-  const c = camLerp({ z: 1.0 + 0.04 * Math.sin(t * 0.1), x: 0, y: 20 }, { z: 1.35, x: -120, y: 40 }, close);
-  const p = onLane(STOP_D);
-  const off = span(t, n10.start + 3.1, n10.start + 3.7);          // the coat comes off
-  const wipe = t > t02.start - 0.3 && t < t02.end + 0.3;
-  const st = { t, eyes: 1 - S.blink(t, 4), mouth: say('t02', t) * 0.9, smile: 0.5 + 0.4 * k, happy: S.mood(t, 't02') > 0.5 && say('t02', t) < 0.2 && t < t02.start + 1.4,
-    huddle: 0.25 * (1 - k), wipe: wipe ? 1 : 0, unbutton: t > n10.start + 0.3 && t < n10.start + 3.2, browUp: S.mood(t, 't02') * 0.5 };
-  world(g, t, c, {
-    warm: k, wind: 0, bend: 0.03, open, cloudA: 1,
-    actors: (g2) => blend(g2, off, (b) => TR(b, p.x, p.y, p.sc, p.face, st), (b) => TR(b, p.x, p.y, p.sc, p.face, { ...st, coatOff: true, carryCoat: true, happy: true, smile: 0.8, unbutton: false })),
-    sky: (g2) => {
-      // the Sun rises from behind a cloud bank, which then drifts away
-      SUN(g2, 1010, lerp(380, 220, rise) + 60 * close, 0.75, { t, glow: 0.2 + 0.8 * k, eyes: 1 - S.blink(t, 2), mouth: say('s03', t) * 0.9, smile: 0.75 });
-      g2.save(); g2.translate(part * 900, part * 40); g2.globalAlpha = 1 - span(t, n08.start + 3, n08.start + 6); drawSprite(g2, P.coverCold, 1 - k); drawSprite(g2, P.coverWarm, k); g2.restore();
-      // the Wind, tired out, drifts off into the corner
-      const away = ease(span(t, s03.start, n08.start + 6));
-      g2.save(); g2.globalAlpha = 1 - span(t, n08.start + 4, n08.start + 7); WIND(g2, lerp(400, 120, away), lerp(230, 130, away), 0.58 * (1 - away * 0.4), { t, tired: 1, eyes: 0.4, smile: 0, gust: 0.1 }); g2.restore();
-      // bees and butterflies come out
-      const life = span(t, n09.start + 2, n09.start + 4);
-      if (life > 0) {
-        g2.save(); g2.globalAlpha = life;
-        for (let i = 0; i < 5; i++) butterfly(g2, 260 + i * 330 + Math.sin(t * 0.6 + i * 2) * 120, 700 + Math.sin(t * 0.9 + i) * 80, t + i, ['#e8a0b0', '#f0c050', '#a8c0e8', '#f4ead8', '#c8a0d8'][i], 1.7);
-        for (let i = 0; i < 6; i++) bee(g2, 200 + i * 300 + Math.sin(t * 1.7 + i * 3) * 70, 780 + Math.cos(t * 2.3 + i) * 50, t + i, 1.5);
-        g2.restore();
-      }
-    },
-  });
-  grade(g, { sun: k * 0.6, grey: 0.8 * (1 - k) });
-  if (k > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.globalAlpha = k * 0.03; g.fillStyle = '#ffe0a0'; g.fillRect(0, 0, W, H); g.restore(); }
-}
-
-// under the apple tree
-function drawTree(g, t, o = {}) {
-  const n10 = line('n10'), n11 = line('n11');
-  const t0 = n10.end + 0.2 - 1.6;           // walking in during the dissolve
-  const arrive = n11.start + 0.2, layT = arrive + 0.2, sitT = arrive + 1.3;
-  const c = { z: TREECAM.z + Math.sin(t * 0.13) * 0.01, x: TREECAM.x, y: TREECAM.y };
-  const x = lerp(1180, SIT[0], clamp((t - t0) / (arrive - t0)));
-  const laid = span(t, layT, layT + 0.6), sit = span(t, sitT, sitT + 0.35);
-  const birds = t > n11.start + 3;
-  world(g, t, o.cam || c, {
-    warm: 1, wind: o.breeze || 0, bend: 0.03 + (o.breeze || 0) * 0.4, open: 1,
-    actors: (g2) => {
-      if (laid > 0) { g2.save(); g2.globalAlpha = laid; g2.translate(...COAT_AT); tr.drawCoatLaid(g2); g2.restore(); g2.save(); g2.globalAlpha = laid; g2.translate(...PACK_AT); g2.scale(0.9, 0.9); tr.drawPackLaid(g2); g2.restore(); }
-      const standing = (b) => TR(b, x, 905, 1, 1, { t, walk: t < arrive ? t * 1.6 : null, coatOff: true, carryCoat: laid < 0.5, happy: true, smile: 0.8 });
-      const sitting = (b) => { b.save(); b.translate(...SIT); tr.drawSit(b, { t, smile: 0.85, eyes: (1 - S.blink(t, 4)) * (o.eyes ?? 0.9), breath: Math.sin(t * 1.2), sleep: o.sleep || 0 }); b.restore(); };
-      blend(g2, sit, standing, sitting);
-    },
-    sky: (g2) => {
-      if (birds || o.birds) { robin(g2, 1395, 545, t, 1.1, true, 0); robin(g2, 1750, 505, t, 1.0, Math.sin(t * 0.7) > -0.3, 0.4); }
-      for (let i = 0; i < 3; i++) butterfly(g2, 1300 + i * 220 + Math.sin(t * 0.5 + i * 2) * 100, 760 + Math.sin(t * 0.8 + i) * 60, t + i, ['#e8a0b0', '#f0c050', '#a8c0e8'][i], 1.2);
-      if (o.breeze) { cam(g2, o.cam || c, 0); windStreams(g2, t, o.breeze, { x0: -100, x1: 2100, y0: 200, y1: 800 }, { n: 4, seed: 9, items: true, alpha: 0.6, dir: 1 }); }
-    },
-  });
-  grade(g, { sun: 0.6 });
-  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.03; g.fillStyle = '#ffe0a0'; g.fillRect(0, 0, W, H); g.restore();
-  cam(g, o.cam || c, 1); motes(g, t, 24, 11, { x0: 900, x1: 2000, y0: 400, y1: 900 });
-}
-
-// the lesson, up in the sky
-function drawLesson(g, t) {
-  const w03 = line('w03'), s04 = line('s04');
-  const c = { z: SKYCAM.z, x: Math.sin(t * 0.07) * 20, y: SKYCAM.y };
-  const glad = span(t, s04.end - 1, s04.end + 0.5);
-  world(g, t, c, {
-    warm: 1, open: 1, bend: 0.03,
-    sky: (g2) => {
-      SUN(g2, 1010, 210, 0.75, { t, glow: 0.8, eyes: 1 - S.blink(t, 2), mouth: say('s04', t) * 0.9, smile: 0.8 });
-      WIND(g2, 560, 240, 0.55, { t, eyes: (1 - S.blink(t, 6)) * 0.8, mouth: say('w03', t) * 0.9, smile: 0.4 + glad * 0.5, happy: glad > 0.5, tired: 0.25 * (1 - glad), gust: 0.15, browUp: S.mood(t, 'w03') * 0.6 });
-    },
-  });
-  grade(g, { sun: 0.6 });
-}
-
-// goodnight: a gentle breeze, the sunset, the moon and the stars
-function drawNight(g, t) {
-  const n12 = line('n12'), n13 = line('n13'), n14 = line('n14'), n15 = line('n15'), END = S.TL.duration;
-  const out = ease(span(t, n13.start, n13.start + 6));
-  const zoomIn = ease(span(t, n15.start - 2, END - 8));
-  let c = camLerp(TREECAM, DUSKCAM, out);
-  c = camLerp(c, { z: 1.4, x: 350, y: 160 }, zoomIn);
-  const sunset = span(t, n13.start, n13.start + 7), night = span(t, n13.end - 1, n14.start + 4);
-  const sleep = span(t, n13.start + 5.5, n13.start + 8.5);
-  const sunY = lerp(270, 470, ease(span(t, n13.start + 1, n14.start + 1)));
-  const moonY = lerp(300, 175, ease(span(t, n14.start - 1, n14.end + 4))), moonA = night * span(t, n14.start - 1, n14.start + 2.5);
-  world(g, t, c, {
-    warm: 1, open: 1 - night * 0.6, bend: 0.06, wind: 0.08,
-    behindHills: (g2) => { if (sunY < 470) SUN(g2, 1120, sunY, 0.6, { t, glow: 0.6, eyes: 1 - sunset * 0.7, set: sunset, smile: 0.7 }); },
-    actors: (g2) => {
-      g2.save(); g2.translate(...COAT_AT); tr.drawCoatLaid(g2); g2.restore(); g2.save(); g2.translate(...PACK_AT); g2.scale(0.9, 0.9); tr.drawPackLaid(g2); g2.restore();
-      g2.save(); g2.translate(...SIT); tr.drawSit(g2, { t, smile: 0.8, eyes: (1 - S.blink(t, 4)) * (0.85 - sunset * 0.3), breath: Math.sin(t * (1.2 - sleep * 0.4)), sleep }); g2.restore();
-    },
-    sky: (g2) => {
-      if (t < n13.start + 3) { robin(g2, 1395, 545, t, 1.1, t < n12.end, 0); }
-      // the Wind, a soft little breeze now, dozing in the sky
-      const wa = span(t, n13.start + 1, n13.start + 4);
-      if (wa > 0) { g2.save(); g2.globalAlpha = wa * 0.95; WIND(g2, 600, 245, 0.32, { t, eyes: 0, smile: 0.7, gust: 0.05 }); g2.restore(); }
-      if (t < n13.start + 2) { cam(g2, c, 0); windStreams(g2, t, 0.18 * (1 - span(t, n13.start, n13.start + 2)), { x0: -100, x1: 2100, y0: 200, y1: 800 }, { n: 4, seed: 9, alpha: 0.6, dir: 1 }); }
-    },
-  });
-  grade(g, { sun: 0.6 * (1 - night), sunset: sunset * (1 - night * 0.5), night: night * 0.9 });
-  if (night > 0) {
-    cam(g, c, 1); moon(g, 880, moonY, 34, moonA);
-    cam(g, c, 0.15); stars(g, t, night, n14.start, { x0: 100, x1: 1400, y0: 40, y1: 200 });
-        fireflies(g, t, 26, { x0: 600, x1: 2000, y0: 500, y1: 1000 }, 41, night);
-    zzz(g, t, SIT[0] + 30, SIT[1] - 150, n14.start, END + 10);
-  }
-  const a = span(t, n15.end + 2.5, n15.end + 5) * (1 - span(t, END - 12, END - 7));
-  if (a > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 700, 360); g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 700, 415); g.restore(); }
-}
-
-// ---------------------------------------------------------------- entry points
-let SCENES;
 window.FABLE = {
   async setup(timeline) {
     S = makeStage(timeline);
     await S.setup(document.getElementById('c'));
-    BUF = canvas(W, H, false);
-    wind = makeWind(1.2); sun = makeSun(1.2); tr = makeTraveller(1.6);
-    P.cold = paintMood(MOOD.cold, 1); P.warm = paintMood(MOOD.warm, 2);
-    P.coverCold = cloudSprite(MOOD.cold, 1020, 390, 300, 777); P.coverWarm = cloudSprite(MOOD.warm, 1020, 390, 300, 777);
-    LEAVES = ['#d89a3a', '#8fa252', '#c86a3a', '#b8a050'].map((col, i) => sprite({ x0: -16, y0: -16, x1: 16, y1: 16, w: 32, h: 32 }, 1, (g) => leaf(g, 0, 0, 13, 0, col), { granulate: false }));
-    FLOWERS = flowerSpots(31);
-    PATH = lanePath(); STOP_D = findStop(); RATE = STOP_D / (line('n05').start - line('n03').start - 1);
-    const n10 = line('n10');
-    SCENES = [
-      [0, drawTitle], [5.4, drawSky], [line('n04').start - 1.4, drawBlow], [line('s03').start - 1.6, drawShine],
-      [n10.end + 0.2 - 1.6 + 0.0, drawTree], [line('w03').start - 1.4, drawLesson],
-      [line('n12').start - 1.4, (g, t) => drawTree(g, t, { breeze: 0.2, birds: true, eyes: 0.7 })],
-      [line('n13').start - 0.01, drawNight],
+    R.bad = makeBadger3(2, 7); R.dog = makeBiscuit3(2, 43); R.wind = makeWind3(2, 7); R.sun = makeSun3(2, 7);
+    BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false);
+    for (const [set, moods] of Object.entries(SC.SETS)) for (const m of moods) if (!(set === 'sky' && m === 'sunset')) SC.layersFor(set, m);
+    // the windy road: he strolls in and stops on a resting step
+    BW_D = Math.ceil((BW.x1 - BW.x0) / RS / R.bad.STRIDE * 2) / 2 * R.bad.STRIDE;
+    // the hat: where it leaves his head, where it comes to rest (back down the road, clear of Biscuit)
+    { const h = R.bad.hatAt(badgerWind.pose, HAT_T - 0.01, { ...oOf(badgerWind, HAT_T - 0.01), since: 89 }); HAT0 = { x: h.x, y: h.y, rot: h.rot || 0 };
+      const rx = 300; HAT_REST = { x: rx, y: wgy(rx) - 10 * RS }; }
+    // Biscuit: stops behind him; bounds to where his mouth (nose down) meets the hat; trots it back so his mouth meets the
+    // badger's reaching paw
+    { DW_X.stop = BW.x1 - DGAP;
+      const m = R.dog.mouth({ t: 0, face: 1, sniff: 1 }, { x: 0, y: 0, scale: RS }); DW_X.catch = HAT_REST.x - m.x - 4; DW_BD = (DW_X.stop - DW_X.catch) / RS;
+      const md = R.dog.mouth({ t: 0, face: -1 }, { x: 0, y: 0, scale: RS });
+      REACH = { x: 96, y: md.y / RS + 6 };
+      const hn = R.bad.hands({ t: 0, face: 1, reach: 1, reachX: REACH.x, reachY: REACH.y, windAmt: 0.6, windDir: -1 }, { x: BW.x1, y: 0, scale: RS }).near;
+      DW_X.give = hn.x - md.x - 10; DW_TD = (DW_X.give - DW_X.catch) / RS; }
+    // under the tree: the folded coat behind him, the apple on its twig where his reaching paw closes on it, Biscuit
+    // sitting where his mouth meets the offered apple
+    COAT_AT = { x: TB_X - 150, y: TB_Y + 8 };
+    { const hn = R.bad.hands({ ...badgerTree.pose(TC_APPLE), reach: 1 }, { x: TB_X, y: TB_Y, scale: RS }).near; APPLE_SRC = { x: hn.x + 2, y: hn.y - 12 * RS };
+      const ho = R.bad.hands({ ...badgerTree.pose(216.5), offer: 1, reach: 0 }, { x: TB_X, y: TB_Y, scale: RS }).near;
+      const md = R.dog.mouth({ t: 0, face: 1, sit: 1, beg: 1 }, { x: 0, y: 0, scale: RS }); TD_X = ho.x + 14 - md.x; TD_X0 = TD_X + 120; }
+    console.warn('[story] spots', JSON.stringify({ BW_D, HAT0, HAT_REST, DW_X, REACH, APPLE_SRC, TD_X, TD_X0, COAT_AT }));
+    const NV = (dz = 1, dx = 0, dy = 0) => HV(HO.view.fire, dz, dx, dy), CV = (v, dz = 1, dx = 0, dy = 0) => HV(CO.view[v], dz, dx, dy);
+    const LONG = treeShot(cams(V(860, TB_Y, 1.5, 800), [[257.2, 259.6, V(860, TB_Y, 1.75, 800)], [260.2, 263.4, V(900, TB_Y, 1.1, 760)]]), { since: 256.5, sky: true, wind: (t) => 0.08 + 0.2 * hold(t, 257.1, 259.8, 0.5) });
+    SHOTS = [
+      [0, drawTitle],
+      [5.6, shotSky1, 1.8],
+      [51.2, shotRoad, 1.6],
+      [74.0, shotSky2, 1.0],
+      [89.2, shotWind, 1.0],
+      [131.7, shotSheep, 0],
+      [137.4, shotWind, 0],
+      [155.5, shotFlop, 1.0],
+      [174.6, shotSun, 1.2],
+      [207.9, treeShot(cams(HV(RO.view.tree, 0.97), [[208.6, 210.4, V(TB_X + 40, TB_Y, 1.7, 800)], [211.0, 212.6, V(TB_X + 60, TB_Y, 1.75, 800)], [213.4, 214.8, V(TB_X + 50, TB_Y, 1.95, 830)], [214.9, 216.4, V(TB_X + 70, TB_Y, 2.05, 810)]])), 0],
+      [220.4, shotLesson, 1.2],
+      [256.9, LONG, 0],
+      [267.6, shotEve, 1.8],
+      [279.4, shotHome, 1.8],
+      [292.6, shotSunset, 1.8],
+      [299.0, cottageNight(cams(CV('wide'), [[303.6, 305.4, CV('chimney')], [309.4, 312.0, view(1100, 480, 1.3)]])), 2.0],
+      [312.2, homeNight(cams(NV(0.95), [[313.2, 315.0, HV(HO.view.rug)], { cut: 315.9, v: view(1230, 340, 2.2) }, [316.0, 317.5, view(1230, 330, 2.3)], { cut: 317.6, v: NV(0.92) }, [317.7, 322.6, NV(0.98)]])), 1.6],
+      [322.6, cottageNight(cams(CV('wide'), [[323.0, 333.0, CV('window', 0.85)]])), 1.6],
+      [332.4, homeNight(cams(NV(1.0, -40), [[332.6, 345.0, NV(1.12)]])), 2.0],
+      [345.0, cottageNight(cams(CV('chimney', 0.9), [[345.2, 362.0, CV('chimney', 1.0)]])), 1.8],
+      [362, homeNight(cams(HV(HO.view.rug, 0.95), [[362, 400, HV(HO.view.rug, 1.08)]])), 6.0],
+      [398, cottageNight(cams(CV('wide', 1.05), [[398, 438, CV('wide', 1.0)]])), 6.0],
+      [436, homeNight(cams(HV(HO.view.chair, 0.95), [[436, 470, NV(1.0)]])), 6.0],
+      [468, cottageNight(cams(CV('window', 0.9), [[468, 510, CV('wide', 1.02)]])), 6.0],
     ];
   },
-  frame(t) { S.frame(t, SCENES); },
+  frame(t) { S.frame(t, [[0, master]]); },
 };
