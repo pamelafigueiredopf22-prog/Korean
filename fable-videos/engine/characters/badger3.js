@@ -1,8 +1,9 @@
 // badger3: Mr Badger, the traveller of "The North Wind and the Sun", in the owner's approved design (fables/_nws/
 // traveller.js, option A "Mr Badger"): a round, kindly badger in a thick brown coat with brass buttons, a red woolly
 // scarf, a brown felt hat with a green feather, grey trousers and brown boots. White face, two soft black stripes from
-// the nose back over the eyes to the little round dark ears (both always show past the hat), grey cheeks, button eyes
-// set in the stripes on a small white ring, a black nose, rosy cheeks. Under the coat: a green waistcoat and white
+// beside the nose (either side of a white centre stripe that runs up over the crown) up and back over the eyes to the
+// little round dark ears (both always show past the hat), white cheeks, dark button eyes set IN the black stripes (a
+// highlight, no white ring), a black nose, rosy cheeks. Under the coat: a green waistcoat and white
 // shirt sleeves.
 //
 // Built like puppy3 / cousins3: ONE 3D MODEL seen at a yaw. The HEAD is the projected UNION of a few spheres (cranium,
@@ -50,21 +51,26 @@
 //        clutch      both paws hold the coat tight shut at the chest, shoulders hunched
 //        scarfWind   winding the scarf round and round (paws circling at the neck; scarfUp rises with it on its own if you
 //                    ramp scarfUp alongside)
-//        reach       the near paw reaching up and out for the flying hat (reachX, reachY: the target in his own units,
-//                    forward of his toes = +x; default up and forward); clutch the hat with holdHat
+//        reach       the near paw reaching for the flying hat (reachX, reachY, reachZ: the target in his own units, forward
+//                    of his toes = +x, up = -y, toward us = +z; default up beside his head). Raised paws (reach, wave, wipe,
+//                    hatPull, hatOn) go up BESIDE the head with the elbow out, so the snout, eyes and mouth stay clear; for a
+//                    forward grab keep reachY below the chin (about -190)
 //        hatOn       PHASE (~1 s): the near paw brings the held hat up and puts it back on his head (hat swaps in at .6)
 //        hatPull     both paws pull the hat down tight on his head
 //        lean        leaning into the wind (rad, ~0.25), head down
 //        wipe        wiping his brow with the back of his near paw (wiping automatic), puffing
 //        unbutton    PHASE (~1.6 s): the near paw undoes the buttons top to bottom (coatOpen follows it; keep coatOpen 1
 //                    afterwards)
-//        coatOff     PHASE (~2.4 s): he shrugs the coat off his shoulders and back, slips his arms out and ends holding it
-//                    in his near paw (afterwards: coat 0, holdCoat 1, then put it down with drawCoat 'spread')
+//        coatOff     PHASE (~2.4 s): 0-.24 shrugs the coat back off his shoulders (the waistcoat shows), .24-.36 pulls the
+//                    near arm out, .42-.54 the far arm, .54-.64 takes it by the collar, .66-.82 it slips off his back into
+//                    his near paw (one outline morphing, no swap), and he ends holding it small at his side by the collar
+//                    (afterwards: coat 0, holdCoat 1 -- the same picture; later put it down with drawCoat 'folded')
 //        coatPutOn   PHASE (~2.4 s): coatOff played in reverse
-//        sitGround   sitting on the ground, legs crossed (knees forward, boots tucked)
+//        sitGround   sitting on the grass, both knees up, boots flat in front (put the folded coat BESIDE him)
 //        offer       the near paw held out, sharing the `prop` (default 'apple')
 //        wave        a 'come on!' beckon: the near arm up and waving forward, the way he is going
-//        sitChair    sitting in the armchair by the fire (root at the chair's feet; legs dangle, knees forward)
+//        sitChair    sitting in the wing armchair by the fire (root at the chair's feet; drawArmchair 'back' before him and
+//                    'front' after; knees forward over the seat, boots dangling)
 //        bowl        both paws hold a soup bowl at the chest; sip 0..1 lifts it to his mouth
 //        yawn        PHASE (~2.2 s): a big stretchy yawn (head back, eyes squeezed, tall mouth, arms up)
 //        doze        the goodnight doze (in the armchair): head on one side, eyes shut, paws folded on the tummy, slow
@@ -83,7 +89,7 @@ const PIV = [0, -60];                                   // hips: the body pivots
 const TORSO_S = [[0, -92, 0, 44], [4, -114, 0, 56], [2, -142, 0, 46], [4, -114, 22, 50], [4, -114, -22, 50], [0, -92, 20, 40], [0, -92, -20, 40], [2, -160, 0, 36]];
 const HC = [8, -222], NECK = [4, -176];
 const SHOULDER = [0, -148], SZ = 40, HIP = [0, -66], HZ = 19;
-const UPPER = 32, FORE = 30, THIGH = 34, SHIN = 32, ANK = 13;
+const UPPER = 35, FORE = 33, THIGH = 39, SHIN = 37, ANK = 13, LEGUP = 14;   // LEGUP: the body rides this much higher on his legs, so knee to boot shows below the coat
 const BY = 0.48;                                        // the body's yaw at turn 0: a little toward us
 // the head model (head-local: x forward, y down, z toward us)
 const CR = 54;
@@ -92,10 +98,14 @@ const HEAD_S = (() => {
   const N = 8; for (let i = 0; i < N; i++) { const s = i / (N - 1); L.push([lerp(24, 68, s), lerp(8, 13, s), 0, lerp(34, 15, Math.pow(s, 0.85))]); }
   return L;
 })();
-const EYE = (() => { const a = 0.6, e = 0.24, r = CR; return [r * Math.cos(e) * Math.cos(a), -r * Math.sin(e), r * Math.cos(e) * Math.sin(a)]; })();
+const EYE = (() => { const a = 0.6, e = 0.19, r = CR; return [r * Math.cos(e) * Math.cos(a), -r * Math.sin(e), r * Math.cos(e) * Math.sin(a)]; })();
 const NOSE = [76, 11, 0], MOUTH = [54, 32, 0];
-const STRIPE = [[70, 2, 6], [58, -5, 14], [42, -14, 24], [24, -28, 34], [4, -40, 40], [-16, -46, 40]];
-const STRIPE_W = [11, 14, 18, 20, 21, 20];
+// each black stripe starts beside the nose (either side of the white centre stripe), runs up and back over the eye and on to the ear
+const STRIPE = [[68, 0, 9], [58, -7, 16], [44, -15, 28], [28, -29, 36], [10, -40, 41], [-10, -47, 42]];
+const STRIPE_W = [9, 17, 27, 27, 24, 22];
+// the white centre stripe: from the nose up between the black ones and over the crown
+const BLAZE = [[74, 0, 0], [62, -10, 0], [46, -24, 0], [26, -40, 0], [4, -52, 0], [-22, -56, 0]];
+const BLAZE_W = [10, 13, 16, 20, 24, 26];
 const EAR = [-14, -44, 40], EAR_R = 15;
 const HAT0 = [-4, -36, 0];                              // the hat's brim centre on the head
 const SEAT_Y = -40;
@@ -274,16 +284,35 @@ export function drawBowl(g, x, y, s = 1) {
   g.restore();
 }
 export function drawArmchair(g, part, x = 0, y = 0, s = 1, face = 1) {
-  const F = face < 0 ? -1 : 1;
+  // a cosy wing armchair seen three-quarter on, facing the way he faces: a tall buttoned back with wings, two rolled arms,
+  // a plump seat cushion with piping, a skirt and four short turned legs. 'back' goes behind him, 'front' (the near arm
+  // and the front legs) over him.
+  const F = face < 0 ? -1 : 1, red = '#a24a3e', dark = shade(red, 0.22), lite = tint(red, 0.16), wood = '#5a3a28', pip = '#e8d2b0';
+  const leg = (lx, ly, w = 10, h = 14) => inkFill(g, smooth([[lx - w / 2, ly - h], [lx + w / 2, ly - h], [lx + w * 0.35, ly - 3], [lx + w * 0.2, ly], [lx - w * 0.2, ly], [lx - w * 0.35, ly - 3]], true, 2), wood, { w: 1.8, seed: 135 + lx, shade: 0.2 });
+  const piping = (pts) => { penLine(g, smooth(pts, false), { color: pip, w: 2.2, alpha: 0.85 }); };
   g.save(); g.translate(x, y); g.scale(-F * s, s);
-  const red = '#9a4a3e';
   if (part === 'back') {
-    inkFill(g, smooth([[-70, -40], [-84, -150], [-70, -214], [-30, -226], [0, -200], [6, -120], [10, -40]]), red, { seed: 131, paint: (gg) => pool(gg, -40, -170, 30, 30, '#c07060', 0.5) });
-    inkFill(g, smooth([[-80, 0], [-80, -54], [60, -54], [62, 0]]), shade(red, 0.15), { seed: 132 });
-    inkFill(g, smooth([[-70, -40], [-64, -60], [50, -62], [62, -44], [56, -30], [-60, -28]]), tint(red, 0.15), { seed: 133 });  // the seat cushion
+    leg(-92, 0, 9, 12); leg(36, 0, 9, 12);                                              // the far legs
+    // the back: tall, its top rolling over, buttoned
+    inkFill(g, smooth([[-104, -52], [-114, -170], [-108, -264], [-80, -292], [-44, -288], [-26, -268], [-30, -160], [-24, -52]], true, 4), red, { seed: 131, paint: (gg) => {
+      pool(gg, -70, -220, 34, 46, tint(red, 0.3), 0.5);
+      for (const [bx, by] of [[-82, -238], [-56, -238], [-82, -194], [-56, -194], [-69, -216], [-69, -172]]) { gg.fillStyle = rgba('#3a1a14', 0.5); gg.beginPath(); gg.arc(bx, by, 2.4, 0, TAU); gg.fill(); }
+      penLine(gg, smooth([[-102, -258], [-66, -278], [-32, -262]], false), { color: INK, w: 1.3, alpha: 0.45 }); } });
+    // the wing: a curved ear at the top front of the back
+    inkFill(g, smooth([[-36, -272], [-6, -262], [8, -224], [0, -178], [-20, -164], [-28, -218]], true, 4), lite, { seed: 136, shade: 0.25 });
+    // the far arm, behind the seat: a long roll
+    inkFill(g, smooth([[-98, -64], [-96, -100], [14, -104], [34, -100], [38, -80], [32, -62]], true, 3), dark, { seed: 137, shade: 0.2 });
+    inkFill(g, ellipse(30, -90, 14, 14, 18), shade(red, 0.12), { w: 2, seed: 138, shade: 0.2 });
+    // the seat: the skirt and the plump cushion with its piping
+    inkFill(g, smooth([[-106, -10], [-106, -58], [52, -58], [54, -10]], true, 2), red, { seed: 132, shade: 0.3, paint: (gg) => { penLine(gg, [[-106, -16], [54, -16]], { color: pip, w: 2, alpha: 0.7 }); for (let k = -96; k < 52; k += 16) penLine(gg, [[k, -16], [k + 3, -10]], { color: INK, w: 1, alpha: 0.3 }); } });
+    inkFill(g, smooth([[-92, -48], [-86, -68], [40, -70], [58, -60], [56, -46], [42, -40], [-80, -38]], true, 4), lite, { seed: 133, shade: 0.2, paint: (gg) => pool(gg, -10, -60, 50, 8, tint(red, 0.35), 0.5) });
+    piping([[-90, -46], [-20, -40], [56, -48]]);
   } else {
-    inkFill(g, smooth([[-60, -30], [-62, -64], [-44, -74], [40, -74], [62, -68], [64, -50], [56, -30]]).map(([px, py]) => [px * 0.75 + 10, py]), red, { seed: 134, paint: (gg) => pool(gg, 10, -66, 30, 8, '#c07060', 0.5) }); // the near arm
-    for (const lx of [-66, 54]) inkFill(g, smooth([[lx, 0], [lx, -10], [lx + 12, -10], [lx + 12, 0]]), '#5a3a28', { w: 2, seed: 135 });
+    // the near arm: a rolled arm in front of him (low and short, so his knees and boots show past it), a scroll at the front
+    inkFill(g, smooth([[-84, -40], [-86, -86], [-72, -94], [8, -94], [20, -90], [24, -40]], true, 3), red, { seed: 134, paint: (gg) => { pool(gg, -30, -88, 50, 6, tint(red, 0.3), 0.6); penLine(gg, [[-82, -82], [12, -84]], { color: INK, w: 1.2, alpha: 0.35 }); } });
+    inkFill(g, smooth(ellipse(22, -74, 16, 20, 20), true, 2), shade(red, 0.06), { w: 2.4, seed: 139, shade: 0.25, paint: (gg) => { gg.strokeStyle = rgba(INK, 0.45); gg.lineWidth = 1.4; gg.beginPath(); gg.arc(22, -74, 8, 0.5, 5.6); gg.stroke(); } });
+    piping([[-84, -42], [-30, -42], [22, -52]]);
+    leg(-80, 0, 10, 14); leg(42, 0, 10, 14);                                             // the near legs
   }
   g.restore();
 }
@@ -295,12 +324,12 @@ const PHASES = new Set(['walk', 'hatOn', 'unbutton', 'coatOff', 'coatPutOn', 'ya
 const filtered = makeFilter(PHASES, DEF);
 function solve(st, dl = 0) {
   const t = (st.t || 0) - dl, v = (k) => st[k] ?? DEF[k] ?? 0;
-  const P = { bx: 0, by: 0, pitch: v('lean'), sx: 1, sy: 1, shY: 0,
+  const P = { bx: 0, by: -LEGUP, pitch: v('lean'), sx: 1, sy: 1, shY: 0,
     nvx: v('headX'), nvy: v('headY'), ha: v('headTilt'), roll: v('headRoll'), hturn: v('headTurn'),
     eye: v('eye'), happy: v('happy'), big: v('eyeBig'), mouth: v('mouth'), smile: v('smile'), oo: 0, tall: 0, squint: 0, lids: 0, blush: 0.5, earUp: 0, wob: 0,
     wind: clamp(v('windAmt')), wdir: v('windDir') < 0 ? -1 : 1, coat: clamp(v('coat')), open: clamp(v('coatOpen')), scarfUp: clamp(v('scarfUp')),
     hat: v('hat') > 0.5 ? 1 : 0, holdHat: clamp(v('holdHat')), holdCoat: clamp(v('holdCoat')), prop: st.prop, drag: 0,
-    hands: null, sitG: 0, sitC: 0, coatSlide: 0, sleepK: 0, hatSquash: 0 };
+    hands: null, sitG: 0, sitC: 0, coatSlide: 0, coatMorph: 0, outN: 0, outF: 0, liftN: 0, sleepK: 0, hatSquash: 0 };
   const wa = clamp(v('walkAmt')), happy = clamp(v('happy')), sur = clamp(v('surprised')), chilly = clamp(v('chilly')), warm = clamp(v('warm')), sleepy = clamp(v('sleepy')), sleep = clamp(v('sleep'));
   const busy = clamp(Math.max(wa, sleep));
   const life = clamp(v('life')) * (1 - busy);
@@ -331,17 +360,17 @@ function solve(st, dl = 0) {
   // winding the scarf: paws circling at the neck
   if (W('scarfWind') > 0) { const k = ease(W('scarfWind')), a = t * TAU * 1.1; want('sw', k, [48 + 10 * Math.cos(a), -174 + 9 * Math.sin(a), 16], [44 + 10 * Math.cos(a + Math.PI), -170 + 9 * Math.sin(a + Math.PI), -12]); P.shY += 3 * k; }
   // reach for the hat
-  if (W('reach') > 0) { const k = ease(W('reach')); want('reach', k, [st.reachX ?? 92, st.reachY ?? -226, 44], null); P.ha += 0.25 * k; P.big += 0.4 * k; P.pitch += 0.06 * k; }
+  if (W('reach') > 0) { const k = ease(W('reach')); want('reach', k, [st.reachX ?? 40, st.reachY ?? -272, st.reachZ ?? 82], null); P.liftN = Math.max(P.liftN, k); P.ha += 0.25 * k; P.big += 0.4 * k; P.pitch += 0.06 * k; }
   // the hat held in the near paw (at the chest unless reaching)
   if (P.holdHat > 0 && W('reach') < 0.5) want('holdHat', ease(P.holdHat) * (1 - W('reach')), [58, -118, 44], null);
   // put it back on (phase)
   const hatOn = v('hatOn');
-  if (hatOn > 0 && hatOn < 1) { const u = hatOn, up = key(u, [[0, 0], [0.5, 1], [0.8, 1], [1, 0]]); want('hatOn', up, [26, -270 + 10 * key(u, [[0.5, 0], [0.7, 1]]), 34], [26, -262, -30]);
+  if (hatOn > 0 && hatOn < 1) { const u = hatOn, up = key(u, [[0, 0], [0.5, 1], [0.8, 1], [1, 0]]); want('hatOn', up, [20, -276 + 10 * key(u, [[0.5, 0], [0.7, 1]]), 70], [26, -262, -30]); P.liftN = Math.max(P.liftN, up);
     P.hold.hat = u < 0.62 ? 1 : 0; P.hat = u < 0.62 ? 0 : 1; P.hatSquash = 0.4 * bell(u, 0.6, 0.85); P.ha -= 0.1 * up; }
   // pull the hat down tight
-  if (W('hatPull') > 0) { const k = ease(W('hatPull')); want('pull', k, [6, -258, 52], [6, -254, -52]); P.hatSquash = Math.max(P.hatSquash, 0.6 * k); P.nvy += 2 * k; P.squint = Math.max(P.squint, 0.6 * k); }
+  if (W('hatPull') > 0) { const k = ease(W('hatPull')); want('pull', k, [6, -262, 78], [6, -254, -60]); P.liftN = Math.max(P.liftN, k); P.hatSquash = Math.max(P.hatSquash, 0.6 * k); P.nvy += 2 * k; P.squint = Math.max(P.squint, 0.6 * k); }
   // wipe the brow
-  if (W('wipe') > 0) { const k = ease(W('wipe')); want('wipe', k, [52 + 8 * Math.sin(t * TAU * 1.6), -250, 30], null); P.happy = Math.max(P.happy, 0.8 * k); P.oo = Math.max(P.oo, 0.5 * k); P.ha += 0.08 * k; }
+  if (W('wipe') > 0) { const k = ease(W('wipe')); want('wipe', k, [30 + 10 * Math.sin(t * TAU * 1.6), -266, 70], null); P.liftN = Math.max(P.liftN, k); P.happy = Math.max(P.happy, 0.8 * k); P.oo = Math.max(P.oo, 0.5 * k); P.ha += 0.08 * k; }
   // unbutton (phase): the near paw travels down the buttons
   const unb = v('unbutton');
   if (unb > 0 && unb < 1) { const u = unb, k = key(u, [[0, 0], [0.12, 1], [0.88, 1], [1, 0]]); want('unb', k, [52, lerp(-150, -84, clamp((u - 0.1) / 0.8)), 18], [44, -116, -16]);
@@ -349,19 +378,28 @@ function solve(st, dl = 0) {
   // take the coat off / put it on (phases): shrug back off the shoulders, arms out, held in the near paw
   let co = v('coatOff'); const cpo = v('coatPutOn'); if (cpo > 0 && cpo < 1) co = 1 - cpo;
   if (co > 0 && co < 1) { const u = co;
-    P.coatSlide = key(u, [[0.05, 0], [0.45, 1]]); P.open = 1;
-    const back = key(u, [[0, 0], [0.2, 1], [0.5, 1], [0.7, 0]]), out = key(u, [[0.5, 0], [0.8, 1], [1, 1]]);
-    want('off', back, [-26, -100, 40], [-26, -100, -40]); want('off2', out, [36, -112, 40], null);
-    if (u > 0.5) { P.coat = 0; P.hold.coat = 1; } P.pitch += 0.08 * back; P.shY -= 2 * back; P.ha -= 0.05 * back; }
-  if (P.hold.coat > 0 && !(co > 0 && co < 0.5)) want('holdCoat', ease(P.hold.coat), [30, -110, 44], null);
+    // 1 shrug the coat back off the shoulders (the waistcoat shows), 2 pull the near arm out, 3 then the far one,
+    // 4 take it by the collar, 5 it slips off the back and hangs from his near paw at his side (one continuous shape: no swap)
+    P.open = 1; P.coatSlide = key(u, [[0, 0], [0.24, 1]]);
+    const back = key(u, [[0, 0], [0.16, 1], [0.26, 1], [0.36, 0]]), nOut = key(u, [[0.24, 0], [0.36, 1], [0.56, 1], [0.64, 0]]), fOut = key(u, [[0.42, 0], [0.54, 1], [0.7, 1], [0.82, 0]]);
+    const grab = key(u, [[0.54, 0], [0.64, 1]]), carry = key(u, [[0.66, 0], [0.92, 1]]), slip = key(u, [[0.66, 0], [0.82, 1]]);
+    want('off', back, [-18, -104, 46], [-18, -104, -46]);
+    want('outN', nOut, [48, -104 + 6 * Math.sin(Math.PI * clamp((u - 0.24) / 0.12)), 50], null);
+    want('outF', fOut, null, [44, -100, -48]);
+    want('grab', grab * (1 - carry), [-14, -128, 52], null);
+    want('carry', carry, [-26, -96, 54], null);
+    P.outN = u > 0.31 ? 1 : 0; P.outF = u > 0.49 ? 1 : 0; P.coatMorph = ease(slip);
+    if (u >= 0.92) { P.coat = 0; P.hold.coat = 1; P.coatMorph = 0; }
+    P.pitch += 0.06 * back + 0.04 * nOut - 0.03 * fOut; P.shY -= 3 * back; P.ha -= 0.05 * back; P.hturn += 0.12 * nOut; }
+  if (P.hold.coat > 0 && !(co > 0 && co < 0.92)) want('holdCoat', ease(P.hold.coat), [-26, -96, 54], null);
   // sit on the ground, legs crossed
-  if (W('sitGround') > 0) { const k = ease(W('sitGround')); P.sitG = k; P.by += 32 * k; P.pitch -= 0.06 * k; want('sitG', k, [40, -46, 40], [42, -40, -40]); }
+  if (W('sitGround') > 0) { const k = ease(W('sitGround')); P.sitG = k; P.by += (46 + LEGUP) * k; P.pitch -= 0.1 * k; want('sitG', k, [44, -60, 44], [46, -58, -40]); }
   // the armchair
-  if (W('sitChair') > 0) { const k = ease(W('sitChair')); P.sitC = k; P.by += 14 * k; P.bx -= 4 * k; P.pitch -= 0.12 * k; want('sitC', k, [30, -74, 46], [30, -74, -46]); }
+  if (W('sitChair') > 0) { const k = ease(W('sitChair')); P.sitC = k; P.by += LEGUP * k; P.bx -= 4 * k; P.pitch -= 0.12 * k; want('sitC', k, [30, -74, 46], [30, -74, -46]); }
   // offer (share the apple)
   if (W('offer') > 0) { const k = ease(W('offer')); want('offer', k, [74, -120 + 30 * P.sitG, 30], null); P.prop = st.prop || 'apple'; P.smile = lerp(P.smile, 0.9, k); P.ha += 0.05 * k; }
   // wave: 'come on!'
-  if (W('wave') > 0) { const k = ease(W('wave')), b = Math.sin(t * TAU * 1.5); want('wave', k, [74 - 8 * b, -156 - 14 * b, 54], null); P.ha += 0.06 * k; P.mouth = Math.max(P.mouth, 0); }
+  if (W('wave') > 0) { const k = ease(W('wave')), b = Math.sin(t * TAU * 1.5); want('wave', k, [26 - 14 * b, -270 - 6 * b, 86], null); P.liftN = Math.max(P.liftN, k); P.ha += 0.06 * k; P.mouth = Math.max(P.mouth, 0); }
   // soup bowl
   if (W('bowl') > 0) { const k = ease(W('bowl')), sip = ease(W('sip')); want('bowl', k, [48, lerp(-122, -188, sip), 14], [48, lerp(-118, -184, sip), -14]); P.ha -= 0.12 * k * (1 - sip); P.nvy += 4 * k; P.warmBowl = k; P.sipK = sip; }
   // doze: head on one side, paws folded
@@ -369,7 +407,7 @@ function solve(st, dl = 0) {
   // yawn (phase): head back, eyes squeezed, tall mouth, arms stretch up
   const yw = v('yawn');
   if (yw > 0 && yw < 1) { const u = yw, k = key(u, [[0, 0], [0.3, 1], [0.7, 1], [1, 0]]); P.ha += 0.4 * k; P.nvy -= 4 * k; P.tall = k; P.oo = Math.max(P.oo, k); P.squint = Math.max(P.squint, k); P.earUp -= 0.5 * k;
-    want('yawn', k, [-22, -268, 52], [-22, -264, -52]); P.shY -= 4 * k; P.armsBack = k; }
+    want('yawn', k, [-22, -268, 70], [-22, -264, -60]); P.shY -= 4 * k; P.armsBack = k; }
   // the wind on his scarf, hem and feather: a flutter (and he squints into it)
   P.flut = P.wind * (0.6 * Math.sin(t * TAU * 2.7) + 0.4 * Math.sin(t * TAU * 4.6 + 1));
   const br = Math.sin(t * TAU * 0.3); P.sy *= 1 + 0.01 * br * (1 - P.sleepK);
@@ -420,8 +458,8 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
       const wa = clamp(raw.st.walkAmt || 0);
       if (typeof raw.st.walk === 'number' && wa > 0) { const [dx, lift, s2, tp] = footAt(raw.walkPh + (zs > 0 ? 0 : 0.5)); fx = dx * wa; fy = -lift * wa; sw = s2 * wa; toe = tp * wa; }
       let foot = [fx + 2, -ANK + fy, zs * 20], hint = [1, -0.15, 0];
-      if (raw.sitG > 0) { const k = raw.sitG; foot = v3.add(v3.mul(foot, 1 - k), v3.mul(zs > 0 ? [46, -13, 8] : [40, -9, 16], k)); hint = v3.norm(v3.add(v3.mul(hint, 1 - k), v3.mul(zs > 0 ? [0.2, -1, 0.1] : [0.6, -0.3, -0.8], k))); }   // the near knee up, boot flat; the far leg tucked across under it
-      if (raw.sitC > 0) { const k = raw.sitC, dg = 4 * Math.sin(raw.tt * TAU * 0.4 + zs); foot = v3.add(v3.mul(foot, 1 - k), v3.mul([40 + dg, -16, zs * 20], k)); hint = v3.norm(v3.add(v3.mul(hint, 1 - k), v3.mul([1, -0.6, 0], k))); }
+      if (raw.sitG > 0) { const k = raw.sitG; foot = v3.add(v3.mul(foot, 1 - k), v3.mul(zs > 0 ? [58, -13, 26] : [50, -13, -14], k)); hint = v3.norm(v3.add(v3.mul(hint, 1 - k), v3.mul([0.3, -1, 0.05 * zs], k))); }   // both knees up, boots flat on the grass
+      if (raw.sitC > 0) { const k = raw.sitC, dg = 4 * Math.sin(raw.tt * TAU * 0.4 + zs); foot = v3.add(v3.mul(foot, 1 - k), v3.mul([60 + dg, -24, zs * 20], k)); hint = v3.norm(v3.add(v3.mul(hint, 1 - k), v3.mul([0.8, -1, 0], k))); }
       // turning: each boot steps round
       let phiF = fB;
       if (raw.turn > 0 && raw.turn < 1) { const uq = raw.turn * 2, b0 = Math.floor(uq), f = clamp((uq - b0 - (zs > 0 ? 0.1 : 0.5)) / 0.4); phiF = phiB(clamp((b0 + ease(f)) / 2)); foot[1] -= 8 * Math.sin(Math.PI * f); }
@@ -433,9 +471,9 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     // arms (shoulders on the body, paws at the targets, elbows back and down)
     const Hn = raw.hands || pb.hands;
     R.arms = [-1, 1].map((zs) => {
-      const tg = zs > 0 ? Hn.near[0] : Hn.far[0], sh = W(B3([SHOULDER[0], SHOULDER[1] + pb.shY], zs * SZ));
+      const lift = zs > 0 ? clamp(pb.liftN || 0) : 0, tg = zs > 0 ? Hn.near[0] : Hn.far[0], sh = W(B3([SHOULDER[0] - 2 * lift, SHOULDER[1] + pb.shY - 8 * lift], zs * (SZ + 3 * lift)));
       const T3 = toW(B3([tg[0], tg[1]], tg[2]), fB), S3 = [sh.x, sh.y, sh.d];
-      const { E, T } = ik3(S3, T3, UPPER, FORE, toW([-0.5, 0.7, 0.45 * zs], fB), 1.1);
+      const { E, T } = ik3(S3, T3, UPPER, FORE, toW([-0.5, 0.7 - 0.5 * lift, (0.45 + 0.6 * lift) * zs], fB), 1.1);   // raised: the elbow out to the side, clear of the face
       return { zs, S: [S3, E, T].map((p) => ({ x: p[0], y: p[1], d: p[2] })), d: (S3[2] + T[2]) / 2 };
     });
     // scarf: the neck ring and the knot (at the front, a little to his left)
@@ -457,7 +495,7 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     });
     // the coat's hem: a flared ring below the hips, swinging back with the drag / wind
     const hemBack = clamp(pc.drag * 0.3 + pc.wind * pc.wdir * 0.8 + (pc.bx - pb.bx) * 0.03, -1, 1.2) * 12 + pc.flut * 4;
-    R.hem = { y: -54, back: hemBack };
+    R.hem = { y: -64, back: hemBack };
     return R;
   }
   function rigFromState(st) { const p = fill(solveT(st, 0), st); p.st = st; return rig(p, p, p, p); }
@@ -504,30 +542,49 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     const cuff = smooth([[A[0] - 13, A[1] - 7], [A[0] + 13, A[1] - 7], [A[0] + 12, A[1] + 1], [A[0] - 12, A[1] + 1]]);
     form(g, R, [cuff], 'boot', { w: 2, seed: 54 + L.zs, dark: far ? 0.12 : 0.05, shade: 0.1 });
   }
+  const handOf = (A) => { const S = A.S, a = Math.atan2(S[2].y - S[1].y, S[2].x - S[1].x); return [S[2].x + Math.cos(a) * 9, S[2].y + Math.sin(a) * 9, a]; };
   function drawArm(g, R, A, far, sleeveMat) {
-    const S = pts2(A.S), caps = [capsule(S[0], S[1], 14, 12.5), capsule(S[1], S[2], 12.5, 11.5)];
-    form(g, R, caps, sleeveMat, { seed: 60 + A.zs, dark: far ? 0.12 : 0, hide: [S[0][0], S[0][1], 13], box: [S[0][0] + 20, S[0][1], S[0][0] - 20, S[2][1]] });
-    // cuff
-    const a = Math.atan2(S[2][1] - S[1][1], S[2][0] - S[1][0]), cx = S[2][0] - Math.cos(a) * 4, cy = S[2][1] - Math.sin(a) * 4;
-    penLine(g, [[cx + Math.sin(a) * 12, cy - Math.cos(a) * 12], [cx - Math.sin(a) * 12, cy + Math.cos(a) * 12]], { color: INK, w: 1.6, alpha: 0.6 });
-    // the paw: a round dark mitt with a thumb
-    const hx = S[2][0] + Math.cos(a) * 8, hy = S[2][1] + Math.sin(a) * 8, mitt = smooth([...ellipse(hx, hy, 12, 11, 14)], true, 2);
-    form(g, R, [mitt, ellipse(hx + Math.cos(a - 1.4) * 10, hy + Math.sin(a - 1.4) * 10, 5, 5, 10)], 'dark', { w: 2.4, seed: 62 + A.zs, dark: far ? 0.1 : 0, shade: 0.2, box: [hx - 12, hy - 12, hx + 12, hy + 12] });
+    const S = pts2(A.S), coat = sleeveMat === 'coat', dk = far ? 0.12 : 0;
+    const a1 = Math.atan2(S[1][1] - S[0][1], S[1][0] - S[0][0]), a = Math.atan2(S[2][1] - S[1][1], S[2][0] - S[1][0]);
+    // the sleeve: a full shoulder cap tapering to the elbow and on to a slightly narrower wrist (the shoulder's ink is
+    // hidden inside the body so it grows out of it), shaded across its width: lit on top, darker underneath
+    const r0 = coat ? 17 : 15, r1 = coat ? 13.5 : 12, r2 = coat ? 12.5 : 10.5;
+    const caps = [capsule(S[0], S[1], r0, r1, 12), capsule(S[1], S[2], r1, r2, 12)];
+    const nx = -Math.sin(a1), ny = Math.cos(a1), up = ny > 0 ? -1 : 1;   // the side of the sleeve facing up
+    form(g, R, caps, sleeveMat, { seed: 60 + A.zs, dark: dk, hide: [S[0][0], S[0][1], r0 - 2], shade: 0.3,
+      box: [S[1][0] + nx * up * r1, S[1][1] + ny * up * r1, S[1][0] - nx * up * r1, S[1][1] - ny * up * r1],
+      paint: (gg) => { // a soft fold at the inside of the elbow and a seam round the shoulder
+        const e = S[1], bis = Math.atan2(Math.sin(a1 + Math.PI) + Math.sin(a), Math.cos(a1 + Math.PI) + Math.cos(a));
+        penLine(gg, [[e[0] + Math.cos(bis) * 3, e[1] + Math.sin(bis) * 3], [e[0] + Math.cos(bis) * 11, e[1] + Math.sin(bis) * 11]], { color: INK, w: 1.4, alpha: 0.45, weight: (u) => Math.sin(Math.PI * u) });
+        if (coat) { const c0 = [S[0][0] + Math.cos(a1) * 9, S[0][1] + Math.sin(a1) * 9]; gg.save(); gg.strokeStyle = rgba(INK, 0.35); gg.lineWidth = 1.3; gg.beginPath(); gg.ellipse(c0[0], c0[1], 4, r0 * 0.95, a1, -Math.PI / 2, Math.PI / 2); gg.stroke(); gg.restore(); } } });
+    // the cuff: a turned-back band at the wrist
+    const ca = (d, w) => [S[2][0] + Math.cos(a) * d - Math.sin(a) * w, S[2][1] + Math.sin(a) * d + Math.cos(a) * w];
+    const cw = r2 + 2.2, cuff = smooth([ca(-9, -cw), ca(1, -cw - 0.5), ca(2, 0), ca(1, cw + 0.5), ca(-9, cw), ca(-10, 0)], true, 3);
+    form(g, R, [cuff], coat ? shade(C.coat, 0.18) : C.shirt, { w: 2, seed: 64 + A.zs, dark: dk, shade: 0.15, box: [S[2][0], S[2][1] - 10, S[2][0], S[2][1] + 10] });
+    if (!coat) { const b = ca(-4, 0); g.fillStyle = C.button; g.beginPath(); g.arc(b[0], b[1], 2.2, 0, TAU); g.fill(); }
+    // the paw: a round dark mitt coming out of the cuff, with a thumb on top
+    const [hx, hy] = handOf(A), mitt = smooth(ellipse(hx, hy, 12, 10.5, 14).map(([x, y]) => { const dx = x - hx, dy = y - hy; return [hx + dx * Math.cos(a) - dy * Math.sin(a), hy + dx * Math.sin(a) + dy * Math.cos(a)]; }), true, 2);
+    const th = up > 0 ? -1 : 1;
+    form(g, R, [mitt, ellipse(hx + Math.cos(a + th * 1.3) * 9, hy + Math.sin(a + th * 1.3) * 9, 5, 5, 10)], 'dark', { w: 2.4, seed: 62 + A.zs, dark: far ? 0.1 : 0, shade: 0.2, box: [hx - 12, hy - 12, hx + 12, hy + 12] });
     A.hand = [hx, hy, a];
   }
   function coatGeom(R) { // the coat's silhouette: the torso spheres a little bigger, and the flared skirt down to the hem
     const sl = R.raw.coatSlide || 0;
-    const sph = R.torso.map(([x, y, r]) => [x - 30 * sl, y + 36 * sl, r + 5]);
+    const sph = R.torso.map(([x, y, r]) => [x, y, r + 5]);
+    // shrugged off the shoulders: the collar drops down the back, the hem stays put (a warp of the finished outline)
+    const hy = R.hem.y + 110, f = (y) => Math.pow(clamp((hy - y) / (hy + 62)), 1.2), wp = sl > 0 ? ([x, y]) => [x - 20 * sl * f(y) * R.cB, y + 54 * sl * f(y)] : (p) => p;
     // the skirt: a frustum from the hips (y -70, r 52) to the hem (y -38, r 60), seen at the body yaw, with the swing
     const top = [], bot = [];
     for (let k = 0; k <= 24; k++) { const a = k / 24 * TAU, c = Math.cos(a), sn = Math.sin(a);
       const pT = R.W(R.B3([2 + 54 * c, -96], 48 * sn)), back = c < 0 ? -c : 0;
-      const pB = R.W(R.B3([4 + 46 * c - R.hem.back * (0.4 + 0.6 * back), R.hem.y + 4 * back * R.hem.back / 14 - (c < -0.6 ? 6 * R.raw.wind : 0)], 42 * sn));
-      top.push([pT.x - R.bc.x - 30 * sl, pT.y - R.bc.y + 36 * sl]); bot.push([pB.x - R.bc.x - 30 * sl, pB.y - R.bc.y + 36 * sl]); }
+      const cut = CUT * Math.pow(Math.max(0, c), 1.6);   // a cutaway front: the hem sweeps up at the front so his knees show as he walks
+      const pB = R.W(R.B3([4 + 44 * c - R.hem.back * (0.4 + 0.6 * back), R.hem.y - cut + 4 * back * R.hem.back / 14 - (c < -0.6 ? 6 * R.raw.wind : 0)], 42 * sn));
+      top.push([pT.x - R.bc.x, pT.y - R.bc.y]); bot.push([pB.x - R.bc.x, pB.y - R.bc.y]); }
     // the outline of the skirt: the hull of the two rings
     const hull = convexHull(top.concat(bot));
-    return { sph, hull };
+    return { sph, hull, wp };
   }
+  const CUT = 24;
   function convexHull(P) {
     const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = []; for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
@@ -553,15 +610,51 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     form(g, R, [ring], 'shirt', { rel: 1, seed: 70, box: [-60, -120, 60, 120], paint: inner });
     g.restore();
   }
-  function drawCoatOn(g, R) {
-    const { sph, hull } = coatGeom(R), ring = unionRing(sph, 0, 3), open = Math.max(R.raw.open, R.raw.coatSlide);
+  // resample a closed outline to n points by arc length, clockwise, starting at its top: two outlines then morph point to point
+  function resample(P, n = 120) {
+    let A = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; A += a[0] * b[1] - b[0] * a[1]; }
+    let Q = A < 0 ? P.slice().reverse() : P.slice(); let i0 = 0; Q.forEach((p, i) => { if (p[1] < Q[i0][1]) i0 = i; }); Q = Q.slice(i0).concat(Q.slice(0, i0));
+    const L = [0]; for (let i = 1; i <= Q.length; i++) L.push(L[i - 1] + Math.hypot(Q[i % Q.length][0] - Q[i - 1][0], Q[i % Q.length][1] - Q[i - 1][1]));
+    const out = []; let j = 0; for (let k = 0; k < n; k++) { const d = k / n * L[L.length - 1]; while (L[j + 1] < d) j++; const u = (d - L[j]) / ((L[j + 1] - L[j]) || 1), a = Q[j], b = Q[(j + 1) % Q.length]; out.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u)]); }
+    return out;
+  }
+  // the coat held by the collar in his near paw, hanging small at his side (internal coords). Every part is a polygon so the
+  // worn coat can morph into exactly this shape
+  const HANG_K = 0.72;
+  function heldCoat(R, hand) {
+    const sw = clamp(-(R.pc.bx - R.pb.bx) * 0.02 + R.pc.wind * 0.3 * R.pc.wdir + (R.pc.walkSw || 0) * 0.08, -0.6, 0.6) + 0.12 * R.cB;
+    const c = Math.cos(sw), sn = Math.sin(sw), T = ([x, y]) => [hand[0] + (x * c - y * sn) * HANG_K, hand[1] + 2 + (x * sn + y * c) * HANG_K];
+    const body = smooth([[-14, -2], [14, -2], [28, 22], [34, 70], [36, 116], [4, 122], [-28, 118], [-32, 70], [-26, 22]], true, 4).map(T);
+    const sleeve = smooth([[16, 14], [30, 24], [38, 60], [40, 92], [28, 94], [24, 58], [18, 34]], true, 3).map(T);
+    const cuff = smooth([[27, 86], [41, 84], [42, 96], [28, 98]], true, 2).map(T);
+    const collar = smooth([[-17, -4], [0, 10], [17, -4], [12, 14], [0, 20], [-12, 14]], true, 3).map(T);
+    const front = [[-2, 8], [-4, 120]].map(T), buttons = [26, 50, 74, 98].map((y) => T([-10, y])), pocket = [[8, 84], [26, 82], [27, 92]].map(T);
+    return { body, sleeve, cuff, collar, front, buttons, pocket };
+  }
+  function drawHeldCoatDetails(g, R, H, alpha = 1) {
+    if (alpha <= 0.01) return;
+    g.save(); g.globalAlpha *= alpha;
+    penLine(g, smooth(H.front, false), { color: INK, w: 1.6, alpha: 0.6 });
+    for (const b of H.buttons) { g.fillStyle = C.button; g.beginPath(); g.arc(b[0], b[1], 3.6, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.stroke(); }
+    penLine(g, H.pocket, { color: INK, w: 1.4, alpha: 0.5 });
+    form(g, R, [H.sleeve], 'coat', { w: 2.4, seed: 113, shade: 0.3, box: [H.sleeve[0][0] - 10, H.sleeve[0][1], H.sleeve[0][0] + 10, H.sleeve[0][1] + 60] });
+    form(g, R, [H.cuff], shade(C.coat, 0.18), { w: 1.8, seed: 114, shade: 0.1 });
+    form(g, R, [H.collar], shade(C.coat, 0.12), { w: 2, seed: 112, shade: 0.12 });
+    g.restore();
+  }
+  function drawCoatOn(g, R, hand) {
+    const { sph, hull, wp } = coatGeom(R), ring = unionRing(sph, 0, 3), open = Math.max(R.raw.open, R.raw.coatSlide);
+    const m = R.raw.coat > 0.5 ? (R.raw.coatMorph || 0) : 1, H = m > 0 ? heldCoat(R, hand) : null;
     g.save(); g.translate(R.bc.x, R.bc.y);
-    const shapes = [radialUnion([ring, hull])];
+    let outline = radialUnion([ring, hull]).map(wp);
+    if (m > 0) { const A = resample(outline), B = resample(H.body.map(([x, y]) => [x - R.bc.x, y - R.bc.y])); outline = A.map((p, i) => [lerp(p[0], B[i][0], m), lerp(p[1], B[i][1], m)]); }
+    const shapes = [outline], worn = clamp(1 - m / 0.3);
     // the opening at the front: two edges that part as he unbuttons (a wedge from the collar down)
-    const edge = (sgn) => { const pts = []; for (let k = 0; k <= 8; k++) { const y = lerp(-170, R.hem.y - 4, k / 8), a = sgn * (0.06 + 0.42 * open * Math.sin(Math.PI * clamp(0.15 + k / 8 * 0.85)) ** 0.6); pts.push(front(R, y, a, 58 + (y > -74 ? (y + 74) * 0.25 : 0))); } return pts; };
+    const edge = (sgn) => { const pts = []; for (let k = 0; k <= 8; k++) { const y = lerp(-170, R.hem.y - CUT - 2, k / 8), a = sgn * (0.06 + 0.42 * open * Math.sin(Math.PI * clamp(0.15 + k / 8 * 0.85)) ** 0.6); const q = front(R, y, a, 58 + (y > -74 ? (y + 74) * 0.25 : 0)), w = wp(q); pts.push([w[0], w[1], q[2]]); } return pts; };
     const eN = edge(1), eF = edge(-1);
     form(g, R, shapes, 'coat', { rel: 1, seed: 80, box: [-60, -110, 70, 110], shade: 0.28, paint: (gg) => {
       pool(gg, -20, -50, 34, 40, C.coatHi, 0.35);
+      if (worn > 0) { gg.save(); gg.globalAlpha *= worn;
       if (open > 0.02) { // the waistcoat seen between the parted fronts
         const wedge = eN.map((p) => [p[0], p[1]]).concat(eF.slice().reverse().map((p) => [p[0], p[1]]));
         gg.save(); path(gg, smooth(wedge, true, 2)); gg.clip(); gg.fillStyle = C.vest; gg.fillRect(-300, -300, 600, 600); drawSprite(gg, F_.vest);
@@ -571,12 +664,14 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
       }
       penLine(gg, smooth(eN.map((p) => [p[0], p[1]]), false), { color: INK, w: 1.8, alpha: 0.75 });
       // buttons down the near front edge (brass), they swing open with it
-      for (const k of [1, 3, 5, 7]) { const p = eN[k], dx = (R.F > 0 ? 1 : 1) * 0; if (p[2] > -14) { gg.fillStyle = C.button; gg.beginPath(); gg.arc(p[0] + dx + 6 * (open > 0.3 ? 0 : 1) * Math.sign(R.cB), p[1], 4.4, 0, TAU); gg.fill(); gg.strokeStyle = rgba(INK, 0.7); gg.lineWidth = 1.2; gg.stroke(); } }
-      // a pocket flap on the near side, and the hem's line of stitching
-      const pk = front(R, -76, 0.95); if (pk[2] > -10) penLine(gg, [[pk[0] - 16, pk[1] - 4], [pk[0] + 14, pk[1] - 6], [pk[0] + 15, pk[1] + 8]], { color: INK, w: 1.5, alpha: 0.5 });
+      for (const k of [1, 3, 5, 7]) { const p = eN[k]; if (p[2] > -14) { gg.fillStyle = C.button; gg.beginPath(); gg.arc(p[0] + 6 * (open > 0.3 ? 0 : 1) * Math.sign(R.cB), p[1], 4.4, 0, TAU); gg.fill(); gg.strokeStyle = rgba(INK, 0.7); gg.lineWidth = 1.2; gg.stroke(); } }
+      // a pocket flap on the near side
+      const pk = wp(front(R, -76, 0.95)); if (front(R, -76, 0.95)[2] > -10) penLine(gg, [[pk[0] - 16, pk[1] - 4], [pk[0] + 14, pk[1] - 6], [pk[0] + 15, pk[1] + 8]], { color: INK, w: 1.5, alpha: 0.5 });
+      gg.restore(); }
     } });
     furEdge(g, shapes[0], { color: shade(C.coat, 0.2), count: 30, len: 5, width: 1.2, alpha: 0.4, seed: s(81) });
     g.restore();
+    if (H) drawHeldCoatDetails(g, R, H, clamp((m - 0.3) / 0.6));
   }
   function drawScarfRing(g, R) {
     const ring = R.ring, cd = R.neck.d;
@@ -620,17 +715,20 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
     g.save(); path(g, ring); g.clip();
     g.fillStyle = PAPER; g.fillRect(-150, -150, 300, 300); g.fillStyle = C.fur; g.fillRect(-150, -150, 300, 300); g.save(); g.globalAlpha = 0.8; drawSprite(g, F_.fur); g.restore();
     // grey cheeks low at the back of the head (both sides, seen where they face us)
-    for (const zs of [-1, 1]) { const q = hp([-14, 22, 38 * zs]); if (q.d > -20) pool(g, q.x, q.y + 10, 24, 18, C.cheek, 0.26 * clamp((q.d + 20) / 30)); }
+    for (const zs of [-1, 1]) { const q = hp([-14, 22, 38 * zs]); if (q.d > -20) pool(g, q.x, q.y + 14, 20, 14, C.cheek, 0.12 * clamp((q.d + 20) / 30)); }
     const bk = hp([-40, 10, 0]); pool(g, bk.x, bk.y, 30, 40, C.cheek, 0.5 * (1 - Math.abs(sn)));
     // the two stripes: soft black bands on the head's surface, from beside the nose back over the eyes to the ears
     for (const zs of [-1, 1]) {
       g.save(); g.filter = 'blur(1.2px)'; g.fillStyle = C.stripe; g.lineCap = 'round'; g.lineJoin = 'round';
       const Q = STRIPE.map(([x, y, z]) => hp([x, y, z * zs]));
-      for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1]; if (Math.min(a.d, b.d) < -12) continue; g.strokeStyle = C.stripe; g.lineWidth = (STRIPE_W[i] + STRIPE_W[i + 1]) * 0.5 * 1.6 * lerp(0.6, 1, clamp((a.d + b.d) / 60 + 0.5));
+      for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1]; if (Math.min(a.d, b.d) < -12) continue; g.strokeStyle = C.stripe; g.lineWidth = (STRIPE_W[i] + STRIPE_W[i + 1]) * 0.5 * 1.25 * lerp(0.6, 1, clamp((a.d + b.d) / 60 + 0.5));
         g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
       g.restore();
     }
-    const top = hp([20, -40, 0]); pool(g, top.x, top.y, 22, 26, '#ffffff', 0.5);   // the white blaze between the stripes
+    // the white centre stripe painted over their inner edges, so the two never merge into a band across the face
+    { g.save(); g.filter = 'blur(1px)'; g.lineCap = 'round'; g.lineJoin = 'round'; const Q = BLAZE.map((p) => hp(p));
+      for (let i = 0; i < Q.length - 1; i++) { const a = Q[i], b = Q[i + 1]; if (Math.min(a.d, b.d) < -20) continue; g.strokeStyle = C.fur; g.lineWidth = (BLAZE_W[i] + BLAZE_W[i + 1]) * 0.5 * lerp(0.75, 1, Math.abs(sn)); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+      g.restore(); }
     const gr = g.createLinearGradient(-CR, -CR, CR * 0.6, CR + 10); gr.addColorStop(0, 'rgba(255,250,240,0.14)'); gr.addColorStop(0.6, 'rgba(70,60,60,0)'); gr.addColorStop(1, 'rgba(70,60,60,0.2)');
     g.fillStyle = gr; g.fillRect(-150, -150, 300, 300);
     g.restore();
@@ -646,11 +744,14 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
       let x = q.x, y = q.y;
       if (q.d < 0) { const L = Math.hypot(q.x, q.y) || 1, ai = Math.round(((Math.atan2(q.y, q.x) + TAU) % TAU) / TAU * NR) % NR, rimR = Math.hypot(...ring[ai]); const k = lerp(L, rimR + -q.d * 1.1, ease(-q.d / R0)) / L; x = q.x * k; y = q.y * k; }
       g.save(); if (q.d < R0 * 2.5) { path(g, ring); g.clip(); }
-      g.fillStyle = 'rgba(246,242,234,0.95)'; g.beginPath(); g.ellipse(x, y, R0 * 1.36, R0 * 1.32, 0, 0, TAU); g.fill();
-      if (P.squint > 0.4 && !happy) { // chilly / yawning: squeezed shut against the wind
-        g.strokeStyle = rgba(INK, 0.9); g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 7, y - 2); g.quadraticCurveTo(x, y + 3, x + 7, y - 2); g.stroke();
+      // a dark button set in the black stripe (no white ring): a faint warm rim and the highlight make it read on the black
+      const LID = 'rgba(236,228,214,0.92)';
+      if (P.squint > 0.4 && !happy) { // chilly / yawning: squeezed shut against the wind (pale creases, drawn on the black)
+        g.strokeStyle = LID; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 7, y - 2); g.quadraticCurveTo(x, y + 3, x + 7, y - 2); g.stroke();
         g.lineWidth = 1.4; g.beginPath(); g.moveTo(x - 9, y - 6); g.lineTo(x - 5, y - 4); g.moveTo(x + 9, y - 6); g.lineTo(x + 5, y - 4); g.stroke();
-      } else buttonEye(g, x, y, eo, { R: R0, happy });
+      } else if (happy || eo < 0.12) { g.strokeStyle = LID; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath();
+        if (happy) g.arc(x, y + R0 * 0.7, R0 * 1.1, Math.PI * 1.2, Math.PI * 1.8); else g.arc(x, y - R0 * 0.6, R0 * 1.1, Math.PI * 0.2, Math.PI * 0.8); g.stroke();
+      } else { g.fillStyle = 'rgba(110,88,74,0.4)'; g.beginPath(); g.ellipse(x, y, R0 + 1.6, R0 * 0.95 * eo + 1.6, 0, 0, TAU); g.fill(); buttonEye(g, x, y, eo, { R: R0, happy }); }
       g.restore();
     };
     eyeAt(-sg); eyeAt(sg);
@@ -693,34 +794,31 @@ export function makeBadger3(res = 1, seed = 7, opts = {}) {
   function drawHeld(g, R, hand) {
     const P = R.ph, [hx, hy] = hand;
     if (R.raw.hold.hat > 0.5) { g.save(); g.translate(hx + 4, hy - 8); g.rotate(-0.4); g.scale(0.95, 0.95); hatRaw(g, { side: 1, field: F_.hat, flutter: R.pc.flut }); g.restore(); }
-    if (R.raw.hold.coat > 0.5) { g.save(); g.translate(hx, hy - 4); g.rotate(clamp(-(R.pc.bx - R.pb.bx) * 0.02 + R.pc.wind * 0.3 * R.pc.wdir, -0.6, 0.6)); g.scale(0.9, 0.9);
-      const S = coatShape('hang'); inkFill(g, S.body, C.coat, { seed: 111, field: F_.coat }); penLine(g, [[2, 4], [4, 122]], { color: INK, w: 1.6, alpha: 0.6 });
-      for (const by of [24, 50, 76, 100]) { g.fillStyle = C.button; g.beginPath(); g.arc(-4, by, 4, 0, TAU); g.fill(); g.strokeStyle = rgba(INK, 0.6); g.lineWidth = 1.1; g.stroke(); }
-      inkFill(g, S.sleeve, C.coat, { w: 2.4, seed: 113, field: F_.coat }); g.restore(); }
     if (P.prop === 'apple' || P.prop === 'appleBitten') drawApple(g, hx + 4, hy - 16, 1, P.prop === 'appleBitten');
   }
 
   function paint(g, R) {
     const raw = R.raw;
     g.save(); g.scale(-R.F, 1);
-    const coatOn = raw.coat > 0.5, sleeve = coatOn ? 'coat' : 'shirt', sitting = raw.sitG > 0.5 || raw.sitC > 0.5;
+    const coatOn = raw.coat > 0.5, holding = !coatOn && raw.hold.coat > 0.5, sitting = raw.sitG > 0.5 || raw.sitC > 0.5;
     const legs = R.legs.slice().sort((a, b) => a.d - b.d), arms = R.arms.slice().sort((a, b) => a.d - b.d);
     // the bowl / doze hands are in front of the body; elsewhere depth decides
     const farArm = arms[0], nearArm = arms[1];
+    const sleeveN = coatOn && !raw.outN ? 'coat' : 'shirt', sleeveF = coatOn && !raw.outF ? 'coat' : 'shirt';
     const streaming = R.tailBack > 0.45;   // streaming back in the wind: both tails fly behind him
     drawScarfTails(g, R, streaming ? [1, 0] : [1]);
-    drawArm(g, R, farArm, true, sleeve);
+    drawArm(g, R, farArm, true, sleeveF);
     drawLeg(g, R, legs[0], true);
     if (!sitting) drawLeg(g, R, legs[1], false);
     drawTorso(g, R);
-    if (coatOn) drawCoatOn(g, R);
+    if (coatOn || holding) drawCoatOn(g, R, handOf(nearArm.zs > 0 ? nearArm : farArm));
     if (sitting) drawLeg(g, R, legs[1], false);
     drawScarfRing(g, R);
-    if (raw.armsBack > 0.3) { drawArm(g, R, nearArm, false, sleeve); }
+    if (raw.armsBack > 0.3) { drawArm(g, R, nearArm, false, sleeveN); }
     drawHead(g, R);
     if (!streaming) drawScarfTails(g, R, [0]);
     if (raw.warmBowl > 0.5) { const hn = nearArm.S[2], hf = farArm.S[2]; drawBowl(g, (hn.x + hf.x) / 2 + 6, (hn.y + hf.y) / 2 - 4, 1); }
-    if (!(raw.armsBack > 0.3)) drawArm(g, R, nearArm, false, sleeve);
+    if (!(raw.armsBack > 0.3)) drawArm(g, R, nearArm, false, sleeveN);
     drawHeld(g, R, nearArm.hand);
     g.restore();
   }

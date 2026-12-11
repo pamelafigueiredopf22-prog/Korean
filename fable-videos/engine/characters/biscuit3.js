@@ -53,8 +53,9 @@
 //                sniff 0..1  nose to the ground (sniffX -1..1 swings it)
 //                sit   0..1  sit: haunches down, front legs straight
 //                beg   0..1  (with sit) 'share?': the near front paw lifted and curled, head tilted, ears perked, eyes big
-//                roll  0..1  rolled on his back in the sunshine: tummy up, four paws loose in the air, head upside-down-
-//                            ish with a happy face; rollWiggle 0..1 squirms side to side
+//                roll  0..1  rolled on his back in the sunshine: the pale pink tummy up, four paws loosely bent in the air,
+//                            the head lolled to one side on the grass with a happy face, both ears out, the tail flat;
+//                            rollWiggle 0..1 squirms side to side
 //                lie   0..1  lying down, chin on his front paws, tail wrapped round (with sleep: 1 = curled asleep by
 //                            the fire, breathing slowly)
 import { pool, smooth, ellipse, bbox, sprite, drawSprite, furEdge, rgba, shade, tint, mix, clamp, lerp, ease, penLine, hatch, looseWash, blooms, soften, path } from '../watercolor.js';
@@ -277,8 +278,8 @@ function solve(st, dl = 0) {
   if (sleep > 0) { const k = ease(sleep); P.sleepK = k; P.eye *= 1 - k; P.smile = lerp(P.smile, 0.5, k); P.big *= 1 - k; P.mouth *= 1 - k; P.tongue *= 1 - k; P.wagA *= 1 - k;
     const br = Math.sin(t * TAU * 0.22); P.sy *= 1 + 0.03 * k * br; P.sx *= 1 + 0.01 * k * br; P.nvy += k * 1.5 * br; }
   // roll: on his back in the sunshine, tummy up, paws loose, wiggling
-  if (roll > 0) { const k = ease(roll), wig = v('rollWiggle'); P.rollK = k; P.rollB = k * 2.35 + wig * k * 0.25 * Math.sin(t * TAU * 0.9); P.by += k * 72; P.bx -= k * 4;
-    P.ha += k * 0.3; P.roll -= k * 1.05; P.nvx -= k * 14; P.nvy += k * 18; P.hturn += 0.25 * k; P.happy = Math.max(P.happy, k * (1 - clamp(v('eyeOpen')))); P.smile = lerp(P.smile, 1, k);
+  if (roll > 0) { const k = ease(roll), wig = v('rollWiggle'); P.rollK = k; P.rollB = k * 2.8 + wig * k * 0.22 * Math.sin(t * TAU * 0.9); P.by += k * 74; P.bx -= k * 4;
+    P.ha += k * 0.2; P.roll += k * (-0.45); P.nvx += k * (70); P.nvy += k * (66); P.hturn += 0.22 * k; P.happy = Math.max(P.happy, k * (1 - clamp(v('eyeOpen')))); P.smile = lerp(P.smile, 1, k);
     P.tongue = Math.max(P.tongue, 0.8 * k); P.earD += 0.6 * k; P.earU += 0.6 * k; P.wagA += 0.6 * k; P.tLift -= 0.6 * k; }
   // woof (phase): one friendly woof
   if (woof > 0 && woof < 1) {
@@ -352,7 +353,7 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
       let PW = toW([x, y, zs * ZP[hind ? 'hind' : 'fore']], phiP);
       // roll: the paws up in the air, loose and bent, paddling a little
       if (raw.rollK > 0) {
-        const pad = Math.sin(raw.tt * TAU * 0.9 + li * 1.7) * 6, loc = [R2[0] + (hind ? -8 : 14) + pad, R2[1] + (hind ? 70 : 64), zs * (ZP[hind ? 'hind' : 'fore'] + 6)];
+        const pad = Math.sin(raw.tt * TAU * 0.9 + li * 1.7) * 6, loc = [R2[0] + (hind ? -34 : 40) + pad, R2[1] + (hind ? 64 : 64), zs * (ZP[hind ? 'hind' : 'fore'] + 6)];
         const RP = toW(rollPt(pb, [loc[0], loc[1]], loc[2]), phiB);
         PW = v3.add(v3.mul(PW, 1 - raw.rollK), v3.mul(RP, raw.rollK));
       }
@@ -494,10 +495,11 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
     g.save(); g.translate(-R.bodyC.x, -R.bodyC.y); fieldAt(g, R); g.restore();
     const ch = R.sp(80, -124, 0); pool(g, ch[0], ch[1], 36, 46, C.muzzle, 0.6);
     // the pink tummy (shows when he rolls over)
-    const tm = R.sp(-4, -84, 0); if (R.raw.rollK > 0.05) pool(g, tm[0], tm[1], 60, 30 + 20 * R.raw.rollK, C.tummy, 0.9 * R.raw.rollK);
     // the spots: painted on the 3D body, on his own left / right flank (z * face), seen only where they face us
     for (const [x, y, z, r] of SPOTS) { const q = R.sp(x, y, z * F), q0 = R.sp(x, y, 0), fac = clamp((q[2] - q0[2]) / Math.max(1, Math.abs(z)) + 0.35, 0, 1);
-      if (fac <= 0.02) continue; g.save(); g.globalAlpha *= Math.min(1, fac * 3); g.fillStyle = C.spot; g.beginPath(); g.ellipse(q[0], q[1], r * lerp(0.55, 1, fac), r, 0, 0, TAU); g.fill(); g.restore(); }
+      if (fac <= 0.02 || (R.raw.rollK > 0.3 && y > -112)) continue; g.save(); g.globalAlpha *= Math.min(1, fac * 3); g.fillStyle = C.spot; g.beginPath(); g.ellipse(q[0], q[1], r * lerp(0.55, 1, fac), r, 0, 0, TAU); g.fill(); g.restore(); }
+    // the pale pink tummy (shows when he rolls over): over the spots, on the belly's surface
+    if (R.raw.rollK > 0.05) { const tm = R.sp(12, -92, 0); pool(g, tm[0], tm[1], 70, 30 + 14 * R.raw.rollK, '#f2c4b8', R.raw.rollK); pool(g, tm[0] + 4, tm[1] - 2, 54, 20, '#f8e2dc', R.raw.rollK); }
     g.restore();
     // shading: soft and round, darker underneath
     g.save(); path(g, ring); g.clip();
@@ -559,11 +561,15 @@ export function makeBiscuit3(res = 1, seed = 43, opts = {}) {
       }
       // THE DOWN-EAR: puppy3's folded flap; lifted it flies out sideways and back like a little flag, never pricks up
       const up = clamp(P.earD + wind * 0.9 + fl * 0.25, -0.3, 1.15);
-      const fh = ease(clamp(up - lag + tw)), A = v3.add(v3.mul([EAR_A[0], EAR_A[1], EAR_A[2] * zs], 1 - fh), v3.mul([6, -34, 54 * zs], fh)),
-        B = v3.add(v3.mul([EAR_B[0], EAR_B[1], EAR_B[2] * zs], 1 - fh), v3.mul([-16, -10, 58 * zs], fh)), u = v3.norm(v3.sub(A, B));
+      const fh = ease(clamp(up - lag + tw)); let A = v3.add(v3.mul([EAR_A[0], EAR_A[1], EAR_A[2] * zs], 1 - fh), v3.mul([6, -34, 54 * zs], fh)),
+        B = v3.add(v3.mul([EAR_B[0], EAR_B[1], EAR_B[2] * zs], 1 - fh), v3.mul([-16, -10, 58 * zs], fh)), wk = 0.85 * wind;
+      // in the wind the hinge rides up to the back of the crown and the flap streams back like a flag (seen past the head on either side)
+      if (wk > 0) { A = v3.add(v3.mul(A, 1 - wk), v3.mul([10, -66, 14 * zs], wk)); B = v3.add(v3.mul(B, 1 - wk), v3.mul([-30, -54, 28 * zs], wk)); }
+      const u = v3.norm(v3.sub(A, B));
       const f = clamp(up - lag + tw, -0.3, 1.15);
       const D0 = [0.42, 0.62, 0.66 * zs], D1 = [-0.55, -0.1, 0.83 * zs], D2 = [-0.7, -0.25, 0.67 * zs], Dd = [0.2, 0.92, 0.34 * zs], Dw = [-0.75, -0.5, 0.45 * zs];
-      let vd = f < 0 ? v3.add(v3.mul(D0, 1 + f / 0.3), v3.mul(Dd, -f / 0.3)) : f < 1 ? v3.add(v3.mul(D0, 1 - ease(f)), v3.mul(D1, ease(f))) : v3.add(v3.mul(D1, 1 - ease((f - 1) / 0.3)), v3.mul(D2, ease((f - 1) / 0.3)));
+      let vd0 = f < 0 ? v3.add(v3.mul(D0, 1 + f / 0.3), v3.mul(Dd, -f / 0.3)) : f < 1 ? v3.add(v3.mul(D0, 1 - ease(f)), v3.mul(D1, ease(f))) : v3.add(v3.mul(D1, 1 - ease((f - 1) / 0.3)), v3.mul(D2, ease((f - 1) / 0.3)));
+      const vd = v3.add(v3.mul(vd0, 1 - 0.8 * wind), v3.mul([-0.7, -0.7, 0.15 * zs], 0.85 * wind));   // in the wind it streams BACK, so it shows past the back of the head on either side
       const vdir = v3.norm(v3.sub(vd, v3.mul(u, v3.dot(vd, u))));
       const fold = v3.sub(A, B);
       const sag = 0.5 * clamp(f) * (1 - wind * 0.6), Lk = EAR_L * (1 - 0.12 * clamp(f));

@@ -22,7 +22,7 @@ const base = { t: 2.2, life: 0, noBlink: true };
 const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
 const hrule = (y, x0 = 30, x1 = 1890) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
 function badger(st, x, y, s, face = 1, o = {}) { const q = { ...base, face, ...st }; g.save(); g.translate(x, y); g.scale(s, s);
-  if (o.chair) drawArmchair(g, 'back', 0, 0, 1, face); else if (o.coat) drawCoat(g, 'spread', -face * 10, 0, 1, { face }); if (!o.noShadow && !o.chair) B.shadow(g, q); B.draw(g, q); if (o.chair) drawArmchair(g, 'front', 0, 0, 1, face); g.restore(); }
+  if (o.chair) drawArmchair(g, 'back', 0, 0, 1, face); else if (o.coat) drawCoat(g, 'folded', face * 104, 0, 0.8, { face }); if (!o.noShadow && !o.chair) B.shadow(g, q); B.draw(g, q); if (o.chair) drawArmchair(g, 'front', 0, 0, 1, face); g.restore(); }
 function dog(st, x, y, s, face = 1) { const q = { ...base, face, ...st }; g.save(); g.translate(x, y); g.scale(s, s); D.shadow(g, q); D.draw(g, q); g.restore(); }
 function head(st, cx, cy, s, w, h) { const q = { ...base, ...st }, hp = B.head(q, { x: 0, y: 0, scale: s });
   g.save(); g.beginPath(); g.rect(cx - w / 2, cy - h / 2, w, h); g.clip(); badger(q, cx - hp.x, cy - hp.y, s, q.face ?? 1, { noShadow: true }); g.restore();
@@ -61,7 +61,7 @@ const SHEETS = {
     label('badger3 story poses, facing RIGHT (Biscuit at the same scale)', 960, 38, 28);
     const A = [['walk', { walk: 0.25, walkAmt: 1 }], ['"come on, Biscuit!"', { wave: 1, mouth: 0.5, t: 2.1 }], ['clutching his coat', { clutch: 1, chilly: 1, windAmt: 0.8 }], ['winding his scarf up', { scarfWind: 1, scarfUp: 0.6, chilly: 1, windAmt: 0.8 }], ['hat blown off: reaching', { hat: 0, reach: 1, surprised: 1, windAmt: 1 }],
       ['caught it!', { hat: 0, holdHat: 1, happy: 1 }], ['putting it back on', { hatOn: 0.55, holdHat: 1, hat: 0 }], ['pulling it down tight', { hatPull: 1, windAmt: 1 }], ['leaning into the wind', { lean: 0.28, clutch: 1, scarfUp: 1, windAmt: 1, chilly: 1, t: 2.4 }], ['wiping his brow', { wipe: 1, warm: 0.5, coatOpen: 0.3 }],
-      ['unbuttoning', { unbutton: 0.6 }], ['taking it off', { coatOff: 0.35 }], ['coat over his arm', { coat: 0, holdCoat: 1, happy: 1 }], ['sharing an apple', { sitGround: 1, coat: 0, offer: 1, happy: 0.6, mouth: 0.3 }], ['by the fire, soup', { sitChair: 1, coat: 0, bowl: 1, warm: 1 }],
+      ['unbuttoning', { unbutton: 0.6 }], ['taking it off (one arm out)', { coatOff: 0.4 }], ['holding his coat', { coat: 0, holdCoat: 1, happy: 1 }], ['sharing an apple', { sitGround: 1, coat: 0, offer: 1, happy: 0.6, mouth: 0.3 }], ['by the fire, soup', { sitChair: 1, coat: 0, bowl: 1, warm: 1 }],
       ['yawn', { sitChair: 1, coat: 0, yawn: 0.5 }], ['goodnight doze', { sitChair: 1, coat: 0, doze: 1, sleep: 1 }]];
     const S = 0.82;
     A.forEach(([n, st], i) => { const cx = 170 + (i % 6) * 316, gy = 330 + Math.floor(i / 6) * 330; ground(cx - 140, cx + 140, gy); badger(st, cx, gy, S, -1, { chair: !!st.sitChair, coat: !!st.sitGround }); label(n, cx, gy + 30, 18); });
@@ -71,9 +71,14 @@ const SHEETS = {
     label('badger3 walk, facing right: 8 phases (knees forward, boots planted)', 960, 40, 28);
     for (let i = 0; i < 8; i++) { const cx = 250 + (i % 4) * 470, gy = 500 + Math.floor(i / 4) * 470; ground(cx - 180, cx + 180, gy); badger({ walk: i / 8, walkAmt: 1 }, cx, gy, 1.35, -1); label('walk ' + i / 8, cx + 170, gy - 20, 18); }
   },
+  coatoff() {
+    label('badger3 taking his coat off (coatOff phase 0 -> 1, then holdCoat), facing right', 960, 40, 28);
+    const U = [0, 0.14, 0.26, 0.4, 0.52, 0.62, 0.72, 0.8, 0.88, 0.95];
+    U.forEach((u, i) => { const cx = 190 + (i % 5) * 385, gy = 470 + Math.floor(i / 5) * 470; ground(cx - 170, cx + 170, gy); badger(u < 0.95 ? { coatOff: u } : { coat: 0, holdCoat: 1 }, cx, gy, 1.25, -1); label(u < 0.95 ? 'coatOff ' + u : 'after: coat 0, holdCoat 1', cx, gy + 40, 20); });
+  },
   dbg() {
     const L = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '[{}]'));
-    L.forEach((st, i) => { const cx = 1920 / (L.length + 1) * (i + 1); ground(cx - 300, cx + 300, 950); badger(st, cx, 950, Math.min(2.8, 6 / L.length), st.face ?? -1, { chair: !!st.sitChair }); label(JSON.stringify(st).slice(0, 80), cx, 1000, 16); });
+    L.forEach((st, i) => { const cx = 1920 / (L.length + 1) * (i + 1); ground(cx - 300, cx + 300, 950); badger(st, cx, 950, Math.min(2.8, 6 / L.length), st.face ?? -1, { chair: !!st.sitChair, coat: !!st.sitGround }); label(JSON.stringify(st).slice(0, 80), cx, 1000, 16); });
   },
 };
 window.FABLE = {

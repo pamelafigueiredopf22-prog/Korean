@@ -66,8 +66,8 @@ const SHEETS = {
       ['tummy up in the sun', { roll: 1, rollWiggle: 1 }], ['curled asleep by the fire', { lie: 1, sleep: 1 }], ['lying, awake', { lie: 1, happy: 0.5 }], ['sniff', { sniff: 1 }]];
     const S = 1.15;
     A.forEach(([n, st], i) => { const cx = 190 + (i % 5) * 380, gy = 330 + Math.floor(i / 5) * 330; ground(cx - 170, cx + 170, gy); dog(st, cx, gy, S, -1); label(n, cx, gy + 34, 20); });
-    const gy = 990; ground(1360, 1890, gy); badger({ walk: 0.25, walkAmt: 1, happy: 0.5, wave: 1 }, 1520, gy, S, -1); dog({ sit: 1, beg: 1 }, 1760, gy, S, -1);
-    label('with Mr Badger', 1640, gy + 34, 20);
+    const gy = 990; ground(1500, 1900, gy); badger({ happy: 0.5, offer: 1 }, 1610, gy, S, -1); dog({ sit: 1, beg: 1 }, 1800, gy, S, -1);
+    label("with Mr Badger", 1700, gy + 34, 20);
   },
   gait() {
     label('biscuit3 gaits, facing right: trot (rows 1-2) and bound (rows 3-4), 8 phases each', 960, 36, 26);
