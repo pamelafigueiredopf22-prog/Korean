@@ -68,13 +68,12 @@ and timeline as soon as they're made**: `fables/<name>/audio/voice.flac` + `time
 
 ## Status
 
-**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail); The Fox and the Crow (8:30, Short, thumbnail); The Tortoise and the Hare (8:30, Short, thumbnail; new rigs hare3/tortoise3); The Ant and the Grasshopper (8:30, Short, thumbnail; new rigs ant3/hopper3, sets MEADOW/ROOTS/HOME); The Town Mouse and the Country Mouse (8:30, Short, thumbnail; new rigs cousins3/puppy3/marmalade3, sets COUNTRY/BURROW/JOURNEY/TOWN/DINING/TABLE/HOLE).
+**Done to the new standard:** The Lion and the Mouse (8:31 version, Short, thumbnail); The Fox and the Crow (8:30, Short, thumbnail); The Tortoise and the Hare (8:30, Short, thumbnail; new rigs hare3/tortoise3); The Ant and the Grasshopper (8:30, Short, thumbnail; new rigs ant3/hopper3, sets MEADOW/ROOTS/HOME); The Town Mouse and the Country Mouse (8:30, Short, thumbnail; new rigs cousins3/puppy3/marmalade3, sets COUNTRY/BURROW/JOURNEY/TOWN/DINING/TABLE/HOLE); The North Wind and the Sun (8:30, Short, thumbnail; new rigs wind3/sun3/badger3/biscuit3, sets SKY/ROAD/HOME/COTTAGE; old draft kept as `north-wind-and-sun/legacy.js` for the fables that import it).
 
 **In progress:** none.
 
 **Next, one at a time:**
-1. North Wind & Sun
-2. Dove & Ant
+1. Dove & Ant
 
 **Then:** re-narrate Crow & Pitcher, Belling the Cat and Milkmaid with Peter, and give them the music tail.
 
