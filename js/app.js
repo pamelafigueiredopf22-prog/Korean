@@ -735,7 +735,7 @@
           <span class="sc-meta">${'●'.repeat(sc.level)}${'○'.repeat(3 - sc.level)} ${un ? (st ? `<b class="star">${'★'.repeat(st.stars)}${'☆'.repeat(3 - st.stars)}</b>` : 'New') : `${ICON.lock} Finish ${req}`}</span></span>
         </a>`;
       }).join('')}
-      <p class="soon">More scenes coming as new chapters arrive: taxi, restaurant, asking for directions, shopping…</p></div>`;
+      <p class="soon">New scenes unlock as you finish Book chapters. Stuck on a line? Tap 💡 for a hint.</p></div>`;
   };
 
   function fill(str) {

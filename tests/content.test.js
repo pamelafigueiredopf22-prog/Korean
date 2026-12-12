@@ -11,6 +11,7 @@ require('../js/book-a2b.js');
 KIT.expand(BOOK, Conj);
 const VERBS = KIT.verbIndex(BOOK);
 require('../js/content-scenes.js');
+require('../js/scenes-a2.js');
 let fail = 0, pass = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('✗ ' + msg); } };
 

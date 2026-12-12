@@ -26,7 +26,8 @@ Audio uses the device's Korean text-to-speech voice. The microphone uses the bro
 | `js/book-kit.js` | Helpers for writing chapters, and the step that turns each chapter's verb list into conjugation drills |
 | `js/book-a1.js`, `js/book-a2a.js`, `js/book-a2b.js` | Chapters 6–20: sentences, particles, numbers, time, tenses, negation, honorifics, irregular verbs, connectors, requests, modifiers, everyday topics, the TOPIK I format |
 | `js/conjugate.js` | Verb and adjective conjugation (regular, ㅂ ㄷ ㅅ ㅎ 르 ㅡ ㄹ irregulars), with plausible wrong answers for drills |
-| `js/content-scenes.js` | Role-play scenes (branching scripts) |
+| `js/content-scenes.js` | Role-play scenes (branching scripts): first meeting, café, convenience store |
+| `js/scenes-a2.js` | More scenes for chapters 9–20: family, restaurant, shopping, doctor, directions, weekend plans, phone call |
 | `js/speech.js` | Text-to-speech and speech recognition |
 | `js/app.js` | App: router, Book, Review Room, Live It, Exam, keyboard |
 | `js/booklet.js` | Attach an exam's question booklet (PDF) from your device; it's kept only in this browser and shown beside the answer sheet |
