@@ -486,7 +486,7 @@ window.FABLE = {
       [150.6, fc(cams(foxCam(0.95), [[151, 162.4, foxCam(1.04)]]), 150), 0],
       [163.0, fc(cams(HV(ST.view.meadow, 1.05, 80), [[166.4, 168.6, foxCam(1.0)]]), 162), 0],
       [171.2, shotMeadow, 0],
-      [197.5, fc(cams(foxCam(1.0, -60), [[202.0, 204.0, foxCam(0.96, -110)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],   // Ow! on Rufus (medium, the bush in shot), then up after Dulcie
+      [197.5, fc(cams(foxCam(1.0, -60, 640), [[202.0, 204.0, foxCam(1.0, -110, 620)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],   // Ow! on Rufus (medium, the bush in shot), then up after Dulcie
       [220.6, lessonShot(cams(V(TWO.dx + 50, TWO.y, 2.6, 760), [[221.4, 222.6, V(TWO.dx + 56, TWO.y, 2.9, 760)], [228.4, 229.6, V(TWO.dx + 70, TWO.y, 3.1, 770)]]), 220), 1.0],
       [235.8, lessonShot(cams(foxCam(1.0, 0, 720), [[240.6, 243.4, (t) => V(foxX(t) - 300, foxY(foxX(t)), 1.15, 760)]]), 234), 0],
       [246.0, lessonShot(cams(foxCam(1.0, 0), [[246.2, 253.6, foxCam(1.06, 0)]]), 234), 0],
