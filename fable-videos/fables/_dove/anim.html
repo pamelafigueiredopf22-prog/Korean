@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// dove3 motion test (~6.5 s): Dulcie perched on a branch (facing right), takes off with a wing clap, a few wing beats,
+// a glide, and lands on a branch further along.
+//   Stills: PAGE='anim.html' node tools/render.js _dove --stills 1,2,3.5,5   Video: ... --video --fps 30 --blur 5 --out <mp4>
+//   (build/_dove/timeline.json: {"duration": 6.5, "lines": []} for the video)
+import { paper, pool, smooth, penLine, clamp, lerp, ease } from '../../engine/watercolor.js';
+import { makeDove3, takeoffLift, landDrop, drawLeaf } from '../../engine/characters/dove3.js';
+const g = document.getElementById('c').getContext('2d');
+let D, PAPER;
+const S = 1.8, A = [380, 720], B = [1480, 650];
+const T_TO = 0.9, D_TO = 1.1, T_LAND = 4.7, D_LAND = 1.0;
+const tLift = T_TO + 0.42 * D_TO, tDown = T_LAND + 0.55 * D_LAND;
+const beatAt = (t) => 2 + 3.0 * (t - (T_TO + D_TO));
+function rootAt(t) {
+  if (t <= tLift) return A;
+  if (t >= tDown) return B;
+  const s = (t - tLift) / (tDown - tLift), e = s * s * (3 - 2 * s) * 0.5 + s * 0.5;
+  return [lerp(A[0], B[0], e), lerp(A[1], B[1], e) - 230 * Math.sin(Math.PI * e) ** 0.9];
+}
+const pose = (t) => {
+  const u1 = (t - T_TO) / D_TO, u2 = (t - T_LAND) / D_LAND, st = { t, face: -1, life: 1 };
+  if (u1 > 0 && u1 < 1) st.takeoff = u1;
+  const flying = t >= T_TO + D_TO && t < T_LAND + D_LAND;
+  if (flying || (u1 > 0 && u1 < 1)) { st.fly = u1 >= 1 ? 1 : 0; st.beat = beatAt(t); st.glide = ease((t - 3.5) / 0.7); st.pitch = 0.12 * Math.sin(Math.PI * clamp((t - tLift) / 1.4)) - 0.1 * ease((t - 3.6) / 0.8); }
+  if (u2 > 0 && u2 < 1) { st.land = u2; st.glide = 1; }
+  if (t < T_TO - 0.2) { st.coo = 0.6 * Math.sin(Math.PI * clamp(t / 0.7)); }
+  if (t > T_LAND + D_LAND) st.happy = 0.6 * ease((t - T_LAND - D_LAND - 0.1) / 0.4);
+  return st;
+};
+function branch(x, y, w, dir = 1) {
+  const pts = smooth([[x - w * dir * 0.6, y - 8], [x + w * dir * 0.5, y - 4], [x + w * dir * 0.5, y + 6], [x - w * dir * 0.6, y + 12]]);
+  g.save(); g.fillStyle = '#8a6644'; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.fill(); g.restore();
+  penLine(g, pts, { closed: true, color: '#3a2a20', w: 2.2, alpha: 0.7 }); pool(g, x, y + 6, w * 0.5, 5, '#4a3020', 0.3);
+  for (const [dx, a] of [[-0.45, 2.5], [0.3, 0.6], [-0.15, 2.9]]) drawLeaf(g, x + dx * w * dir, y, a, S * 0.8);
+}
+window.FABLE = {
+  async setup() { PAPER = paper(); D = makeDove3(2, 4); },
+  frame(t) {
+    const gr = g.createLinearGradient(0, 0, 0, 1080); gr.addColorStop(0, '#bcd3ea'); gr.addColorStop(1, '#eef0e8'); g.fillStyle = gr; g.fillRect(0, 0, 1920, 1080);
+    g.save(); g.globalAlpha = 0.35; g.drawImage(PAPER, 0, 0); g.restore();
+    for (const [cx, cy, r] of [[520, 200, 60], [1240, 150, 80], [1700, 280, 50]]) pool(g, cx, cy, r * 2, r * 0.7, '#ffffff', 0.6);
+    // the tree: a trunk at the left, the branches
+    g.save(); g.fillStyle = '#7a5838'; g.fillRect(40, 0, 70, 1080); g.restore(); penLine(g, [[40, 0], [40, 1080]], { color: '#3a2a20', w: 2, alpha: 0.6 }); penLine(g, [[110, 0], [110, 1080]], { color: '#3a2a20', w: 2, alpha: 0.6 });
+    branch(A[0] - 100, A[1] + 4, 640); branch(B[0] + 120, B[1] + 4, 640, -1);
+    const r = rootAt(t);
+    g.save(); g.translate(r[0], r[1]); g.scale(S, S); D.drawAt(g, pose, t); g.restore();
+  },
+};
+</script></body></html>

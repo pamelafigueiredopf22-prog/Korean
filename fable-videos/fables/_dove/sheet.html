@@ -1,0 +1,96 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// dove3 sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _dove --stills 0   (build/_dove/timeline.json: {"duration":5,"lines":[]})
+//   ?actions  every story pose (perch, coo, talk, peep, pluck + hold the leaf, let it go, hop, take-off clap, flight, glide,
+//             landing, the nest and asleep, facing right)
+//   ?faces    the turn (side -> 3/4 -> front -> 3/4 -> other side), expressions, the beak opening in profile / 3/4 / front
+//   ?vs       the approved design B beside the rig
+//   ?dbg&{state}  one big pose
+import { paper, pool, smooth, penLine, ellipse } from '../../engine/watercolor.js';
+import { makeDove3, drawLeaf, leafFall, drawNest } from '../../engine/characters/dove3.js';
+import { DOVE, drawDove } from '../_doad/dove.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const Q = location.search.slice(1).split('&')[0] || 'actions';
+let D, PAPER;
+const label = (txt, x, y, sz = 22, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+const hrule = (y, x0 = 20, x1 = 1900) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+// a branch along y = 0 (local units), leaves on it
+function branch(x0, x1, leaves = true) {
+  const B = smooth([[x0, -6], [x1, -4], [x1, 6], [x0, 9]]);
+  g.save(); g.fillStyle = '#8a6644'; g.beginPath(); B.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.fill(); g.restore();
+  penLine(g, B, { closed: true, color: '#3a2a20', w: 1.8, alpha: 0.7 }); pool(g, (x0 + x1) / 2, 4, (x1 - x0) / 2, 4, '#4a3020', 0.3);
+  if (leaves) drawLeaf(g, x0 + 24, -2, 2.6, 0.7);
+}
+function dove(st, x, y, s, o = {}) { const q = { ...base, ...st }; g.save(); g.translate(x, y); g.scale(s, s);
+  if (o.branch) branch(...o.branch, o.leaves !== false); if (o.nest) drawNest(g, 'back', 0, 0, 1); if (o.shadow) D.shadow(g, q, o.h || 0);
+  D.draw(g, q); if (o.nest) drawNest(g, 'front', 0, 0, 1); g.restore(); }
+const DAY = (x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#c6dbee'); gr.addColorStop(1, '#eef2f2'); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+const NIGHT = (x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#28314f'); gr.addColorStop(1, '#46507a'); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+const box = (x, y, w, h, bg, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); if (bg) bg(x, y, w, h); fn(); g.restore(); g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+
+function actions() {
+  label('Dulcie (dove3, design B "Pudding")  ·  story actions, facing RIGHT (face: -1) unless noted', 960, 34, 26);
+  const S = 0.92, R1 = 290, R2 = 630, R3 = 990;
+  const cells = [
+    // row 1
+    [130, R1, 'perched (idle)', { face: -1 }, { branch: [-130, 130] }],
+    [370, R1, 'cooing (throat puff)', { face: -1, coo: 1, t: 1.95 / 0.9 * 0.5 + 0.28 }, { branch: [-130, 130] }],
+    [610, R1, 'talking (beak open)', { face: -1, mouth: 0.9, happy: 0 }, { branch: [-130, 130] }],
+    [860, R1, 'peeping down over the branch', { face: -1, peep: 1, worry: 0.6 }, { branch: [-130, 130] }],
+    [1120, R1, 'pluck: reaching for a leaf', { face: -1, pluck: 0.32 }, { branch: [-130, 130], leaves: false }],
+    [1370, R1, 'pluck: the tug (leaf in beak)', { face: -1, pluck: 0.6 }, { branch: [-130, 130], leaves: false }],
+    [1620, R1, 'holding the leaf', { face: -1, leaf: true, kind: 0.4 }, { branch: [-130, 130], leaves: false }],
+    // row 2
+    [130, R2, 'shuffle along', { face: -1, walk: 0.3, walkAmt: 1 }, { branch: [-130, 130] }],
+    [370, R2, 'a little hop', { face: -1, hop: 0.52 }, { branch: [-130, 130] }],
+    [610, R2, 'take-off: crouch', { face: -1, takeoff: 0.3 }, { branch: [-130, 130] }],
+    [870, R2 - 40, 'take-off: CLAP over her back', { face: -1, takeoff: 0.47 }, {}],
+    [1150, R2 - 60, 'flying: downstroke', { face: -1, fly: 1, beat: 0.15 }, {}],
+    [1430, R2 - 60, 'flying: upstroke', { face: -1, fly: 1, beat: 0.55 }, {}],
+    [1700, R2 - 60, 'gliding', { face: -1, fly: 1, glide: 1, beat: 0.3 }, {}],
+    // row 3
+    [140, R3 - 30, 'landing: flare', { face: -1, land: 0.4 }, {}],
+    [390, R3, 'landing: touch-down', { face: -1, land: 0.63 }, { branch: [-130, 130] }],
+    [640, R3, 'facing LEFT (default)', { kind: 0.5 }, { branch: [-130, 130] }],
+  ];
+  for (const [x, y, txt, st, o] of cells) { dove(st, x, y, S, o); label(txt, x, y + 40, 18); }
+  // letting the leaf go: the flutter path (dove facing right, the leaf falls away, fluttering)
+  { const x = 940, y = R3, from = D.leafOf({ ...base, face: -1, leaf: true }, { x, y, scale: S }); dove({ face: -1, happy: 0.3 }, x, y, S, { branch: [-130, 130], leaves: false });
+    for (let k = 1; k <= 5; k++) { const p = leafFall(k / 5, from, { x: from.x + 30, y: from.y + 150 }); g.save(); g.globalAlpha = 0.35 + 0.13 * k; drawLeaf(g, p.x, p.y, p.rot, from.s, { flat: 0.3 * k / 5 }); g.restore(); }
+    label('let it go: leafFall (5 moments)', x + 20, y + 40, 18); }
+  // the nest, awake and asleep, at night
+  box(1180, R3 - 290, 720, 330, NIGHT, () => {
+    dove({ face: -1, nest: 1, kind: 0.5 }, 1360, R3 - 40, S, { nest: true });
+    dove({ face: -1, nest: 1, sleep: 1 }, 1700, R3 - 40, S, { nest: true });
+  });
+  label('in her nest', 1360, R3 + 30, 18, 'center', '#f3e8d0'); label('asleep (head tucked down, eyes closed)', 1700, R3 + 30, 18, 'center', '#f3e8d0');
+  hrule(R1 + 60); hrule(R2 + 60);
+}
+function faces() {
+  label('Dulcie: the turn (side -> 3/4 -> front -> 3/4 -> other side)  ·  every view: one head sphere, eyes the same size, no lids', 960, 34, 24);
+  [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1].forEach((u, i) => { const x = 150 + i * 270; dove({ turn: u }, x, 330, 1.25, { branch: [-110, 110], leaves: false }); label('turn ' + u, x, 375, 18); });
+  hrule(400);
+  label('expressions (heads, x2)', 960, 440, 22);
+  const ex = [['neutral', {}], ['happy', { happy: 1 }], ['surprise', { surprise: 1 }], ['worry', { worry: 1 }], ['kind', { kind: 1 }], ['cooing', { coo: 1, t: 0.83 }], ['asleep', { sleep: 1 }]];
+  ex.forEach(([n, st], i) => { const x = 140 + i * 270, y = 760; g.save(); g.beginPath(); g.rect(x - 130, 455, 260, 330); g.clip(); dove(st, x + 80, y + 150, 2.1, {}); g.restore(); label(n, x, 800, 20); });
+  hrule(820);
+  label('the beak is her mouth: 0 / 0.5 / 1  in profile, 3/4 and front', 960, 852, 20);
+  [['profile', {}, 150], ['3/4', { headTurn: 0.55 }, 120], ['front', { turn: 0.5 }, 0]].forEach(([n, st, dx], j) => [0, 0.5, 1].forEach((m, k) => {
+    const x = 110 + j * 620 + k * 190; g.save(); g.beginPath(); g.rect(x - 92, 862, 184, 210); g.clip(); dove({ ...st, mouth: m }, x + dx - 20, 1240, 1.9, {}); g.restore();
+    label(n + ' ' + m, x, 1072, 16); }));
+}
+function vs() {
+  label('approved design B (left of each pair)  ·  dove3 rig (right)', 960, 34, 24);
+  box(60, 80, 860, 900, DAY, () => { g.save(); g.translate(260, 700); g.scale(2.2, 2.2); drawDove(g, DOVE.B, { pose: 'perch' }); g.restore(); dove({}, 680, 700, 2.2, {}); });
+  box(1000, 80, 860, 900, DAY, () => { g.save(); g.translate(1200, 700); g.scale(2.2, 2.2); drawDove(g, DOVE.B, { pose: 'three' }); g.restore(); dove({ turn: 0.4 }, 1640, 700, 2.2, {}); });
+}
+function dbg() { const st = JSON.parse(decodeURIComponent(location.search.split('&')[1] || '{}')); DAY(0, 0, 1920, 1080); dove(st, 960, 900, 4, { branch: [-150, 150] }); }
+window.FABLE = {
+  async setup() { PAPER = paper(); D = makeDove3(3, 4); },
+  frame() { g.drawImage(PAPER, 0, 0); ({ actions, faces, vs, dbg })[Q](); },
+};
+</script></body></html>
