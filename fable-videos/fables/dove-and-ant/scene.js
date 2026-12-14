@@ -408,6 +408,19 @@ export function streamLayers(mood = 'bright') {
   return (SLAY[m.name] = L);
 }
 const drawPar = (g, c, img, p, camX) => { cam(g, c, 1); g.translate(-camX * p, 0); g.drawImage(img, -M, -MY, LW, LH); };
+// o.clearing {x0, x1, y} (world): the long front grass is parted there above y (a soft-edged gap: the trodden fox path), so
+// an actor standing in it reads from that line up (y = his paws + a little: all of him; y = his knees: hidden to the knees)
+let FRC = null;
+function frontCleared(g, c, img, camX, cl) {
+  const cv = g.canvas; if (!FRC || FRC.width !== cv.width || FRC.height !== cv.height) FRC = canvas(cv.width, cv.height, false);
+  const fg = FRC.getContext('2d'); fg.setTransform(1, 0, 0, 1, 0, 0); fg.clearRect(0, 0, FRC.width, FRC.height);
+  drawPar(fg, c, img, PAR.front, camX);
+  cam(fg, c, 1); fg.translate(-camX, 0);
+  fg.save(); fg.globalCompositeOperation = 'destination-out'; fg.filter = `blur(${Math.round(16 * c.z)}px)`; fg.fillStyle = '#000';
+  for (const q of [].concat(cl)) { fg.beginPath(); fg.ellipse((q.x0 + q.x1) / 2, q.y - 30, (q.x1 - q.x0) / 2, 40, 0, 0, TAU); fg.rect(q.x0, q.y - 1400, q.x1 - q.x0, 1370); fg.fill(); }
+  fg.restore();
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(FRC, 0, 0); g.restore();
+}
 function waterClip(g) { g.beginPath(); for (let x = -M - 40; x <= W + M + 40; x += 30) g.lineTo(x, SB.far(x) + 6); for (let x = W + M + 40; x >= -M - 40; x -= 30) g.lineTo(x, SB.near(x) - 2); g.closePath(); g.clip(); }
 export function drawStream(g, t, c, mood = 'bright', o = {}) {
   const L = streamLayers(mood), m = L.m, night = m.kind === 'night', amb = o.ambient !== false, camX = o.camX || 0, wind = o.windAmt ?? null;
@@ -429,7 +442,7 @@ export function drawStream(g, t, c, mood = 'bright', o = {}) {
   if (wk > 0) { const W0 = STREAM.window, f = flicker(t, 3); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,${180 + 30 * f},90,${0.8 * wk * f})`; g.beginPath(); g.arc(W0.x, W0.y, W0.r, 0, TAU); g.fill(); g.restore();
     glow(g, W0.x, W0.y, 40, 32, '#ffb050', 0.3 * wk * f); g.strokeStyle = 'rgba(232,210,170,0.9)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(W0.x - W0.r, W0.y); g.lineTo(W0.x + W0.r, W0.y); g.moveTo(W0.x, W0.y - W0.r); g.lineTo(W0.x, W0.y + W0.r); g.stroke(); }
   gradeActors(g, G, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
-  drawPar(g, c, L.front, PAR.front, camX);
+  if (o.clearing) frontCleared(g, c, L.front, camX, o.clearing); else drawPar(g, c, L.front, PAR.front, camX);
   cam(g, c, 1); g.translate(-camX, 0);
   if (amb) {
     if (night) { glowFlies(g, t, 22, { x0: -50, x1: 1950, y0: 560, y1: 1000 }, 3710, 1); if ((o.notes ?? 1) > 0) streamSong(g, t, 760, 690, o.notes ?? 1); }
@@ -450,7 +463,10 @@ const PEB = { cx: 640, cy: 660, rx: 330, ry: 180 };
 const SHORE = smooth([[952, EWL], [936, 744], [902, 800], [884, 858], [836, 918], [800, 990], [744, 1050], [716, 1150]], false, 6);
 const pebShape = () => { const pts = []; for (let i = 0; i < 64; i++) { const a = i / 64 * TAU, k = 1 + 0.03 * Math.sin(a * 3 + 1) - 0.05 * Math.max(0, Math.sin(a)); pts.push([PEB.cx + Math.cos(a) * PEB.rx * k, PEB.cy + Math.sin(a) * PEB.ry * k * (Math.sin(a) > 0 ? 0.8 : 1)]); } return smooth(pts, true, 2); };
 const PEBSH = pebShape();
-export function edgeWaterY(x, t) { return EWL + 5 * Math.sin(x * 0.011 - t * 1.7) + 3 * Math.sin(x * 0.027 - t * 2.9 + 1.3) + 1.4 * Math.sin(x * 0.06 - t * 4.1 + 0.4); }
+// the edge set's current: +1 flows to the RIGHT (as painted), -1 to the LEFT (setEdgeFlow: the waves, ripples and glints all follow)
+let EFLOW = 1;
+export function setEdgeFlow(d) { EFLOW = d < 0 ? -1 : 1; EDGE.drift = EFLOW; }
+export function edgeWaterY(x, t) { t *= EFLOW; return EWL + 5 * Math.sin(x * 0.011 - t * 1.7) + 3 * Math.sin(x * 0.027 - t * 2.9 + 1.3) + 1.4 * Math.sin(x * 0.06 - t * 4.1 + 0.4); }
 const ANTE = 0.9;
 export const EDGE = {
   s: ANTE, drift: 1, flow: 34, leafS: 4.2,
@@ -561,13 +577,13 @@ export function drawEdge(g, t, c, mood = 'bright', o = {}) {
   const L = edgeLayers(mood), m = L.m, amb = o.ambient !== false, G = GR(o, m.kind === 'gold' ? 'edge_golden' : null);
   drawH(g, c, L.back);
   cam(g, c, 1);
-  if (amb) { ripples(g, t, { x0: -M, x1: W + M, y0: 486, y1: EWL + 40 }, 50, 4601, 0.8, 1, 22); sparkles(g, t, { x0: 900, x1: 1900, y0: 520, y1: 680 }, 10, 4602, 0.8, 1); }
+  if (amb) { ripples(g, t, { x0: -M, x1: W + M, y0: 486, y1: EWL + 40 }, 50, 4601, 0.8, EFLOW, 22); sparkles(g, t, { x0: 900, x1: 1900, y0: 520, y1: 680 }, 10, 4602, 0.8, 1); }
   g.drawImage(L.near, -M, -MY, LW, LH);
   gradeActors(g, G, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   // the front water: opaque body under the live surface, the lit rim, ripples drifting downstream
   const P = frontWaterPoly(t);
   g.save(); path(g, P); g.clip(); drawS(g, L.water);
-  if (amb) { ripples(g, t, { x0: 860, x1: W + M, y0: EWL + 20, y1: H + MY }, 40, 4603, 1, 1, 34); ripples(g, t, { x0: 860, x1: W + M, y0: EWL + 30, y1: H + MY }, 20, 4604, 0.8, 1, 34, '', true); }
+  if (amb) { ripples(g, t, { x0: 860, x1: W + M, y0: EWL + 20, y1: H + MY }, 40, 4603, 1, EFLOW, 34); ripples(g, t, { x0: 860, x1: W + M, y0: EWL + 30, y1: H + MY }, 20, 4604, 0.8, EFLOW, 34, '', true); }
   g.fillStyle = 'rgba(40,80,100,0.22)'; g.beginPath(); for (let x = SHORE[0][0]; x <= W + M + 20; x += 10) g.lineTo(x, edgeWaterY(x, t) + 6); for (let x = W + M + 20; x >= SHORE[0][0]; x -= 10) g.lineTo(x, edgeWaterY(x, t) + 16); g.fill();
   g.restore();
   const rim = P.filter(([x, y], i) => i >= SHORE.length && i < P.length - 1);
@@ -1001,3 +1017,23 @@ export function drawNest(g, t, c, mood = 'sunset', o = {}) {
 // ================================================================ registry
 export function layersFor(set, mood) { const f = { stream: streamLayers, edge: edgeLayers, meadow: meadowLayers, home: homeLayers, nest: nestLayers }[set]; return f && f(mood); }
 export const SETS = { stream: ['morning', 'bright', 'golden', 'night'], edge: ['morning', 'bright', 'golden'], meadow: ['bright', 'golden'], home: ['evening', 'night'], nest: ['sunset', 'night'] };
+
+// ================================================================ a bramble bush on the near bank (by the fox path)
+// drawBush(g, 'back' | 'front', x, y, s): a round bramble / elder bush, its root (ground centre) at (x, y); 'back' is the
+// whole dome, 'front' a few low clumps and the berries, to draw OVER anything caught in it (the net). ~300 x 230 at s = 1.
+const BUSH = {};
+function bushSprite(part) {
+  if (BUSH[part]) return BUSH[part];
+  const K = 2, c = canvas(380 * K, 300 * K), g = c.getContext('2d'); g.scale(K, K); g.translate(190, 270);
+  const cols = ['#5e8a3e', '#6e9a48', '#4e7a34', '#86aa58', '#a4c070'];
+  if (part === 'back') {
+    g.save(); g.globalAlpha = 0.35; g.fillStyle = '#3a4a2a'; g.filter = 'blur(10px)'; g.beginPath(); g.ellipse(0, 4, 150, 16, 0, 0, TAU); g.fill(); g.restore();
+    for (const [i, [x, y, r]] of [[-96, -70, 62], [96, -66, 60], [-40, -150, 70], [44, -146, 68], [0, -96, 80], [-120, -30, 48], [124, -28, 46]].entries()) FC.leafClump(g, x, y, r, 8100 + i, { cols, dark: y > -100 ? 0.22 : 0.05, lightX: 0.4 });
+  } else {
+    for (const [i, [x, y, r]] of [[-70, -34, 46], [10, -26, 50], [86, -36, 44]].entries()) FC.leafClump(g, x, y, r, 8200 + i, { cols, lightX: 0.4 });
+    const r = rng(8300); for (let k = 0; k < 16; k++) { const x = r.range(-130, 130), y = r.range(-190, -30); if (k % 3) { g.fillStyle = '#4a2a4e'; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(x - 1.5, y - 1.5, 1.4, 0, TAU); g.fill(); }
+      else { g.fillStyle = '#fbf6ea'; for (let a = 0; a < 5; a++) { g.beginPath(); g.ellipse(x + 5 * Math.cos(a * 1.257), y + 5 * Math.sin(a * 1.257), 4, 2.6, a * 1.257, 0, TAU); g.fill(); } g.fillStyle = '#e8c050'; g.beginPath(); g.arc(x, y, 2, 0, TAU); g.fill(); } }
+  }
+  return (BUSH[part] = c);
+}
+export function drawBush(g, part, x, y, s = 1) { const c = bushSprite(part); g.drawImage(c, x - 190 * s, y - 270 * s, 380 * s, 300 * s); }

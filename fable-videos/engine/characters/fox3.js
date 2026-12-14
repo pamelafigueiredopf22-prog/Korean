@@ -54,6 +54,8 @@
 //                  upright with the net (the hind legs walk, the front paws keep the net) or on all fours
 //   fling PHASE    (~0.9 s, with holdNet): wind up (net behind his head), throw at 0.3, the net flies and lands by 0.78
 //                  at NET_REST; fling >= 1: thrown (the rig no longer draws it: drawNet it at NET_REST yourself)
+//                  netOwn: true = the rig stops drawing the net at the release (FL_REL): fly it yourself from netAt(...)
+//                  sampled just before the release, e.g. into a bush
 //   admire 0..1    looks proudly back over his shoulder at his lifted, fluffed tail (smug crescent eyes)
 //   ouch 0..1      (+ hopRate, default 2.6) hopping on the far hind paw, holding the near one up in both front paws;
 //                  eyes squeezed shut (> <), a round 'o' (comic, never hurt)
@@ -135,7 +137,7 @@ function solve(st, dl = 0) {
   // Rufus (The Dove and the Ant): the net, the sneak, the tail, the toe
   const hold = clamp(v('holdNet')), sneak = clamp(v('sneak')), adm = clamp(v('admire')), ouch = clamp(v('ouch')), rub = clamp(v('rubToe')), wist = clamp(v('wistful')), fling = v('fling');
   const flU = fling > 0 && fling < 1 ? fling : 0;
-  Object.assign(P, { upK: ease(Math.max(clamp(v('upright')), hold, ouch)), hold, sneak, adm, ouch, rub, flU, flung: fling >= 1, hopY: 0 });
+  Object.assign(P, { upK: ease(Math.max(clamp(v('upright')), hold, ouch)), hold, sneak, adm, ouch, rub, flU, flung: fling >= 1, hopY: 0, netOwn: !!st.netOwn });
   const busy = clamp(Math.max(P.wa * 0.6, on(bow), on(cat), munch, P.sleep, sniff * 0.7, look * 0.6, adm * 0.7, ouch, rub * 0.8, hold * 0.4, wist * 0.5, on(fling)));
   const life = clamp(v('life')) * (1 - busy);
   // idle life
@@ -322,6 +324,7 @@ function netPose(Rg) {
   const raw = Rg.raw, L = Rg.legs;
   if (raw.flung) return null;
   if (raw.flU >= FL_REL && raw.hold > 0) { // flying, then lying where it landed (NET_REST, mirrored to internal)
+    if (raw.netOwn) return null;   // the caller flies and draws the net itself after the release (netOwn: true)
     const u = clamp((raw.flU - FL_REL) / (FL_LAND - FL_REL)), u2 = clamp((raw.flU - FL_LAND) / (1 - FL_LAND));
     const r0 = Rg.net0 || { b: [40, -200], j: [130, -380] }, c0 = L2(r0.b, r0.j, 0.5), a0 = ang(r0.b, r0.j);
     const rb = [-NET_REST.x0, NET_REST.y0], rj = [-NET_REST.x1, NET_REST.y1], cL = L2(rb, rj, 0.5), aL = ang(rb, rj);

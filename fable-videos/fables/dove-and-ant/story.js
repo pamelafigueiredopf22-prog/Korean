@@ -17,7 +17,7 @@ import { W, H, canvas, clamp, lerp, span } from '../../engine/watercolor.js';
 import { cam, makeStage, zzz } from '../../engine/stage.js';
 import { makeAnt3, PIP, drawAntBed } from '../../engine/characters/ant3.js';
 import { makeDove3, drawLeaf, leafFall, takeoffLift, landDrop } from '../../engine/characters/dove3.js';
-import { makeFox3, drawNet, NET_REST } from '../../engine/characters/fox3.js';
+import { makeFox3, drawNet } from '../../engine/characters/fox3.js';
 import * as SC from './scene.js';
 const { view, STREAM: ST, EDGE: ED, MEADOW: ME, HOME: HO, NEST: NE } = SC;
 
@@ -109,7 +109,7 @@ let P1_D = 0, P1_D2 = 0, SWIM_X = ED.swim.x;
 const edgeY = (x) => ED.pebbleTop(x) + 4;
 const p1X = (t) => t < P1.w2[0] ? P1.x0 + travel(t, P1.w[0] - 1.2, P1.w[1], P1_D, 0.15, 0.3) * ES : P1.x1 + travel(t, P1.w2[0], P1.w2[1], P1_D2, 0.3, 0.4) * ES;
 // in the water: she drifts slowly downstream and, at "round and round", bobs round a little circle
-const swimX = (t) => SWIM_X + 9 * (t - P1.fall[1]) + 40 * Math.sin((t - 58.4) * 1.3) * hold(t, 58.4, 63.4, 0.8);
+const swimX = (t) => SWIM_X - 2 * (t - P1.fall[1]) + 40 * Math.sin((t - 58.4) * 1.3) * hold(t, 58.4, 63.4, 0.8);
 const pipFall = (t) => {
   const u = s5(span(t, P1.fall[0], P1.fall[1])), a = { x: ED.lean.x + 20, y: edgeY(ED.lean.x) }, sw = ED.swimRoot(SWIM_X, t, ES);
   return { x: lerp(a.x, sw.x, u), y: lerp(a.y, sw.y, u) - 140 * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.3), rot: 2.2 * u * (1 - u) + sw.a * u };
@@ -184,7 +184,7 @@ const shotLeaf = (g, t) => {
 // ================================================================ s2 THE WATER'S EDGE, bright: aboard, ashore: 93.5 .. 114.6, 120.4 .. 130
 const LS = ED.leafS;
 const Q = { land: 95.0, scr: [95.4, 97.0], ride: [97.2, 102.6], off: [102.7, 103.5], shake: [120.9, 124.6], turn: [124.4, 125.1], home: [125.2, 130.4] };
-const PIP_SW = 1260, LEAF_X0 = PIP_SW + 150, LEAF_X1 = 1090, DECK = -70;   // Pip sits DECK px behind the leaf's centre
+const PIP_SW = 1300, LEAF_X0 = PIP_SW + 190, LEAF_X1 = 1090, DECK = -70;   // Pip sits DECK px behind the leaf's centre
 let BANK = { x: 960, y: 700 }, HOME_D = 0;
 const leafX = (t) => LEAF_X0 + (LEAF_X1 - LEAF_X0) * travel(t, Q.ride[0], Q.ride[1], 1, 0.2, 0.35) + (t < Q.ride[0] ? 4 * Math.sin(t * 1.3) : 0);
 const leafFall2 = (t) => leafFall(span(t, 93.5, Q.land), { x: LEAF_X0 + 150, y: 120, rot: -1.2 }, { x: LEAF_X0, y: ED.waterY(LEAF_X0, Q.land) - 10 }, { swing: 70, swings: 1.5 });
@@ -209,7 +209,7 @@ const pipEdge2 = {
       const yb = x > 952 ? lerp(ED.waterY(x, t) - 8, BANK.y, s5(span(t, Q.off[0], Q.off[1]))) : Math.min(BANK.y, edgeY(x));
       return { x, y: yb - (t < Q.off[1] ? 60 * Math.sin(Math.PI * span(t, Q.off[0], Q.off[1])) : 0), s: ES, m: 1 };
     }
-    const lx = leafX(t), P = ED.leafAt(lx, t), sw = ED.swimRoot(PIP_SW + 24 * Math.sin(t * 0.6) * (1 - sm(t, 94, 95)), t, ES);
+    const lx = leafX(t), P = ED.leafAt(lx, t), sw = ED.swimRoot(PIP_SW + 24 * Math.sin(t * 0.6) * (1 - sm(t, 94, 95)) - 3 * (Math.min(t, Q.scr[0]) - 93.5), t, ES);
     const k = s5(span(t, Q.scr[0], Q.scr[1])), b = ED.bob(lx + DECK, t);
     return { x: lerp(sw.x, lx + DECK, k), y: lerp(sw.y, P.deck, k), s: ES, m: 1, rot: lerp(sw.a, b.a, k) };
   },
@@ -252,13 +252,35 @@ const foxPose = (t) => ({ t, walk: foxD(t) / R.fox.STRIDE, walkAmt: foxWalkAmt(t
   upright: 1 - sm(t, 218.0, 219.4), smug: 0.7 * hold(t, 141.6, 149.6, 0.5) + 0.8 * hold(t, 152.8, 162.4, 0.4), happy: 0.5 * hold(t, 157.7, 159.7, 0.3),
   tailLift: 0.35 * hold(t, 146.0, 150.2, 0.5) + 0.3 * hold(t, 160, 162.4, 0.4),
   admire: hold(t, 160.6, 162.4, 0.3) + hold(t, FX.admire[0], FX.admire[1], 0.4) + hold(t, 251.4, 253.8, 0.4),
-  ouch: hold(t, FX.ouch[0], FX.ouch[1], 0.2) * (t < FX.fling ? 0.55 : 1) + hold(t, 208.2, 213.6, 0.3), surprise: hold(t, 213.0, 216.5, 0.3),
+  ouch: bump(t, 197.6, 197.85, 206.5, 207.0) + hold(t, 208.3, 213.6, 0.3), surprise: hold(t, 213.0, 216.5, 0.3) + 0.6 * hold(t, 207.2, 207.9, 0.15), netOwn: true,
   lookUp: 0.8 * hold(t, 213.2, 220.5, 0.5) + 0.7 * hold(t, 241.0, 253.0, 0.5),
   sit: sm(t, SIT[0], SIT[1]), rubToe: hold(t, 237.6, 241.0, 0.4), wistful: hold(t, 241.0, 246.2, 0.5) + 0.6 * hold(t, 247.0, 251.2, 0.4),
   kind: 0.6 * hold(t, 247.0, 251.2, 0.4), mouth: fTalk(t) });
-const fox = { pose: foxPose, root: (t) => { const x = foxX(t); return { x, y: foxY(x), s: FS }; } };
-let NETW = null;   // where the flung net lies (world)
-const netRest = (h, t) => { if (NETW && t >= FX.fling + 0.95) drawNet(h, NETW.x0, NETW.y0, NETW.x1, NETW.y1, NETW.r, { lying: 1 }); };
+const JUMP = [197.62, 198.22];   // 'Ow!': a jump straight up
+const fox = { pose: foxPose, root: (t) => { const x = foxX(t); return { x, y: foxY(x) - 80 * Math.sin(Math.PI * span(t, JUMP[0], JUMP[1])), s: FS }; } };
+// the bramble bush by the fox path, and the net: released at FL_REL (0.3 of the fling), it flies into the bush and
+// hangs there, tangled in the branches (the rig stops drawing it at the release: netOwn)
+const BUSHP = { x: 1060, y: 0, s: 0.85 };
+const NREL = FX.fling + 0.3 * 0.9, NETLAND = FX.fling + 1.05;
+let NET0 = null, NETW = null;
+function netNow(t) {
+  if (!NET0 || t < NREL) return null;
+  const u = s5(span(t, NREL, NETLAND)), k = span(t, NREL, NETLAND);
+  const c0 = [(NET0.x0 + NET0.x1) / 2, (NET0.y0 + NET0.y1) / 2], c1 = [(NETW.x0 + NETW.x1) / 2, (NETW.y0 + NETW.y1) / 2];
+  const a0 = Math.atan2(NET0.y1 - NET0.y0, NET0.x1 - NET0.x0), a1 = Math.atan2(NETW.y1 - NETW.y0, NETW.x1 - NETW.x0) - 2 * Math.PI;
+  const hl = Math.hypot(NETW.x1 - NETW.x0, NETW.y1 - NETW.y0) / 2, a = lerp(a0, a1, u) + 0.08 * Math.sin((t - NETLAND) * 5) * Math.exp(-(t - NETLAND) * 1.5) * (t > NETLAND ? 1 : 0);
+  const cx = lerp(c0[0], c1[0], k), cy = lerp(c0[1], c1[1], k) - 230 * 4 * k * (1 - k);
+  return { x0: cx - Math.cos(a) * hl, y0: cy - Math.sin(a) * hl, x1: cx + Math.cos(a) * hl, y1: cy + Math.sin(a) * hl, r: NETW.r, landed: t >= NETLAND, swing: 0.25 * Math.sin(t * 1.4) };
+}
+const netRest = (h, t) => {
+  SC.drawBush(h, 'back', BUSHP.x, BUSHP.y, BUSHP.s);
+  const n = netNow(t), dn = (q) => drawNet(h, q.x0, q.y0, q.x1, q.y1, q.r, { lying: 0.25, swing: q.swing });
+  if (n && n.landed) dn(n);
+  SC.drawBush(h, 'front', BUSHP.x, BUSHP.y, BUSHP.s);
+  if (n && !n.landed) dn(n);
+};
+// the long grass parts round Rufus (the trodden fox path): to his knees while he sneaks, all of him from the Ow! on
+const clearing = (t) => { const x = foxX(t), y = foxY(x); return { x0: x - 240, x1: x + 330, y: t < 197.4 ? y - 36 : y + 40 }; };
 // Dulcie through the fox scenes: cooing, oblivious; the clap and away up into the sky (n14)
 const TK = 212.5, FLY = [213.7, 219.6];
 const doveFox = {
@@ -273,9 +295,10 @@ const doveFox = {
 };
 const foxShot = (camf, since) => (g, t) => {
   S.paperBg(g);
-  SC.drawStream(g, t, camf(t), 'bright', { actors: (h) => { netRest(h, t); drawRig(h, R.dove, doveFox, t, since); if (t > 135) drawRig(h, R.fox, fox, t, since, { shadow: true }); } });
+  SC.drawStream(g, t, camf(t), 'bright', { clearing: t > 135 ? clearing(t) : null, actors: (h) => { netRest(h, t); drawRig(h, R.dove, doveFox, t, since); if (t > 135) drawRig(h, R.fox, fox, t, since, { shadow: true }); } });
 };
-const foxCam = (dz = 1, dy = 0, dx = 0) => (t) => { const x = foxX(t); return view(x - 40 + dx, foxY(x) - 190 + dy, 1.75 * dz); };
+// a MEDIUM on Rufus: all of him (~45% of the frame), his paws at screen y sy (700: Dulcie's branch stays out of the top)
+const foxCam = (dz = 1, dx = 0, sy = 700) => (t) => { const x = foxX(t); return V(x - 40 + dx, foxY(x), 1.5 * dz, sy); };
 
 // ================================================================ s3 THE MEADOW (macro): Pip watching, the run, the pinch: 171.2 .. 197.5
 const MS = ME.s;
@@ -309,7 +332,7 @@ const shotMeadow = (g, t) => {
   const c = camPath(t, V(1500, ME.groundY(1600), 1.35, 780), [[172.0, 174.6, V(1580, ME.groundY(1600), 1.75, 800)], [178.6, 180.4, V(1520, ME.groundY(1600), 1.5, 790)],
     [184.4, 191.6, (tt) => V(clamp(runX(tt) - 120, 760, 1400), ME.groundY(runX(tt)), 1.4, 780)], [191.2, 193.4, V(TOE.x + 60, TOE.y, 1.75, 740)],
     [194.6, 196.6, V(TOE.x + 30, TOE.y, 2.05, 720)]]);
-  SC.drawMeadow(g, t, c, 'bright', { actors: (h) => { SC.drawFoxPaw(h, t, { lift: 0.15 * sm(t, 196.6, 197.4), breath: 1 }); drawRig(h, R.ant, pipMeadow, t, 171, { shadow: t < RUN.hop[0] }); } });
+  SC.drawMeadow(g, t, c, 'bright', { actors: (h) => SC.drawFoxPaw(h, t, { lift: 0.15 * sm(t, 196.6, 197.4), breath: 1 }), after: (h) => drawRig(h, R.ant, pipMeadow, t, 171, { shadow: t < RUN.hop[0] }) });
 };
 
 // ================================================================ s4 THE LESSON (wide two-shot, cheat scale): 220.6 .. 265.6
@@ -333,7 +356,7 @@ const pipLesson = {
 };
 const lessonShot = (camf, since) => (g, t) => {
   S.paperBg(g);
-  SC.drawStream(g, t, camf(t), 'bright', { actors: (h) => { netRest(h, t); drawRig(h, R.fox, fox, t, since, { shadow: true }); drawRig(h, R.ant, pipLesson, t, since, { shadow: true }); drawRig(h, R.dove, doveLesson, t, since, { shadow: t < TK2 + 0.4 }); } });
+  SC.drawStream(g, t, camf(t), 'bright', { clearing: clearing(t), actors: (h) => { netRest(h, t); drawRig(h, R.fox, fox, t, since, { shadow: true }); drawRig(h, R.ant, pipLesson, t, since, { shadow: true }); drawRig(h, R.dove, doveLesson, t, since, { shadow: t < TK2 + 0.4 }); } });
 };
 
 // ================================================================ s5 THE NEST at sunset, HOME, the goodnights
@@ -353,19 +376,19 @@ const nestCast = (A, since) => (h, t) => { SC.nestBowl(h, 'back', NN.x, NN.y, NN
 const shotNest = (g, t) => { S.paperBg(g); SC.drawNest(g, t, camPath(t, HV(NE.view.nest, 0.82, 120, -40), [[266.0, 270.8, HV(NE.view.nest, 1.0)], [276.4, 280.8, HV(NE.view.nest, 1.1)]]), 'sunset', { actors: (h) => nestCast(doveNest, 265)(h, t) }); };
 const nestNight = (camf) => (g, t) => { S.paperBg(g); SC.drawNest(g, t, camf(t), 'night', { actors: (h) => nestCast(doveAsleep, 300)(h, t) }); };
 // home: Pip calls goodnight up at the window, turns, trots to her walnut bed and curls up; the honey-cake crumb on the table
-const BED = HO.bed, HS = HO.s, WINX = 540;
+const BED = HO.bed, HS = HO.s;
+let WINX = 540;
 const HW = [287.2, 289.0];
 let HW_D = 0;
-const homeX = (t) => WINX + travel(t, HW[0], HW[1], HW_D, 0.3, 0.4) * HS;
+const homeX = (t) => WINX - travel(t, HW[0], HW[1], HW_D, 0.3, 0.4) * HS;   // she calls from the right of the bed, then trots LEFT into it (facing left all along)
 const pipHome = {
-  pose: (t) => ({ t, call: hold(t, 281.8, 285.0, 0.3), lookUp: 0.7 * hold(t, 281.6, 285.4, 0.4), happy: 0.5 * hold(t, 283.9, 285.2, 0.3), turn: sm(t, 286.4, 287.2),
+  pose: (t) => ({ t, call: hold(t, 281.8, 285.0, 0.3), lookUp: 0.7 * hold(t, 281.6, 285.4, 0.4), happy: 0.5 * hold(t, 283.9, 285.2, 0.3), 
     walk: travel(t, HW[0], HW[1], HW_D, 0.3, 0.4) / R.ant.STRIDE, walkAmt: gaitAmt(t, HW[0], HW[1]), curl: sm(t, 289.3, 290.9), sleepy: sm(t, 286.6, 289),
     sleep: sm(t, 290.6, 292.4), mouth: aTalk(t) }),
-  root: (t) => ({ x: homeX(t), y: HO.stand.y, s: HS, m: t < 286.8 ? 1 : -1 }),
+  root: (t) => ({ x: homeX(t), y: HO.stand.y, s: HS }),
 };
-// (the turn: facing left (window) with m 1; from 286.8 she is drawn mirrored at turn 1 -> the same picture, so no pop)
-const pipHomePose = (t) => { const p = pipHome.pose(t); if (t >= 286.8) p.turn = 1 - p.turn + sm(t, 289.0, 289.6); return p; };   // at the bed she turns back to lie down facing left
-const pipAsleep = { pose: (t) => ({ t, curl: 1, sleep: 1, turn: 1 }), root: () => ({ x: BED.x, y: BED.y, s: BED.s, m: -1 }) };
+const pipHomePose = (t) => pipHome.pose(t);   // at the bed she turns back to lie down facing left
+const pipAsleep = { pose: (t) => ({ t, curl: 1, sleep: 1 }), root: () => ({ x: BED.x, y: BED.y, s: BED.s }) };
 const homeCast = (A, since, pf) => (h, t) => {
   drawAntBed(h, 'back', BED.x, BED.y, BED.s);
   drawRig(h, R.ant, pf ? { pose: pf, root: A.root } : A, t, since, { shadow: false });
@@ -373,7 +396,7 @@ const homeCast = (A, since, pf) => (h, t) => {
 };
 const shotHome = (g, t) => {
   S.paperBg(g);
-  const c = camPath(t, V(WINX + 60, HO.stand.y, 1.6, 800), [[285.4, 288.8, HV(HO.view.bed, 1.0)], [292.2, 294.6, view(1080, 640, 1.35)]]);
+  const c = camPath(t, V(WINX - 220, HO.stand.y, 1.45, 800), [[285.4, 288.8, HV(HO.view.bed, 1.0)], [292.2, 294.6, view(1080, 640, 1.35)]]);
   SC.drawHome(g, t, c, 'evening', { actors: (h) => homeCast(pipHome, 281, pipHomePose)(h, t) });
 };
 const homeNight = (camf) => (g, t) => {
@@ -391,8 +414,8 @@ function drawEnd(g, t) {
   const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, Math.min(END - 12, last.end + 28), Math.min(END - 7, last.end + 34)));
   if (a <= 0) return;
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
-  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 250 - 30 * (1 - a));
-  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 305 - 30 * (1 - a));
+  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 1640, 215 - 30 * (1 - a));
+  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 1640, 270 - 30 * (1 - a));
   g.restore();
 }
 
@@ -427,6 +450,7 @@ window.FABLE = {
     R.ant = makeAnt3(2, 11, { look: PIP }); R.dove = makeDove3(2, 4); R.fox = makeFox3(2, 5);
     BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false);
     // s1: she marches over the pebble to a resting step at the top, then on to the lean spot at its edge
+    SC.setEdgeFlow(-1);   // the water's edge flows LEFT: downstream is toward the mossy bank, so the leaf boat rides with the current
     const st = R.ant.STRIDE;
     P1_D = Math.round((ED.stand.x - P1.x0) / ES / st) * st; P1.x1 = P1.x0 + P1_D * ES;
     P1_D2 = Math.round((ED.lean.x - P1.x1) / ES / st) * st;
@@ -438,15 +462,18 @@ window.FABLE = {
     HOME_D = Math.ceil((BANK.x + 260) / ES / st) * st;
     // s3: Rufus's walk: whole strides to each stop
     let x = FX.x0; FX_D = FX.stops.map(([, , x1]) => { const d = Math.round((x - x1) / FS / R.fox.STRIDE * 2) / 2 * R.fox.STRIDE; x -= d * FS; return d; });
-    // the flung net, where the rig puts it down (NET_REST in his units at his root when it lands)
-    { const fx = foxX(FX.fling + 0.8), fy = foxY(fx); NETW = { x0: fx + NET_REST.x0 * FS, y0: fy + NET_REST.y0 * FS, x1: fx + NET_REST.x1 * FS, y1: fy + NET_REST.y1 * FS, r: NET_REST.r * FS }; }   // down in the long grass
+    // the bush on the ground by the fox path; the net leaves his paws at the release and flies into it
+    BUSHP.y = foxY(BUSHP.x) + 8;
+    { const fx = foxX(NREL - 0.01); NET0 = R.fox.netAt(foxPose, NREL - 0.01, { x: fx, y: foxY(fx), scale: FS, face: 1, since: 197 });
+      const b = BUSHP, sc = b.s;   // hanging in the bush: the hoop caught high in its crown, the stick poking out down to the right
+      NETW = { x0: b.x + 150 * sc, y0: b.y - 70 * sc, x1: b.x + 40 * sc, y1: b.y - 170 * sc, r: (NET0 && NET0.r) || 39 }; }
     // s3 macro: the toe she pinches
     TOE = ME.toes[2];
     RUNK = [[184.5, RUN.x0], [185.4, RUN.x0 - 40], [188.5, 1450], [190.8, 1045], [RUN.hop[0], TOE.x + 70]];
     // s5: window -> bed in whole strides
-    HW_D = Math.round((BED.x - WINX) / HS / st) * st;
+    HW_D = Math.round(240 / HS / st) * st; WINX = BED.x + HW_D * HS;   // she stops exactly on the bed's root (no jump into the night shots)
     console.warn('[story] spots', JSON.stringify({ P1_D, P1_D2, P1x1: P1.x1, PLUCK, LEAF0, BANK, HOME_D, FX_D, NETW, TOE, HW_D }));
-    const fc = foxShot, LG = (dz = 1, dx = 0, dy = 0) => HV(ST.view.goodnight, dz, dx, dy);
+    const fc = foxShot, LG = (dz = 1, dx = 0, dy = 0) => HV(ST.view.goodnight, dz, dx, dy), BV = (dz = 1) => view(BED.x + 10, BED.y - 80, 2.0 * dz);   // BV: close on Pip's sleeping face
     SHOTS = [
       [0, drawTitle],
       [5.6, shotStream1, 1.8],
@@ -456,25 +483,25 @@ window.FABLE = {
       [114.6, shotDove2, 0],
       [120.4, shotEdge3, 0],
       [129.6, fc(cams(HV(ST.view.dove, 0.85, 40, 20), [[131.0, 136.4, HV(ST.view.dove, 0.95, 40, 20)], [136.8, 140.6, HV(ST.view.meadow, 1.0, 120)], [141.6, 148.8, HV(ST.view.meadow, 1.08, 200, 30)]]), 129), { fade: 1.6 }],
-      [150.6, fc(cams(foxCam(0.95), [[151, 162.4, foxCam(1.05)]]), 150), 0],
-      [163.0, fc(cams(HV(ST.view.meadow, 1.05, 80), [[166.4, 168.6, foxCam(1.1, -10)]]), 162), 0],
+      [150.6, fc(cams(foxCam(0.95), [[151, 162.4, foxCam(1.04)]]), 150), 0],
+      [163.0, fc(cams(HV(ST.view.meadow, 1.05, 80), [[166.4, 168.6, foxCam(1.0)]]), 162), 0],
       [171.2, shotMeadow, 0],
-      [197.5, fc(cams(foxCam(0.95, 0, 60), [[201.8, 204.4, HV(ST.view.meadow, 1.0, 0, -20)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],   // Ow! on Rufus, then wide enough for Dulcie, then up after her
+      [197.5, fc(cams(foxCam(1.0, -60), [[202.0, 204.0, foxCam(0.96, -110)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],   // Ow! on Rufus (medium, the bush in shot), then up after Dulcie
       [220.6, lessonShot(cams(V(TWO.dx + 50, TWO.y, 2.6, 760), [[221.4, 222.6, V(TWO.dx + 56, TWO.y, 2.9, 760)], [228.4, 229.6, V(TWO.dx + 70, TWO.y, 3.1, 770)]]), 220), 1.0],
-      [235.8, lessonShot(cams((t) => V(foxX(t) + 20, foxY(foxX(t)), 1.6, 840), [[241.0, 243.6, (t) => view(foxX(t) - 160, 600, 1.3)]]), 234), 0],
-      [246.0, lessonShot(cams((t) => V(foxX(t) - 20, foxY(foxX(t)), 1.8, 860), []), 234), 0],
+      [235.8, lessonShot(cams(foxCam(1.0, 0, 720), [[240.6, 243.4, (t) => V(foxX(t) - 300, foxY(foxX(t)), 1.15, 760)]]), 234), 0],
+      [246.0, lessonShot(cams(foxCam(1.0, 0), [[246.2, 253.6, foxCam(1.06, 0)]]), 234), 0],
       [254.3, lessonShot(cams(HV(ST.view.meadow, 1.0, -40), [[254.6, 265.2, HV(ST.view.meadow, 0.88, -80, -20)]]), 234), 0],
       [265.4, shotNest, { fade: 1.8 }],
       [281.0, shotHome, 0],
       [296.6, streamNight2(cams(LG(1.0), [[297.0, 309.6, LG(1.08)]])), 2.0],
       [309.4, nestNight(cams(HV(NE.view.nest, 1.0), [[309.4, 312.4, HV(NE.view.nest, 1.08)]])), 1.2],
-      [311.9, homeNight(cams(HV(HO.view.bed, 1.0), [[311.9, 314.6, HV(HO.view.bed, 1.1)]])), 1.0],
-      [314.2, streamNight2(cams(LG(1.12), [[314.2, 330, LG(1.0)]])), 1.6],
-      [334, nestNight(cams(HV(NE.view.nest, 0.9), [[334, 362, HV(NE.view.nest, 1.0)]])), 6.0],
-      [360, homeNight(cams(HV(HO.view.bed, 0.95), [[360, 400, HV(HO.view.bed, 1.08)]])), 6.0],
-      [398, streamNight2(cams(LG(1.05), [[398, 438, LG(1.0)]])), 6.0],
-      [436, nestNight(cams(HV(NE.view.wide, 1.05), [[436, 470, HV(NE.view.nest, 0.95)]])), 6.0],
-      [468, homeNight(cams(HV(HO.view.wide, 1.05), [[468, 510, HV(HO.view.bed, 0.9)]])), 6.0],
+      [311.9, homeNight(cams(BV(1.0), [[311.9, 314.6, BV(1.08)]])), 1.0],
+      [314.2, streamNight2(cams(LG(1.0), [[314.6, 354, view(760, 330, 1.55)]])), 1.6],   // a slow push toward the tree and the nest; the end text in the open sky
+      [352, nestNight(cams(HV(NE.view.nest, 0.92), [[352, 382, HV(NE.view.nest, 1.02)]])), 6.0],
+      [378, homeNight(cams(BV(0.92), [[378, 412, BV(1.04)]])), 6.0],
+      [408, streamNight2(cams(view(840, 400, 1.3), [[408, 442, LG(1.02)]])), 6.0],
+      [438, nestNight(cams(HV(NE.view.wide, 1.05), [[438, 472, HV(NE.view.nest, 0.95)]])), 6.0],
+      [468, homeNight(cams(BV(0.85), [[468, 510, BV(0.95)]])), 6.0],
     ];
   },
   frame(t) { S.frame(t, [[0, master]]); },
