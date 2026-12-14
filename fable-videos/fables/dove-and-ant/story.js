@@ -275,7 +275,7 @@ const foxShot = (camf, since) => (g, t) => {
   S.paperBg(g);
   SC.drawStream(g, t, camf(t), 'bright', { actors: (h) => { netRest(h, t); drawRig(h, R.dove, doveFox, t, since); if (t > 135) drawRig(h, R.fox, fox, t, since, { shadow: true }); } });
 };
-const foxCam = (dz = 1, dy = 0) => (t) => { const x = foxX(t); return view(x - 40, foxY(x) - 190 + dy, 1.75 * dz); };
+const foxCam = (dz = 1, dy = 0, dx = 0) => (t) => { const x = foxX(t); return view(x - 40 + dx, foxY(x) - 190 + dy, 1.75 * dz); };
 
 // ================================================================ s3 THE MEADOW (macro): Pip watching, the run, the pinch: 171.2 .. 197.5
 const MS = ME.s;
@@ -459,7 +459,7 @@ window.FABLE = {
       [150.6, fc(cams(foxCam(0.95), [[151, 162.4, foxCam(1.05)]]), 150), 0],
       [163.0, fc(cams(HV(ST.view.meadow, 1.05, 80), [[166.4, 168.6, foxCam(1.1, -10)]]), 162), 0],
       [171.2, shotMeadow, 0],
-      [197.5, fc(cams(foxCam(0.92), [[202.4, 206.2, foxCam(0.8, 40)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],
+      [197.5, fc(cams(foxCam(0.95, 0, 60), [[201.8, 204.4, HV(ST.view.meadow, 1.0, 0, -20)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],   // Ow! on Rufus, then wide enough for Dulcie, then up after her
       [220.6, lessonShot(cams(V(TWO.dx + 50, TWO.y, 2.6, 760), [[221.4, 222.6, V(TWO.dx + 56, TWO.y, 2.9, 760)], [228.4, 229.6, V(TWO.dx + 70, TWO.y, 3.1, 770)]]), 220), 1.0],
       [235.8, lessonShot(cams((t) => V(foxX(t) + 20, foxY(foxX(t)), 1.6, 840), [[241.0, 243.6, (t) => view(foxX(t) - 160, 600, 1.3)]]), 234), 0],
       [246.0, lessonShot(cams((t) => V(foxX(t) - 20, foxY(foxX(t)), 1.8, 860), []), 234), 0],
