@@ -27,7 +27,8 @@
 // grasshopper) draw her at ~0.58x the design-gate grasshopper's scale. Mirror with scale(-1, 1) to face right, or use
 // turn: 1. Marching moves the root LEFT.
 //
-//   const ant = makeAnt3(res, seed, { sibling, scale })   sibling: a generic little brother / sister (no headscarf,
+//   const ant = makeAnt3(res, seed, { sibling, scale, look })   look: another ant on this rig (colours + hat, see makeAnt3);
+//        sibling: a generic little brother / sister (no headscarf,
 //        smaller (scale default 0.78), the body colour / face cream varied by seed). scale: overall size (default 1).
 //   ant.draw(g, st) / ant.drawAt(g, poseFn, t, { since })     follow-through on head, antennae, scarf tails
 //   STRIDE (ant.STRIDE for a scaled ant)   walk (cycles) = distance / STRIDE; move the root LEFT by exactly that distance
@@ -334,6 +335,13 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
     o.light = mix(COL.light, '#f0b080', h(3) * 0.4); o.dark = mix(o.body, '#3a1408', 0.45); o.shadow = mix(o.body, '#2a0e06', 0.62);
     o.face = mix(COL.face, ['#f6d8b8', '#f7e8d0', '#f2d2b0'][Math.floor(h(4) * 3)], 0.6);
   }
+  // look: another ant character on the same rig (e.g. Pip in The Dove and the Ant). Any of the COL colours, plus
+  //   hat: 'scarf' (the headscarf, default; dots: false for a plain one) | 'none' | 'leaf' (a tiny leaf cap with a
+  //   curly stem) | 'daisy' (a little daisy tucked behind the antenna), leaf / leafDark / petal / heart colours.
+  //   Without a look the ant renders exactly as before.
+  const LOOK = opts.look || {};
+  Object.assign(o, LOOK);
+  const hat = LOOK.hat ?? (sib ? 'none' : 'scarf'), dots = LOOK.dots !== false;
   const F = field(res, o.body, seed * 3 + 1, { R: 260 });
   const FD = [0, -150];
 
@@ -500,7 +508,7 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
 
   // ---- the head (the design's paintHead, generalised to any yaw / pitch / roll, with the rig's face)
   function headDraw(g, R) {
-    const { Hd, raw: P, lag } = R, ph = R.ph, c = Hd.c, th = Hd.thH, hap = P.happy, scarfOn = !sib;
+    const { Hd, raw: P, lag } = R, ph = R.ph, c = Hd.c, th = Hd.thH, hap = P.happy, scarfOn = hat === 'scarf';
     const Pt = (lon, lat, d) => headPt(Hd, lon, lat, d);
     const vis = (q) => clamp((q[2] - 0.08) / 0.22);
     const Mc = Pt(0, -0.4, 0.8), mrx = 0.34 * RX * (0.8 + 0.2 * Math.abs(Math.sin(th))), mry = 0.34 * RY * 0.78;
@@ -569,7 +577,7 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
       g.fillStyle = o.scarf; g.fillRect(c[0] - 3 * RX, c[1] - 3 * RY, 6 * RX, 6 * RY);
       pool(g, c[0] - RX * 0.3, c[1] - RY * 0.75, RX * 0.6, RY * 0.3, '#ffe0dc', 0.32);
       g.fillStyle = rgba(o.dot, 0.94);
-      for (let la = 0.2; la < 1.5; la += 0.24) for (let lo = -3.2; lo < 3.2; lo += 0.36 / Math.cos(Math.min(1.3, la))) {
+      if (dots) for (let la = 0.2; la < 1.5; la += 0.24) for (let lo = -3.2; lo < 3.2; lo += 0.36 / Math.cos(Math.min(1.3, la))) {
         const q = Pt(lo + (Math.round(la / 0.24) % 2) * 0.18, la); if (q[2] > 0.05) { g.beginPath(); g.ellipse(q[0], q[1], 3.8 * (0.4 + 0.6 * q[2]), 3.8 * (0.5 + 0.5 * Math.cos(la)), Hd.rot2, 0, TAU); g.fill(); } }
       g.restore();
       g.save(); path(g, big); g.clip(); path(g, sh); g.clip(); shadeEdge(g, big, { color: o.scarfSh, alpha: 0.32, width: RX * 0.3, dx: -6, dy: -8 }); g.restore();
@@ -587,7 +595,39 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
         g.save(); g.globalAlpha *= a; g.translate(mp[0], mp[1]); g.rotate(Hd.rot2);
         mouthDraw(g, 0, 0, 0.36 * RX * P.mW, 0.5 + 0.5 * Math.abs(Math.cos(th * 0.9)), { open: P.mouth, smile: P.smile, oo: P.oo, narrow: P.narrow }); g.restore(); void mq; } }
     if (kn && kn[2] >= 0) knotDraw();
+    if (hat === 'leaf') leafCap(g, Hd, Pt);
+    if (hat === 'daisy') daisy(g, Hd, Pt, true);
     for (const A of antennae) if (A.depth > 0) antDraw(A);
+    if (hat === 'daisy') daisy(g, Hd, Pt, false);
+  }
+  // a tiny leaf cap over the crown, its tip forward, a curly stem at the back (look.hat 'leaf')
+  function leafCap(g, Hd, Pt) {
+    const c = Hd.c, f = Pt(0, 0.2), b = Pt(Math.PI, 0.2), dir = clamp((c[0] - f[0]) / (RX * 0.6), -1, 1) || 0, fs = dir >= 0 ? 1 : -1, w = Math.max(0.45, Math.abs(dir));
+    const lc = o.leaf || '#7fa04a', ld = o.leafDark || '#4e6a2a';
+    g.save(); g.translate(c[0], c[1]); g.rotate(Hd.rot2); g.scale(fs, 1);   // head space, the tip toward the way she faces (-x when facing left)
+    const top = -RY, L = RX * 0.95 * w + 12;
+    const cap = smooth([[-L * 0.95, top + 24], [-L * 0.6, top - 6], [0, top - 14], [L * 0.55, top - 4], [L * 0.75, top + 14], [L * 0.35, top + 8], [-L * 0.3, top + 10]], true, 6);
+    g.save(); path(g, cap); g.fillStyle = lc; g.fill(); g.clip();
+    pool(g, -L * 0.2, top - 6, L * 0.5, 8, '#e8f0b0', 0.4); pool(g, L * 0.2, top + 10, L * 0.6, 8, ld, 0.35); g.restore();
+    pen(g, [[-L * 0.85, top + 20], [-L * 0.3, top - 2], [L * 0.3, top + 2]], { w: 1.3, a: 0.55 });
+    for (const u of [-0.5, -0.1, 0.25]) pen(g, [[L * u, top + 2 - 6 * (1 - Math.abs(u))], [L * (u + 0.14), top - 8 + 2 * Math.abs(u)]], { w: 1, a: 0.45 });
+    pen(g, cap, { closed: true, w: 1.9, a: 0.8 });
+    // the stem: a little curl at the back
+    const st = [[L * 0.5, top - 2], [L * 0.62, top - 16], [L * 0.52, top - 26], [L * 0.42, top - 20]];
+    penLine(g, smooth(st, false, 6), { color: ld, w: 3.2, alpha: 0.9, seed: 5 });
+    g.restore();
+  }
+  // a little daisy tucked behind the near antenna (look.hat 'daisy'): pass 1 draws it when it is behind the antenna root
+  function daisy(g, Hd, Pt, behind) {
+    const qa = Pt(-1.0, 0.55), qb = Pt(1.0, 0.55), q = qa[2] >= qb[2] ? qa : qb;
+    if (q[2] < 0.05 || behind !== (q[2] < 0.35)) return;
+    const pc = o.petal || '#fbf6ea', hc = o.heart || '#f0c040', r = 9;
+    g.save(); g.translate(q[0], q[1] - 6); g.rotate(Hd.rot2 - 0.3);
+    for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, pe = ellipse(Math.cos(a) * r, Math.sin(a) * r, 8, 4, 12, a);
+      g.save(); path(g, pe); g.fillStyle = pc; g.fill(); g.restore(); pen(g, pe, { closed: true, w: 1, a: 0.55 }); }
+    g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fillStyle = hc; g.fill(); pool(g, -2, -2, 3, 2, '#fff8c0', 0.6);
+    pen(g, ellipse(0, 0, 6, 6, 14), { closed: true, w: 1.3, a: 0.7 });
+    g.restore();
   }
 
   // a tiny soft cushion under her head (asleep)

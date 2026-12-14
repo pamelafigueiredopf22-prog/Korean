@@ -1,0 +1,138 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// The Dove and the Ant: character design gate, round 1 (stills only; the dove rig comes after the owner picks):
+//   PAGE='design.html?s=dove' node tools/render.js _doad --stills 0      (needs build/_doad/timeline.json: {"duration":5,"lines":[]})
+//     s = dove | pip | scale
+//   -> build/_doad/stills/t000000.jpg  (copy to output/design/dove-and-ant/doa-<s>.jpg)
+import { paper, wash, pool, smooth, penLine, rgba, shade, tint, fluffy, ellipse, path } from '../../engine/watercolor.js';
+import { makeDove } from '../../engine/characters/dove.js';
+import { makeAnt3 } from '../../engine/characters/ant3.js';
+import { makeFox3 } from '../../engine/characters/fox3.js';
+import { DOVE, drawDove } from './dove.js';
+import { PIP } from './pip.js';
+import { form, INK } from './paint.js';
+const SHEET = new URLSearchParams(location.search).get('s') || 'dove';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const label = (s, x, y, size = 24, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${size}px Fell, serif`; g.textAlign = al; g.fillText(s, x, y); g.restore(); };
+const at = (x, y, s, fn, face = 1) => { g.save(); g.translate(x, y); g.scale(face * s, s); fn(); g.restore(); };
+const hrule = (y, x0 = 20, x1 = 1900) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.22)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 4); g.lineTo(x1, y + 4); g.stroke(); g.restore(); };
+const box = (x, y, w, h, fn, bg, a = 0.25) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); if (bg) bg(x, y, w, h); fn(); g.restore(); g.save(); g.strokeStyle = `rgba(90,70,50,${a})`; g.lineWidth = 2; g.strokeRect(x, y, w, h); g.restore(); };
+const wrap = (txt, x, y, w, size, col) => { g.save(); g.font = `italic ${size}px Fell, serif`; let line = '', yy = y; for (const wd of txt.split(' ')) { const t = line ? line + ' ' + wd : wd; if (g.measureText(t).width > w && line) { label(line, x, yy, size, 'left', col); line = wd; yy += size * 1.25; } else line = t; } if (line) label(line, x, yy, size, 'left', col); g.restore(); };
+const grad = (stops) => (x, y, w, h) => { const gr = g.createLinearGradient(0, y, 0, y + h); stops.forEach(([u, c]) => gr.addColorStop(u, c)); g.fillStyle = gr; g.fillRect(x, y, w, h); };
+const NIGHT = grad([[0, '#28314f'], [1, '#46507a']]), DUSK = grad([[0, '#e9b9a8'], [0.6, '#f3d3a0'], [1, '#f6e2b8']]), DAY = grad([[0, '#bcd3ea'], [1, '#e6eef4']]);
+//BODY
+const KEYS = ['A', 'B', 'C'];
+let OLD = {}, ANTS = {}, FOX, FOXM;
+function rows(title, OPT, fn, keys = KEYS, h = 340) {
+  label(title, 960, 36, 25);
+  keys.forEach((k, i) => {
+    const y0 = 56 + i * h;
+    if (i) hrule(y0 - 6);
+    label(OPT[k].name, 24, y0 + 40, 26, 'left'); wrap(OPT[k].note, 24, y0 + 74, 280, 17, '#6a5848');
+    fn(k, OPT[k], y0);
+  });
+}
+const shadow = (x, y, w) => pool(g, x, y + 2, w, 12, '#2a1e12', 0.28);
+// a leafy twig for her to perch on, along y = 0 (local units)
+function twig(x0, x1) {
+  form(g, smooth([[x0, -5], [x1, -3], [x1, 5], [x0, 7]]), '#7a5636', { base: '#8a6644', sh: 0.3, shw: 5, dx: 0, dy: 4, w: 1.8, seed: 5 });
+  for (const [lx, a] of [[x0 + 30, -2.4], [x1 - 50, -0.7], [x1 - 20, 0.6]]) { g.save(); g.translate(lx, 0); g.rotate(a);
+    form(g, smooth([[0, 0], [14, -8], [34, -6], [44, 0], [34, 6], [14, 8]]), '#8aa85a', { sh: 0.25, shw: 6, w: 1.5, seed: lx | 0 }); g.restore(); }
+}
+function bank(x, y, w, h, gy) {
+  form(g, smooth([[x - 10, y + h + 10], [x - 10, gy - 6], [x + w * 0.5, gy - 12], [x + w + 10, gy - 4], [x + w + 10, y + h + 10]]), '#9ab070', { base: '#aec088', sh: 0.15, inkA: 0.4, seed: 21 });
+  for (let k = 0; k < w / 12; k++) { const gx = x + 6 + k * 12, hh = 5 + (k * 7) % 8; penLine(g, [[gx, gy - 6], [gx + 2, gy - 6 - hh]], { color: '#5f7e40', w: 1.5, alpha: 0.55 }); }
+}
+function doveSheet() {
+  rows('Dulcie the dove: three options  ·  perched, turning to us, flying, talking, asleep in her nest', DOVE, (k, O, y0) => {
+    box(320, y0 + 10, 300, 315, () => at(450, y0 + 262, 1.08, () => { twig(-170, 190); drawDove(g, O, { pose: 'perch' }); }), DAY);
+    box(630, y0 + 10, 250, 315, () => { bank(630, y0 + 10, 250, 315, y0 + 292); at(755, y0 + 292, 1.28, () => { shadow(0, 0, 50); drawDove(g, O, { pose: 'three' }); }); });
+    box(890, y0 + 10, 420, 315, () => at(1080, y0 + 245, 0.98, () => drawDove(g, O, { pose: 'fly' })), DAY);
+    box(1320, y0 + 10, 290, 315, () => at(1520, y0 + 430, 2.2, () => { twig(-150, 140); drawDove(g, O, { pose: 'perch', beak: 1 }); }), DAY);
+    box(1620, y0 + 10, 280, 315, () => { moon(1850, y0 + 60); at(1755, y0 + 282, 1.12, () => drawDove(g, O, { pose: 'nest' })); }, NIGHT);
+    if (k === 'A') ['perched', 'turning to us (3/4)', 'wings spread in flight', '"Coo! Hold on, little one!"', 'asleep in her nest'].forEach((s, j) => label(s, [470, 755, 1100, 1465, 1760][j], y0 + 318, 17, 'center', j === 4 ? '#f3e8d0' : '#4a3a2c'));
+    if (k === 'A') { label('old dove.js (for comparison):', 24, y0 + 190, 15, 'left', '#6a5848'); at(150, y0 + 318, 0.62, () => OLD.dove.draw(g, { t: 0 })); }
+  });
+}
+function moon(x, y) { pool(g, x, y, 40, 40, '#f8eec8', 0.25); g.save(); g.fillStyle = '#f6ecc8'; g.beginPath(); g.arc(x, y, 18, 0, 7); g.fill(); g.fillStyle = '#2c3554'; g.beginPath(); g.arc(x + 8, y - 5, 15, 0, 7); g.fill(); g.restore();
+  for (const [sx, sy] of [[-140, 20], [-60, 60], [-200, 80]]) { g.save(); g.fillStyle = 'rgba(248,240,210,0.8)'; g.beginPath(); g.arc(x + sx, y + sy, 2, 0, 7); g.fill(); g.restore(); } }
+function pipSheet() {
+  rows('Pip the ant (the ant3 rig with a new `look`): three options  ·  standing, marching to the stream, waving', PIP, (k, O, y0) => {
+    const ant = ANTS[k], S = 0.86, gy = y0 + 296;
+    box(320, y0 + 10, 420, 315, () => { bank(320, y0 + 10, 420, 315, gy); at(530, gy, S, () => { ant.shadow(g, {}); ant.draw(g, { t: 0.3, noBlink: true, life: 0 }); }); }, DAY);
+    box(750, y0 + 10, 560, 315, () => { bank(750, y0 + 10, 560, 315, gy);
+      [0.12, 0.37, 0.62].forEach((w, j) => at(1170 - j * 175, gy, S * 0.7, () => { ant.shadow(g, {}); ant.draw(g, { t: 0.3 + j * 0.2, noBlink: true, life: 0, walk: w, walkAmt: 1 }); })); }, DAY);
+    box(1320, y0 + 10, 580, 315, () => { bank(1320, y0 + 10, 580, 315, gy); at(1530, gy, S, () => { ant.shadow(g, {}); ant.draw(g, { t: 0.42, noBlink: true, life: 0, wave: 1, happy: 0.6, mouth: 0.5 }); });
+      at(1760, gy, S * 0.8, () => { g.scale(-1, 1); ant.shadow(g, {}); ant.draw(g, { t: 0.2, noBlink: true, life: 0, turn: 0.5, smile: 0.9 }); }); }, DAY);
+    if (k === 'A') ['standing', 'marching down to the water (three steps)', 'waving  ·  and front-on'].forEach((s, j) => label(s, [530, 1030, 1610][j], y0 + 318, 17));
+    if (k === 'A') { label('NOT this: The Ant and the Grasshopper\'s ant', 24, y0 + 165, 15, 'left', '#6a5848'); at(150, y0 + 318, 0.55, () => OLD.ant.draw(g, { t: 0.3, noBlink: true, life: 0 })); }
+  });
+}
+// the butterfly-type net Rufus carries: a long stick, a round hoop and a soft mesh bag (local units at the fox's scale)
+function net(x0, y0, x1, y1, r = 46) {
+  const a = Math.atan2(y1 - y0, x1 - x0), hx = x1 + Math.cos(a) * r, hy = y1 + Math.sin(a) * r;
+  // the mesh bag hanging from the hoop
+  const bag = smooth([[hx - r, hy], [hx - r * 0.7, hy + r * 1.1], [hx + r * 0.1, hy + r * 1.7], [hx + r * 0.6, hy + r * 0.9], [hx + r, hy]]);
+  g.save(); path(g, bag); g.fillStyle = 'rgba(250,246,236,0.55)'; g.fill(); g.clip();
+  for (let k = -6; k <= 6; k++) { penLine(g, [[hx + k * 12 - 30, hy - 10], [hx + k * 12 + 30, hy + r * 2]], { color: '#8a7a6a', w: 1, alpha: 0.5 }); penLine(g, [[hx + k * 12 + 30, hy - 10], [hx + k * 12 - 30, hy + r * 2]], { color: '#8a7a6a', w: 1, alpha: 0.5 }); }
+  g.restore(); penLine(g, bag, { closed: true, color: '#6a5a4a', w: 1.6, alpha: 0.7 });
+  penLine(g, [[x0, y0], [x1, y1]], { color: INK, w: 9, alpha: 0.85 }); penLine(g, [[x0, y0], [x1, y1]], { color: '#a07848', w: 6 });
+  g.save(); g.strokeStyle = INK; g.lineWidth = 7; g.beginPath(); g.ellipse(hx, hy, r, r * 0.32, 0, 0, 7); g.stroke(); g.strokeStyle = '#8a6a40'; g.lineWidth = 4; g.stroke(); g.restore();
+}
+function stream(y0, y1) {
+  form(g, smooth([[-20, y0 + 10], [600, y0 - 6], [1300, y0 + 8], [1940, y0 - 4], [1940, y1], [-20, y1]]), '#8ab4c8', { base: '#a8c8d8', sh: 0.2, inkA: 0.35, seed: 31 });
+  for (let k = 0; k < 26; k++) { const x = (k * 233) % 1900, y = y0 + 20 + ((k * 37) % (y1 - y0 - 30)); penLine(g, [[x, y], [x + 30, y - 3], [x + 60, y]], { color: '#f4f8fa', w: 2, alpha: 0.6 }); }
+}
+const FOXST = { t: 0.4, noBlink: true, life: 0, smile: 0.5, lookUp: 0.6, headTilt: 0.15 };
+function drawRufus(S) { // the fox (drawn smaller to read as young), standing, carrying his net by the handle in his mouth
+  const m = FOX.mouthAt(() => FOXST, 0), a = -0.62, L0 = 60, L1 = 150;
+  FOX.shadow(g, FOXST);
+  FOX.drawAt(g, () => FOXST, 0);
+  net(m.x + 16, m.y + 10, m.x - Math.cos(-a) * L1, m.y + Math.sin(a) * L1);   // the handle's end just in the corner of his mouth
+}
+function scaleSheet() {
+  DAY(0, 0, 1920, 1080);
+  hills(0, 0, 1920, 760, 0.7);
+  stream(600, 760);
+  const gy = 900;
+  bank(0, 740, 1920, 340, 790);
+  // true story scale: Rufus (young fox) at 0.72, Dulcie at 0.9 x his scale (as crow3 is to fox3, a touch bigger: he is young), Pip ~1/30 of the dove
+  const SF = 0.72, SD = SF * 0.92, SA = 0.0185;
+  at(1250, gy, SF, () => drawRufus(SF));
+  at(560, gy, SD, () => { shadow(0, 0, 70); drawDove(g, DOVE.A, { pose: 'perch' }, 2); }, -1);
+  const pip = ANTS.A, ax = FOX.pawsAt(() => FOXST, 0, { x: 1250, y: gy, scale: SF, face: 1 })[3].x - 48;
+  at(ax, gy, SA, () => pip.draw(g, { t: 0.3, noBlink: true, life: 0, walk: 0.2, walkAmt: 1 }), -1);
+  // a storybook 'cheat' next to it, x3
+  at(ax - 330, gy, SA * 3, () => pip.draw(g, { t: 0.3, noBlink: true, life: 0, walk: 0.2, walkAmt: 1 }), -1);
+  g.save(); g.strokeStyle = 'rgba(180,60,40,0.8)'; g.lineWidth = 2.5; g.beginPath(); g.arc(ax, gy - 3, 16, 0, 7); g.stroke(); g.beginPath(); g.arc(ax - 330, gy - 6, 22, 0, 7); g.stroke(); g.restore();
+  label('Pip, true scale', ax - 40, gy + 50, 20); label('Pip, a 3x storybook cheat', ax - 330, gy + 50, 20);
+  label('Dulcie (dove A)', 560, gy + 50, 22); label('Rufus (fox3, young: drawn smaller), with his net', 1420, gy + 50, 22);
+  // the macro inset: the fox's toe and Pip at the same ratio, magnified
+  const IX = 1290, IY = 40, IW = 600, IH = 420, K = 10;
+  const pawL = FOX.pawsAt(() => FOXST, 0)[3];
+  box(IX, IY, IW, IH, () => {
+    DAY(IX, IY, IW, IH); const gy2 = IY + IH - 70; bank(IX, IY, IW, IH, gy2 - 4);
+    at(IX + IW * 0.72 - pawL.x * SF * K, gy2, SF * K, () => { FOXM.shadow(g, FOXST); FOXM.drawAt(g, () => FOXST, 0); });
+    at(IX + 170, gy2, SA * K, () => { pip.shadow(g, {}); pip.draw(g, { t: 0.3, noBlink: true, life: 0, walk: 0.2, walkAmt: 1 }); }, -1);
+  }, null, 0.6);
+  label('macro: Pip beside Rufus\'s toe (same ratio, x' + K + ')', IX + IW / 2, IY + IH + 30, 20);
+  g.save(); g.fillStyle = 'rgba(251,244,230,0.85)'; g.fillRect(0, 1010, 1920, 70); g.restore();
+  label('Scale on the stream bank (true story ratio)  ·  Rufus about ' + Math.round(430 * SF * 0.95) + ' px to his ears, Dulcie about ' + Math.round(150 * SD) + ' px, Pip about ' + Math.round(217 * SA) + ' px: she can only be read in close-ups (the inset) or with a 3x storybook cheat', 960, 1052, 21);
+}
+function hills(x, y, w, h, t = 0.66) {
+  form(g, smooth([[x - 20, y + h + 20], [x - 20, y + h * t], [x + w * 0.3, y + h * (t - 0.04)], [x + w * 0.62, y + h * (t + 0.03)], [x + w + 20, y + h * (t - 0.03)], [x + w + 20, y + h + 20]]), '#8a9a6a', { base: '#9aa878', sh: 0.2, inkA: 0.5, seed: 3 });
+}
+window.FABLE = {
+  setup: async () => {
+    if (SHEET === 'dove') OLD.dove = makeDove(1.5);
+    if (SHEET === 'pip') { OLD.ant = makeAnt3(1.5); for (const k of KEYS) ANTS[k] = makeAnt3(2, 11, { look: PIP[k].look }); }
+    if (SHEET === 'scale') { FOX = makeFox3(2); FOXM = makeFox3(7); for (const k of KEYS) ANTS[k] = makeAnt3(2, 11, { look: PIP[k].look }); }
+  },
+  frame: () => { g.drawImage(PAPER, 0, 0); ({ dove: doveSheet, pip: pipSheet, scale: scaleSheet })[SHEET](); },
+};
+const PAPER = paper();
+</script></body></html>
