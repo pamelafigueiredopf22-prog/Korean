@@ -28,7 +28,7 @@ function rig(R, g, t, x, y, s, st = {}, o = {}) {
 const ant = (g, t, x, y, s, st, o = {}) => rig(ANT, g, t, x, y, s, st, o);
 const dove = (g, t, x, y, s, st, o = {}) => rig(DOVE, g, t, x, y, s, st, { shadow: false, ...o });
 const fox = (g, t, x, y, s, st, o = {}) => rig(FOX, g, t, x, y, s, st, o);
-const nestDove = (g, t, N, st) => { if (!SHOW) return; drawNest(g, 'back', N.x, N.y, N.s); dove(g, t, N.x, N.y, N.s, { nest: 1, ...st }); drawNest(g, 'front', N.x, N.y, N.s); };
+const nestDove = (g, t, N, st) => { if (!SHOW) return; SC.nestBowl(g, 'back', N.x, N.y, N.s); dove(g, t, N.x, N.y, N.s, { nest: 1, ...st }); SC.nestBowl(g, 'front', N.x, N.y, N.s); };
 // ---------------------------------------------------------------- 1. the stream (wide)
 const St = SC.STREAM;
 const onBranch = (g, t, st = {}) => dove(g, t, St.dove.x, St.dove.y, St.dove.s, { face: St.dove.face, ...st });
@@ -52,11 +52,10 @@ seg('hero 1: Pip leaning over the edge of the pebble', 'edge', 'bright', (g, t) 
 seg('hero 2: bobbing in the water, the leaf comes down', 'edge', 'bright', (g, t) => SC.drawEdge(g, t, V(Ed.view.swim), 'bright', { actors: (g) => swimmer(g, t, Ed.swim.x), onWater: (g) => leafOn(g, t, Ed.leafLand.x) }), true);
 // ---------------------------------------------------------------- 3. the meadow (ant scale)
 const Me = SC.MEADOW;
-const bigFox = (g, t, st) => { if (!SHOW) return; const pose = () => ({ t, life: 1, ...st }), R = Me.foxRoot(BIGFOX, pose, t, -1); g.save(); g.translate(R.x, R.y); g.scale(-Me.foxS, Me.foxS); BIGFOX.shadow(g, pose()); BIGFOX.draw(g, pose()); g.restore();
-  const P = BIGFOX.pawsAt(pose, t, { x: R.x, y: R.y, scale: Me.foxS, face: -1 }); return P; };
+const bigFox = (g, t, st = {}) => { if (SHOW) SC.drawFoxPaw(g, t, st); };
 seg('bright: Pip runs through the clover toward a fox paw', 'meadow', 'bright', (g, t) => SC.drawMeadow(g, t, view(960, 540, 1), 'bright', { actors: (g) => { bigFox(g, t, {}); ant(g, t, 1640, Me.groundY(1180), Me.s, { walk: t * 1.6, walkAmt: 1, run: 1 }); } }));
-seg('golden: Pip pinches the toe', 'meadow', 'golden', (g, t) => SC.drawMeadow(g, t, view(960, 540, 1), 'golden', { actors: (g) => { const P = bigFox(g, t, {}); const toe = P[3]; ant(g, t, toe.x + Me.toeOff.dx, toe.y + Me.toeOff.dy, Me.s, { pinch: 1 }, { shadow: false }); } }));
-seg('hero 5: running through clover toward the paw', 'meadow', 'bright', (g, t) => SC.drawMeadow(g, t, V(Me.view.run), 'bright', { actors: (g) => { bigFox(g, t, {}); ant(g, t, 1560, Me.groundY(1560), Me.s, { walk: t * 1.6, walkAmt: 1, run: 1 }); } }), true);
+seg('golden: Pip pinches the toe', 'meadow', 'golden', (g, t) => SC.drawMeadow(g, t, view(960, 540, 1), 'golden', { actors: (g) => { bigFox(g, t, {}); const toe = Me.toes[2]; ant(g, t, toe.x, toe.y, Me.s, { pinch: 1 }, { shadow: false }); } }));
+seg('hero 5: running through clover toward the paw', 'meadow', 'bright', (g, t) => SC.drawMeadow(g, t, V(Me.view.run), 'bright', { actors: (g) => { bigFox(g, t, {}); ant(g, t, 900, Me.groundY(900), Me.s, { walk: t * 1.6, walkAmt: 1, run: 1 }); } }), true);
 // ---------------------------------------------------------------- 4. home
 const Ho = SC.HOME;
 seg('evening: home, the honey cake on the table', 'home', 'evening', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'evening', { actors: (g) => { if (!SHOW) return; drawAntBed(g, 'back', Ho.bed.x, Ho.bed.y, Ho.bed.s); drawAntBed(g, 'front', Ho.bed.x, Ho.bed.y, Ho.bed.s); ant(g, t, Ho.stand.x, Ho.stand.y, Ho.s, { kind: 1 }); } }));
@@ -66,6 +65,7 @@ const Ne = SC.NEST;
 seg('sunset: Dulcie in her nest', 'nest', 'sunset', (g, t) => SC.drawNest(g, t, view(960, 540, 1), 'sunset', { actors: (g) => nestDove(g, t, Ne.nest, { coo: 1 }) }));
 seg('night: asleep under the moon', 'nest', 'night', (g, t) => SC.drawNest(g, t, view(960, 540, 1), 'night', { actors: (g) => nestDove(g, t, Ne.nest, { sleep: 1 }) }));
 seg('hero 6: the sunset nest', 'nest', 'sunset', (g, t) => SC.drawNest(g, t, V(Ne.view.nest), 'sunset', { actors: (g) => nestDove(g, t, Ne.nest, { coo: 1, kind: 0.5 }) }), true);
+seg('hero 6b: asleep in the nest at night', 'nest', 'night', (g, t) => SC.drawNest(g, t, V(Ne.view.nest), 'night', { actors: (g) => nestDove(g, t, Ne.nest, { sleep: 1 }) }), true);
 // ---------------------------------------------------------------- dispatch
 window.SEGS = SEGS;
 function draw(g, t) {
@@ -80,7 +80,6 @@ window.FABLE = {
   async setup(tl) {
     S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
     ANT = makeAnt3(2, 11, { look: PIP }); DOVE = makeDove3(2, 4); FOX = makeFox3(1.5, 5);
-    if (SEGS.some((s) => s[1] === 'meadow')) BIGFOX = makeFox3(4, 5);
     const t0 = performance.now();
     for (const [, set, , mood] of SEGS) SC.layersFor(set, mood);
     console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))), 'segments', SEGS.length);

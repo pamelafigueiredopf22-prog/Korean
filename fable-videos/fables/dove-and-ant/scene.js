@@ -30,8 +30,8 @@
 //    Live: water glints and ripples drifting DOWNSTREAM (to the RIGHT, STREAM.drift = 1), bees, butterflies, drifting
 //    dandelion seeds, sun motes (day); fireflies (night).
 //    STREAM spots: dove {x, y, s, face} (on the low branch, facing RIGHT toward the water: dove3 face -1), pluck {x, y}
-//    (the leafy twig in front of her: aimX/aimY target), nest {x, y, s} (drawNest back, the dove with nest: 1, drawNest
-//    front, all at this root and scale), fox {x, y, s} (Rufus in the long grass, facing LEFT toward the tree),
+//    (the leafy twig in front of her: aimX/aimY target), nest {x, y, s} (nestBowl 'back', the dove with nest: 1,
+//    nestBowl 'front', all at this root and scale), fox {x, y, s} (Rufus in the long grass, facing LEFT toward the tree),
 //    foxPath(u) -> {x, y} (u 0 the right edge .. 1 just below the low branch), pebble {x, y} (Pip's pebble on the
 //    water's edge), leafLand {x, y} (where the leaf comes down on the water), bank {x, y} (where the leaf boat lands),
 //    lowBranchY(x) (the low branch's top at x), water {top(x), bot(x)} (the stream's banks), window {x, y, r}, door,
@@ -57,12 +57,13 @@
 // 3. MEADOW  meadowLayers / drawMeadow(g, t, c, mood, o)   moods 'bright' | 'golden'   (s3 macro)
 //    Low in the meadow grass: hazy giant blades and flower heads far off, clover umbrellas and daisies, a twig lying
 //    across the ground, Pip's running lane along the ground from the right toward Rufus's huge black-socked paws, which
-//    come down into the left of the frame (the fox rig at FOXS, his body out of frame above). Front layer: swaying
+//    come down into the left of the frame (drawFoxPaw: painted for this scale, his body out of frame above). Front layer: swaying
 //    corner blades and a low clover sprig she runs behind (drawn after the actors).
 //    MEADOW spots: s (Pip, 0.85), groundY(x), run {x0, x1} (her lane, right to left), twig {x0, x1, topY(x)} (hop it),
 //    paw {x, y} (where the fox's NEAR FORE paw is planted; he faces RIGHT, his body out of frame to the left and above),
-//    foxS (4.6: the fox's scale in this macro set), foxRoot(fox, poseFn, t, face) -> {x, y} (the root that plants that
-//    paw on `paw`), toeOff {dx, dy} (pawsAt()[3] + toeOff = the top of his toes: Pip climbs up and pinches there), view.{wide, run, toe}.
+//    toes[0..3] {x, y} (the tops of his four toes, left to right: Pip stands on one and pinches it), view.{wide, run, toe}.
+//    drawFoxPaw(g, t, { lift 0..1 (the 'ouch'), breath }) paints Rufus's belly fur, far leg and near leg + paw; call it
+//    in the actors hook (soft fur edges, a black sock, thin ink). foxS (4.6) is kept for anyone still using the rig.
 // 4. HOME    homeLayers / drawHome(g, t, c, mood, o)   moods 'evening' | 'night'   (s4, s5)
 //    Pip's snug house in the foot of the same tree, cut away like a storybook: the bark and the pale cut wood all round,
 //    inside a warm room of honey-coloured heartwood with growth rings: a round window on the left (the golden evening /
@@ -76,10 +77,12 @@
 //    High in the tree: a great limb from the left, Dulcie's nest in a fork on it, leaves above and around; the whole
 //    country far below (meadow, the stream's silver ribbon, the far hills). Sunset: pink and gold, homing birds;
 //    night: deep blue, the moon, stars, fireflies far below.
-//    NEST spots: nest {x, y, s} (drawNest back / dove3 nest: 1 / drawNest front at this root), perch {x, y, s, face}
+//    NEST spots: nest {x, y, s} (nestBowl back / dove3 nest: 1 / nestBowl front at this root), perch {x, y, s, face}
 //    (on the limb beside the nest), moon {x, y}, setSun {x, y}, view.{wide, nest}.
 // Night / evening grading: NIGHT_GRADE.{stream_golden, stream_night, edge_golden, meadow_golden, home_evening,
-// home_night, nest_sunset, nest_night}; the draw functions grade their actor hooks themselves.
+// home_night, nest_sunset, nest_night}; the draw functions grade their actor hooks themselves (gradeActors: night
+// specs carry `dim`, a filter that takes pale fur and feathers down to moonlit blue-grey before the tint).
+// nestBowl(g, 'back' | 'front', x, y, s): Dulcie's deep twig nest (use it in place of dove3's drawNest).
 // Exported ambient helpers: ripples (drifting water lines), streamSong (the stream's notes), moonPath, plus breeze,
 // glowFlies, sunMotes, softStars, drawMoon, flicker, butterflies, bees, dandelionSeeds re-exported.
 import { W, H, rng, canvas, pool, smooth, ellipse, rgba, shade, tint, mix, noise1, penLine, path, ink, hatch, clamp, lerp } from '../../engine/watercolor.js';
@@ -89,7 +92,6 @@ import * as LM from '../lion-and-mouse/scene.js';
 import * as FC from '../fox-and-crow/scene.js';
 import * as TH from '../tortoise-and-hare/scene.js';
 import * as AG from '../ant-and-grasshopper/scene.js';
-import { gradeActors } from '../town-and-country-mouse/scene.js';
 
 const { dwash: wash, brushW, stone, hlayer, drawH, breeze, sunMotes, flicker, glowFlies, hillLine, hillBand, roundTree } = LM;
 const { bough, leafClump, butterflies, bees, hedge } = FC;
@@ -98,7 +100,6 @@ const { blade, cloverBig, barkRound, mossPatch, groundIn } = AG;
 export { view, RES, breeze, glowFlies, sunMotes, softStars, drawMoon, flicker } from '../lion-and-mouse/scene.js';
 export { butterflies, bees } from '../fox-and-crow/scene.js';
 export { dandelionSeeds } from '../tortoise-and-hare/scene.js';
-export { gradeActors };
 const RES = LM.RES;
 const INKC = '#3a2c24';
 const TAU = Math.PI * 2;
@@ -168,14 +169,29 @@ function nightStars(g, t, c, L, m, o, R = 34) {
 // night / evening grades for the actor hooks ({ tint, lights: [[x, y, r, colour, a]] }, world coordinates)
 export const NIGHT_GRADE = {
   stream_golden: { tint: 'rgba(120,80,30,0.05)', lights: [[1580, 430, 1500, '#ffc878', 0.16]] },
-  stream_night: { tint: 'rgba(22,36,84,0.40)', lights: [[1500, 170, 1300, '#d4dcff', 0.14], [270, 800, 160, '#ffb060', 0.25]] },
+  stream_night: { dim: 'brightness(0.56) saturate(0.5)', tint: 'rgba(30,44,96,0.30)', lights: [[1500, 170, 1300, '#c8d4f4', 0.10], [270, 800, 160, '#ffb060', 0.25]] },
   edge_golden: { tint: 'rgba(120,80,30,0.05)', lights: [[1580, 430, 1500, '#ffc878', 0.18]] },
   meadow_golden: { tint: 'rgba(120,80,30,0.05)', lights: [[1580, 430, 1500, '#ffc878', 0.18]] },
   home_evening: { tint: 'rgba(110,60,20,0.07)', lights: [[1250, 700, 700, '#ffb060', 0.2]] },
   home_night: { tint: 'rgba(36,36,80,0.26)', lights: [[1250, 700, 700, '#ffa850', 0.32], [470, 520, 500, '#c8d4ff', 0.1]] },
   nest_sunset: { tint: 'rgba(120,60,50,0.08)', lights: [[1540, 640, 1300, '#ffb870', 0.26]] },
-  nest_night: { tint: 'rgba(22,36,84,0.40)', lights: [[1560, 190, 1300, '#d4dcff', 0.18]] },
+  nest_night: { dim: 'brightness(0.56) saturate(0.5)', tint: 'rgba(30,44,96,0.30)', lights: [[1560, 190, 1300, '#c8d4f4', 0.12]] },
 };
+// gradeActors(g, spec, fn): draw fn's actors off-screen, then (spec.dim: a CSS filter that darkens them first, so pale
+// fur and feathers really go down to moonlit blue-grey) tint them source-atop and add the soft lights; null = as is
+let GRC = null, GRT = null;
+export function gradeActors(g, spec, fn) {
+  if (!spec) { fn(g); return; }
+  const cv = g.canvas; if (!GRC || GRC.width !== cv.width || GRC.height !== cv.height) { GRC = canvas(cv.width, cv.height, false); GRT = canvas(cv.width, cv.height, false); }
+  const og = GRC.getContext('2d'); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, GRC.width, GRC.height); og.setTransform(g.getTransform());
+  fn(og);
+  if (spec.dim) { const tg = GRT.getContext('2d'); tg.setTransform(1, 0, 0, 1, 0, 0); tg.clearRect(0, 0, GRT.width, GRT.height); tg.filter = spec.dim; tg.drawImage(GRC, 0, 0); tg.filter = 'none';
+    og.save(); og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, GRC.width, GRC.height); og.drawImage(GRT, 0, 0); og.restore(); }
+  og.save(); og.globalCompositeOperation = 'source-atop'; og.fillStyle = spec.tint; og.fillRect(-6000, -4000, 14000, 10000);
+  for (const [x, y, r, col, a] of spec.lights || []) { const rg = og.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, rgba(col, a)); rg.addColorStop(0.5, rgba(col, a * 0.45)); rg.addColorStop(1, rgba(col, 0)); og.fillStyle = rg; og.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  og.restore();
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(GRC, 0, 0); g.restore();
+}
 const GR = (o, k) => (o.grade !== false ? NIGHT_GRADE[k] || null : null);
 
 // ================================================================ AMBIENT (functions of t, cheap)
@@ -291,8 +307,8 @@ const NESTAT = [690, 200];
 function leafSpray(g, pts, n, seed, cols, s = 1) {
   // leaves on short stalks along a twig, alternating sides (never a lollipop clump)
   const r = rng(seed), sp = smooth(pts, false, 6);
-  penLine(g, sp, { color: '#5a4a3a', w: 5 * s, alpha: 0.9, weight: (u) => 1 - u * 0.7 });
-  for (let k = 0; k < n; k++) { const u = 0.15 + 0.85 * k / n, i = Math.min(sp.length - 2, Math.floor(u * (sp.length - 1))), [x, y] = sp[i], [x2, y2] = sp[i + 1], a = Math.atan2(y2 - y, x2 - x) + (k % 2 ? 0.9 : -0.9) + r.gauss(0, 0.25), c = r.pick(cols);
+  penLine(g, sp, { color: '#5a4a3a', w: 4 * s, alpha: 0.85, weight: (u) => 1 - u * 0.75 });
+  for (let k = 0; k < n; k++) { if (r() < 0.38) continue; const u = clamp(0.2 + 0.8 * k / n + r.gauss(0, 0.04)), i = Math.min(sp.length - 2, Math.floor(u * (sp.length - 1))), [x, y] = sp[i], [x2, y2] = sp[i + 1], a = Math.atan2(y2 - y, x2 - x) + (r() < 0.5 ? 1 : -1) * r.range(0.35, 1.3) + r.gauss(0, 0.2), c = r.pick(cols);
     g.strokeStyle = rgba('#4a5a32', 0.7); g.lineWidth = 1.2 * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 6 * s, y + Math.sin(a) * 6 * s); g.stroke();
     FC.leaf(g, x + Math.cos(a) * 5 * s, y + Math.sin(a) * 5 * s, r.range(19, 27) * s, a, rgba(shade(c, r.range(0, 0.15)), 0.97), rgba(shade(c, 0.3), 0.85)); }
   const e = sp[sp.length - 1], q = sp[sp.length - 2]; FC.leaf(g, e[0], e[1], 20 * s, Math.atan2(e[1] - q[1], e[0] - q[0]), rgba(SP_LEAF[1], 0.97), rgba(shade(SP_LEAF[1], 0.22), 0.85));
@@ -574,11 +590,86 @@ export const MEADOW = {
   run: { x0: 1960, x1: 640 },
   twig: { x0: 1050, x1: 1440, topY: (x) => lineY(TWIG, x) - lerp(17, 11, clamp((x - 1040) / 410)) },
   paw: { x: 560, y: mGround(560) + 6 },
-  toeOff: { dx: 26 * FOXS, dy: -27 * FOXS },   // from the near fore paw's ground point (pawsAt()[3]) to the top of his toes
-  // the fox root that plants his near fore paw on MEADOW.paw (face: 1 facing left, -1 facing right)
-  foxRoot: (fox, poseFn, t, face = -1) => { const p = fox.pawsAt(poseFn, t, { x: 0, y: 0, scale: FOXS, face })[3]; return { x: MEADOW.paw.x - p.x, y: MEADOW.paw.y - p.y }; },
+  // the tops of his four toes (drawFoxPaw), left to right: stand Pip on one (root = her feet) to pinch it
+  get toes() { return TOES.map((T) => ({ x: T.cx, y: T.cy - T.ry + 3 })); },
   view: { wide: { cx: 960, cy: 540, z: 1 }, run: { cx: 1100, cy: 640, z: 1.3 }, toe: { cx: 560, cy: 640, z: 1.45 } },
 };
+// ---------------------------------------------------------------- Rufus at ant scale: his soft furry legs and paw
+// drawFoxPaw(g, t, o): painted for this scale (the fox3 rig's ink is far too heavy at 4.6x): his belly fur across the
+// top-left, the far foreleg in the shade behind, the near foreleg with a black sock fading up, planted on
+// MEADOW.paw, and four toes (MEADOW.toes[k] = the top of toe k, where Pip can stand). o.lift 0..1 lifts the near paw
+// (the 'ouch'); o.breath 0..1 (default 1) the belly's slow breathing. Draw it inside the actors hook.
+const PAW = { x: 560, g: mGround(560) + 6 };
+const TOES = [[-10, 38, 33], [56, 40, 35], [122, 38, 34], [180, 32, 29]].map(([dx, rx, ry]) => ({ cx: PAW.x + dx, cy: PAW.g - ry + 2, rx, ry }));
+const LEGL = [[360, -90], [372, 150], [394, 360], [418, 520], [432, 620], [424, 700], [412, 760]], LEGR = [[626, -90], [606, 40], [596, 250], [600, 450], [612, 600], [632, 700], [690, PAW.g - 96]];
+const LEG = smooth([...LEGL, [430, 806], [480, PAW.g + 2], [700, PAW.g + 2], [752, PAW.g - 30], [740, PAW.g - 70], ...LEGR.slice().reverse()], true, 4);
+const legCol = (y) => (y < 380 ? '#cf7a3c' : y > 640 ? '#2c221e' : mix('#cf7a3c', '#2c221e', ((y - 380) / 260) ** 1.2));
+function furFringe(g, pts, side, r, colAt, o = {}) {
+  // short tufts across a silhouette edge, combed downward (side: +1 outward to the right of travel, -1 left)
+  for (let i = 0; i < pts.length - 1; i++) { const [xa, ya] = pts[i], [xb, yb] = pts[i + 1], L = Math.hypot(xb - xa, yb - ya), nx = side * (yb - ya) / L, ny = -side * (xb - xa) / L;
+    for (let d = r.range(0, 6); d < L; d += r.range(0.6, 1.9) * (o.step ?? 6)) { const x0 = xa + (xb - xa) * d / L, y0 = ya + (yb - ya) * d / L, nT = 1 + Math.floor(r() * 3), big = r() < 0.18 ? 1.6 : 1;
+      for (let j = 0; j < nT; j++) { const x = x0 + r.gauss(0, 2), y = y0 + r.gauss(0, 2), len = r.range(o.len?.[0] ?? 8, o.len?.[1] ?? 18) * big * r.range(0.6, 1), sp = r.gauss(0, 0.35), c = colAt(y);
+        const ex = nx * Math.cos(sp) - ny * Math.sin(sp), ey = nx * Math.sin(sp) + ny * Math.cos(sp), cm = (o.comb ?? 0.6) * r.range(0.5, 1.3);
+        g.strokeStyle = rgba(r() < 0.5 ? shade(c, r.range(0, 0.2)) : tint(c, r.range(0, 0.2)), r.range(0.55, 0.9)); g.lineWidth = r.range(1.4, 3.4); g.lineCap = 'round'; g.beginPath(); g.moveTo(x - ex * r.range(3, 9), y - ey * r.range(3, 9));
+        g.quadraticCurveTo(x + ex * len * 0.5, y + ey * len * 0.5 + len * cm * 0.3, x + ex * len * 0.75, y + ey * len * 0.75 + len * cm); g.stroke(); } } }
+}
+function furStrokes(g, sh, box, r, colAt, n, o = {}) {
+  g.save(); path(g, sh); g.clip(); const [x0, y0, x1, y1] = box;
+  for (let k = 0; k < n; k++) { const x = r.range(x0, x1), y = r.range(y0, y1), len = r.range(10, 26), a = Math.PI / 2 + r.gauss(o.lean ?? 0.15, 0.25), c = colAt(y);
+    g.strokeStyle = rgba(r() < 0.5 ? shade(c, 0.25) : tint(c, 0.25), r.range(0.15, 0.35)); g.lineWidth = r.range(1.5, 3); g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); g.stroke(); }
+  g.restore();
+}
+function paintLeg(g, r, far) {
+  const box = [360, -100, 770, PAW.g + 4];
+  // the column: orange fur, a soft black sock coming up from the paw, round (shaded both sides, lit right of centre)
+  const lg = g.createLinearGradient(0, 360, 0, 660); lg.addColorStop(0, '#cf7a3c'); lg.addColorStop(0.4, '#8a4e32'); lg.addColorStop(0.75, '#3e2c24'); lg.addColorStop(1, '#2c221e');
+  g.fillStyle = lg; path(g, LEG); g.fill();
+  g.save(); path(g, LEG); g.clip();
+  const hg = g.createLinearGradient(380, 0, 700, 0); hg.addColorStop(0, 'rgba(40,20,10,0.4)'); hg.addColorStop(0.55, 'rgba(255,220,170,0.12)'); hg.addColorStop(0.8, 'rgba(255,220,170,0.04)'); hg.addColorStop(1, 'rgba(40,20,10,0.32)');
+  g.fillStyle = hg; g.fillRect(360, -100, 420, 1000);
+  pool(g, 500, 120, 60, 200, '#f0a868', 0.2); pool(g, 560, 700, 120, 60, '#4a3a34', 0.4);
+  g.restore();
+  furStrokes(g, LEG, box, r, legCol, 1400);
+  // the paw: toes from the front, each with a little crease, a lighter top, a pad peeping underneath and a small claw
+  for (const T of TOES) {
+    g.fillStyle = '#2e2420'; g.beginPath(); g.ellipse(T.cx, T.cy, T.rx, T.ry, 0, 0, TAU); g.fill();
+    pool(g, T.cx - T.rx * 0.1, T.cy - T.ry * 0.45, T.rx * 0.7, T.ry * 0.35, '#5a4c46', 0.55);
+    g.fillStyle = rgba('#8a6a66', 0.75); g.beginPath(); g.ellipse(T.cx + 2, T.cy + T.ry * 0.78, T.rx * 0.62, T.ry * 0.22, 0, 0, TAU); g.fill();
+    g.strokeStyle = rgba('#e8dccc', 0.75); g.lineWidth = 2.2; g.beginPath(); g.moveTo(T.cx + T.rx * 0.55, T.cy + T.ry * 0.5); g.quadraticCurveTo(T.cx + T.rx * 0.95, T.cy + T.ry * 0.7, T.cx + T.rx * 1.05, T.cy + T.ry * 0.98); g.stroke();
+    penLine(g, [[T.cx - T.rx * 0.7, T.cy - T.ry * 0.75], [T.cx - T.rx * 0.98, T.cy], [T.cx - T.rx * 0.7, T.cy + T.ry * 0.75]], { color: '#140c0a', w: 1.6, alpha: 0.7, seed: Math.round(T.cx) });
+    pool(g, T.cx + T.rx * 0.2, T.cy - T.ry * 0.55, T.rx * 0.45, T.ry * 0.2, '#8a7068', 0.45);
+    furFringe(g, [[T.cx - T.rx * 0.9, T.cy - T.ry * 0.5], [T.cx, T.cy - T.ry * 1.02], [T.cx + T.rx * 0.9, T.cy - T.ry * 0.5]], -1, r, () => '#3a2e2a', { len: [4, 9], step: 5, comb: 0.2 }); }
+  // fur edges up both sides (the silhouette is fur, not a line), and a whisper-thin ink
+  const left = LEGL, right = LEGR;
+  furFringe(g, left, 1, r, legCol, { len: [8, 20] }); furFringe(g, right, -1, r, legCol, { len: [8, 18] });
+  g.save(); g.globalAlpha = 0.35; penLine(g, left, { color: INKC, w: 1.2, alpha: 0.6, seed: 7201 }); penLine(g, right, { color: INKC, w: 1.2, alpha: 0.6, seed: 7202 }); g.restore();
+  if (far) { g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(120,110,110,0.28)'; g.fillRect(300, -200, 600, 1300); g.restore(); }
+}
+const BELLY = smooth([[-M - 60, -MY - 60], [900, -MY - 60], [880, -20], [800, 60], [660, 118], [470, 140], [260, 128], [60, 100], [-M - 60, 70]], true, 4);
+function paintBelly(g, r) {
+  const bg = g.createLinearGradient(0, -MY, 0, 140); bg.addColorStop(0, '#c4703a'); bg.addColorStop(0.6, '#d88a4c'); bg.addColorStop(0.88, '#f0d0a8'); bg.addColorStop(1, '#f6e2c4');
+  g.fillStyle = bg; path(g, BELLY); g.fill();
+  g.save(); path(g, BELLY); g.clip(); pool(g, 300, -20, 500, 70, '#a85a2e', 0.3); pool(g, 520, 90, 300, 40, '#fff2dc', 0.35); g.restore();
+  furStrokes(g, BELLY, [-M - 40, -MY - 40, 900, 150], r, (y) => (y > 70 ? '#f0d4b0' : '#cf7a3c'), 1100, { lean: -0.2 });
+  const edge = [[-M - 60, 70], [60, 100], [260, 128], [470, 140], [660, 118], [800, 60], [880, -20], [900, -MY - 60]];
+  furFringe(g, edge, -1, r, (y) => '#f4dcc0', { len: [10, 24], step: 5, comb: 0.5 });
+}
+let FPAW = null;
+function foxPawSprites() {
+  if (FPAW) return FPAW; const r = rng(7200);
+  FPAW = { far: spriteOf([340, -110, 790, PAW.g + 20], (g) => paintLeg(g, r, true)), near: spriteOf([340, -110, 790, PAW.g + 20], (g) => paintLeg(g, r, false)),
+    belly: spriteOf([-M - 70, -MY - 70, 960, 190], (g) => paintBelly(g, r)) };
+  return FPAW;
+}
+export function drawFoxPaw(g, t, o = {}) {
+  const S = foxPawSprites(), lift = clamp(o.lift || 0), br = (o.breath ?? 1) * 3 * Math.sin(t * 1.1);
+  g.save(); g.translate(-340, -26); g.globalAlpha = 0.95; drawS(g, S.far); g.restore();
+  g.save(); g.globalCompositeOperation = 'multiply'; g.filter = `blur(${8 * RES}px)`; g.fillStyle = 'rgba(60,70,40,0.45)'; g.beginPath(); g.ellipse(PAW.x + 70, PAW.g, 240 - 80 * lift, 18, 0, 0, TAU); g.fill(); g.restore();
+  g.save(); g.translate(0, -70 * ease01(lift)); drawS(g, S.near); g.restore();
+  g.save(); g.translate(0, br); drawS(g, S.belly); g.restore();
+}
+const ease01 = (u) => u * u * (3 - 2 * u);
+
 function meadowBack(g, m) {
   const r = rng(5001), hz = '#dfe8d8';
   const fl = []; for (let x = -M - 40; x <= W + M + 40; x += 40) fl.push([x, 640 + 14 * Math.sin(x * 0.006)]);
@@ -639,7 +730,7 @@ export function drawMeadow(g, t, c, mood = 'bright', o = {}) {
   gradeActors(g, G, (gg) => { if (o.behind) o.behind(gg); if (o.actors) o.actors(gg); });
   g.drawImage(L.front, -M, -MY, LW, LH);
   L.blades.forEach((b, i) => drawSway(g, b.S, b.x, b.y, swayA(t, i * 1.7, 0.9, o.windAmt ?? null)));
-  if (amb) { butterflies(g, t, 2, { x0: 300, x1: 1750, y0: 160, y1: 520 }, 5601, 1, 2.6); bees(g, t, [[1700, 520], [1250, 380]], 70, 5602, 1, 2.4);
+  if (amb) { butterflies(g, t, 2, { x0: 980, x1: 1750, y0: 180, y1: 520 }, 5601, 1, 2.6); bees(g, t, [[1700, 520], [1250, 380]], 70, 5602, 1, 2.4);
     sunMotes(g, t, m.kind === 'gold' ? 36 : 20, { x0: 100, x1: 1800, y0: 200, y1: 840 }, 5603, 0.9); dandelionSeeds(g, t, 3, { x0: 0, x1: 1900, y0: 200, y1: 700 }, 5604, 0.7); }
   if (o.after) o.after(g);
 }
@@ -776,6 +867,64 @@ export function drawHome(g, t, c, mood = 'evening', o = {}) {
   if (o.after) o.after(g);
 }
 
+// ---------------------------------------------------------------- Dulcie's nest: a deep cosy bowl of twigs
+// nestBowl(g, 'back' | 'front', x, y, s): the same root and scale as dove3 (draw 'back', the dove with nest: 1, then
+// 'front'). The front rim stands up to her wing line, so she sits IN it; twig ends and two feathers stick out.
+const NBK = 4, NB_BOX = [-170, -120, 190, 70];
+const NB_BACK = smooth([[-124, -40], [-112, -66], [-70, -82], [0, -90], [70, -86], [122, -70], [146, -46], [110, -48], [20, -56], [-80, -50]], true, 4);
+const NB_FRONT = smooth([[-138, -38], [-122, -56], [-76, -62], [-16, -57], [44, -62], [108, -60], [146, -48], [152, -28], [134, 2], [92, 28], [30, 40], [-34, 38], [-94, 24], [-128, -2]], true, 4);
+const NB_TW = ['#5a3e26', '#6e4c2e', '#7c5836', '#8a6640', '#4a321e'], NB_LIT = ['#a07a50', '#b48c5e', '#c49c6c', '#94704a'];
+function nbTwig(g, x, y, L, a, bend, col, w, alpha) {
+  const dx = Math.cos(a) * L / 2, dy = Math.sin(a) * L / 2, nx = -Math.sin(a) * bend, ny = Math.cos(a) * bend;
+  g.strokeStyle = rgba(col, alpha); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - dx, y - dy); g.quadraticCurveTo(x + nx, y + ny, x + dx, y + dy); g.stroke();
+  if (L > 40 && w > 2) { g.lineWidth = w * 0.5; g.beginPath(); g.moveTo(x + dx * 0.4, y + dy * 0.4); g.lineTo(x + dx * 0.4 + Math.cos(a - 0.6) * L * 0.25, y + dy * 0.4 + Math.sin(a - 0.6) * L * 0.25); g.stroke(); }
+}
+function nbFeather(g, x, y, a, L, col = '#f2ece4') {
+  g.save(); g.translate(x, y); g.rotate(a);
+  g.fillStyle = rgba(col, 0.95); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.35, -L * 0.22, L, -L * 0.04); g.quadraticCurveTo(L * 0.45, L * 0.2, 0, 0); g.fill();
+  pool(g, L * 0.3, 0, L * 0.25, L * 0.08, '#c8bcc0', 0.4);
+  g.strokeStyle = rgba('#9a8a84', 0.8); g.lineWidth = 1; g.beginPath(); g.moveTo(-L * 0.12, 0.5); g.quadraticCurveTo(L * 0.5, 0, L * 0.98, -L * 0.04); g.stroke(); g.restore();
+}
+function nbPaint(part) {
+  const [x0, y0, x1, y1] = NB_BOX, c = canvas((x1 - x0) * NBK, (y1 - y0) * NBK, false), g = c.getContext('2d');
+  g.setTransform(NBK, 0, 0, NBK, -x0 * NBK, -y0 * NBK);
+  const r = rng(part === 'back' ? 7101 : 7102), sh = part === 'back' ? NB_BACK : NB_FRONT;
+  if (part === 'back') {
+    solid(g, sh, '#5a3e26', 7103, { base: '#4a321e' });
+    g.save(); path(g, sh); g.clip(); pool(g, 10, -52, 120, 16, '#26160c', 0.55);
+    for (let k = 0; k < 90; k++) { const x = r.range(-125, 145), y = r.range(-90, -44); nbTwig(g, x, y, r.range(20, 50), r.gauss(0, 0.25) + (x - 10) * 0.002, r.gauss(0, 3), r.pick(NB_TW), r.range(1.6, 3), 0.8); }
+    for (let k = 0; k < 40; k++) { const x = r.range(-110, 135), y = -84 + Math.abs(x - 10) * 0.2 + r.range(-4, 6); nbTwig(g, x, y, r.range(26, 56), r.gauss(0, 0.2), r.gauss(0, 3), r.pick(NB_LIT), r.range(1.8, 3), 0.85); }
+    g.restore();
+    for (let k = 0; k < 8; k++) { const x = r.range(-100, 125), y = -84 + Math.abs(x - 10) * 0.2; nbTwig(g, x, y - 4, r.range(30, 50), -0.2 + r.gauss(0, 0.5), r.gauss(0, 4), r.pick(NB_TW), 2, 0.75); }
+  } else {
+    solid(g, sh, '#6e4c2e', 7104, { base: '#5a3e26' });
+    g.save(); path(g, sh); g.clip();
+    pool(g, 0, 40, 160, 30, '#2e1c10', 0.5); pool(g, -120, 0, 40, 50, '#2e1c10', 0.3);
+    // the woven body of the bowl: twigs following its curve, darker toward the bottom
+    for (let k = 0; k < 260; k++) { const x = r.range(-140, 152), y = r.range(-56, 40), u = clamp((y + 56) / 96);
+      nbTwig(g, x, y, r.range(22, 62), r.gauss(0, 0.22) + (x - 6) * 0.0022 * (y + 20) * 0.04, r.gauss(0, 4), u > 0.55 ? r.pick(NB_TW.slice(0, 2).concat(['#4a321e'])) : r.pick(NB_TW), r.range(1.6, 3.4), 0.85); }
+    // the rim: a thick roll of lighter twigs catching the light, and a little moss and straw
+    for (let k = 0; k < 110; k++) { const x = r.range(-132, 148), y = -58 + Math.abs(x - 6) * 0.05 + r.range(-2, 16); nbTwig(g, x, y, r.range(24, 60), r.gauss(0, 0.16), r.gauss(0, 3), r.pick(NB_LIT), r.range(1.8, 3.2), 0.9); }
+    for (let k = 0; k < 8; k++) pool(g, r.range(-120, 130), r.range(-50, 20), r.range(8, 16), r.range(4, 7), r.pick(['#7a8a4a', '#8a9a56']), 0.55);
+    for (let k = 0; k < 10; k++) nbTwig(g, r.range(-120, 130), r.range(-52, 10), r.range(30, 60), r.gauss(0, 0.3), r.gauss(0, 5), '#d8c08a', 1.4, 0.8);
+    pool(g, 20, -50, 150, 8, '#e8c890', 0.2);
+    g.restore();
+    // twig ends poking out past the silhouette, and two soft feathers tucked into the rim
+    for (let k = 0; k < 18; k++) { const side = k % 2 ? 1 : -1, x = side > 0 ? r.range(118, 150) : r.range(-140, -108), y = r.range(-56, 10);
+      nbTwig(g, x + side * 14, y, r.range(30, 52), side * r.range(0.1, 0.6) * (y < -20 ? -1 : 1) + (side < 0 ? Math.PI : 0), r.gauss(0, 4), r.pick(NB_TW), r.range(1.6, 2.6), 0.85); }
+    for (let k = 0; k < 7; k++) { const x = r.range(-90, 100); nbTwig(g, x, 30 + r.range(0, 10) - Math.abs(x) * 0.08, r.range(34, 50), r.gauss(0.3, 0.3), r.gauss(0, 4), '#4a321e', 2, 0.8); }
+    nbFeather(g, -118, -50, -2.5, 40); nbFeather(g, 136, -44, -0.5, 32, '#e8dcd8');
+    g.save(); g.globalAlpha = 0.45; outline(g, sh, { w: 1.2, a: 0.5, seed: 7105 }); g.restore();
+  }
+  grain(c, 0.15, 7106);
+  return c;
+}
+const NBC = {};
+export function nestBowl(g, part, x = 0, y = 0, s = 1) {
+  const c = NBC[part] || (NBC[part] = nbPaint(part)), [x0, y0, x1, y1] = NB_BOX;
+  g.save(); g.translate(x, y); g.scale(s, s); g.drawImage(c, x0, y0, x1 - x0, y1 - y0); g.restore();
+}
+
 // ================================================================ 5. NEST (high in the tree)
 const LIMB = [[-160, 830], [120, 770], [420, 712], [700, 672], [960, 650], [1220, 618], [1480, 568], [1700, 526], [1860, 500]];
 const limbW = (x) => lerp(150, 22, clamp((x + 160) / 2020));
@@ -804,7 +953,7 @@ function nestBelow(g) {
     for (let x2 = -M; x2 < W + M; x2 += r.range(6, 22)) { if (noise1(x2 * 0.004 + y0, 8030) < 0.32) continue; const sz = (5 + hgt * 0.06) * r.range(0.6, 1.5); g.fillStyle = rgba(r.pick(['#5e7a44', '#6a8a4a', '#54703e', '#7a9450']), 0.8); g.beginPath(); g.ellipse(x2, y0 + r.gauss(0, 2) - sz * 0.3, sz, sz * r.range(0.5, 0.8), 0, 0, TAU); g.fill(); }
     for (let i = 0; i < 3; i++) roundTree(g, r.range(-M, W + M), y0 + 4, 7 + hgt * 0.18, 8040 + i + y0, { inkA: 0.3, tall: 0.9 }); }
   const st = smooth([[-M - 40, 980], [260, 930], [560, 950], [860, 880], [1160, 830], [1460, 760], [1760, 720], [W + M + 40, 700]], false, 8);
-  penLine(g, st, { color: '#6a8a5a', w: 30, alpha: 0.6, seed: 8006 }); penLine(g, st, { color: '#cfe2ee', w: 20, alpha: 0.95, seed: 8004 }); penLine(g, st, { color: '#f4faff', w: 6, alpha: 0.85, seed: 8005 });
+  penLine(g, st, { color: '#6a8a5a', w: 30, alpha: 0.6, seed: 8006 }); penLine(g, st, { color: '#a9bfc6', w: 18, alpha: 0.85, seed: 8004 }); penLine(g, st, { color: '#dce8ea', w: 4, alpha: 0.35, seed: 8005 });
 }
 const NCAN = [smooth([[-180, -80], [940, -80], [900, 40], [760, 140], [560, 190], [360, 300], [180, 420], [-180, 540]], true, 6), smooth([[1480, -80], [2040, -80], [2040, 600], [1900, 540], [1760, 420], [1620, 260], [1500, 110]], true, 6)];
 function nestTree(g) {
