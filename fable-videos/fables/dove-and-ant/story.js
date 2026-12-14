@@ -1,441 +1,481 @@
-// The Dove and the Ant: scenes, staging and timing.
-import { W, H, rng, canvas, pool, smooth, ellipse, sprite, drawSprite, noise1, rgba, shade, tint, mix, clamp, lerp, ease, span, granulate,
-  penLine, wash, glaze, ink, path, fluffy, hatch } from '../../engine/watercolor.js';
-import { M, MY, LW, LH, INK, layer, cam, fireflies, motes, nightGrade, sunlight, stars, moon, zzz, makeStage } from '../../engine/stage.js';
-import { makeDove } from '../../engine/characters/dove.js';
-import { makeAnt } from '../../engine/characters/insects.js';
-import { makeFox2 } from '../../engine/characters/fox2.js';
-import { MOOD, paintSky, paintLand, paintOak, reedSpots, drawReeds, DOOR, HOUSE_WIN } from './legacy.js';
-import { brushWash, flecks, grassFlicks } from '../north-wind-and-sun/legacy.js';
-import { net } from './props.js';
+// The Dove and the Ant: shots, camera, timing and acting (dove3 Dulcie, ant3 Pip with look PIP, fox3 Rufus at ~0.72) on
+// the painted sets of scene.js (STREAM wide, EDGE and MEADOW at ant scale, HOME, NEST).
+//
+// Same architecture as fables/north-wind-and-sun/story.js: the cast are rigs drawn with drawAt (follow-through) from a
+// pose FUNCTION of time, so every number eases and nothing pops; each place is one continuous performance and the shots
+// are cameras on it, eased, cut or dissolved. Gaits are distance-driven (walk = distance / STRIDE), so feet stay planted.
+// Mouths follow the voice envelopes (dove d*, ant a*, fox f*). Beat times come from build/dove-and-ant/timeline.json
+// (24 Hz speech runs; the word times used are noted beside the beats).
+//
+// TWO SCALES: Pip is ~4 px in the wide shots, so all her beats are on the macro sets (EDGE: the pebble and the water,
+// MEADOW: the clover and Rufus's paw, HOME). Where she must share a wide frame with Dulcie (the thank-you two-shot and the
+// lesson) she is drawn at a modest storybook cheat (PIP_CHEAT).
+// FACING: ant3 / fox3 face LEFT as drawn (mirror m: -1 faces right; Pip's turnarounds use `turn` so nothing pops);
+// dove3 mirrors herself from pose.face (-1 = facing RIGHT). Downstream is to the RIGHT; Pip's home (the roots) is LEFT;
+// Rufus comes from the RIGHT, toward the tree.
+import { W, H, canvas, clamp, lerp, span } from '../../engine/watercolor.js';
+import { cam, makeStage, zzz } from '../../engine/stage.js';
+import { makeAnt3, PIP, drawAntBed } from '../../engine/characters/ant3.js';
+import { makeDove3, drawLeaf, leafFall, takeoffLift, landDrop } from '../../engine/characters/dove3.js';
+import { makeFox3, drawNet, NET_REST } from '../../engine/characters/fox3.js';
+import * as SC from './scene.js';
+const { view, STREAM: ST, EDGE: ED, MEADOW: ME, HOME: HO, NEST: NE } = SC;
 
-let S, dove, ant, fox, P = {}, REEDS, PERCH;
-const line = (id) => S.line(id);
-const say = (id, t) => S.talking(id, t);
-const m = MOOD.day;
+let S;
+const R = {};
+const dTalk = (t) => S.talk(['d01', 'd02', 'd03', 'd04'], t);
+const aTalk = (t) => S.talk(['a01', 'a02', 'a03', 'a04', 'a05', 'a06'], t);
+const fTalk = (t) => S.talk(['f01', 'f02', 'f03'], t);
 
-// ---------------------------------------------------------------- helpers
-// a camera looking at (cx, cy) with zoom z, kept inside the painted page
-function view(cx, cy, z) {
-  const hw = W / 2 / z, hh = H / 2 / z;
-  return { z, x: clamp(cx, -M + hw, W + M - hw) - W / 2, y: clamp(cy, -MY + hh, H + MY - hh) - H / 2 };
-}
-const mixv = (a, b, k) => ({ z: lerp(a.z, b.z, k), x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) });
-// a layer painted at twice the resolution, so the camera can move in close and stay crisp
-function hlayer(fn) { const c = canvas(LW * 2, LH * 2), g = c.getContext('2d'); g.scale(2, 2); g.translate(M, MY); fn(g); g.setTransform(1, 0, 0, 1, 0, 0); granulate(g, LW * 2, LH * 2, 0.2, 5); return c; }
-const drawH = (g, c, img) => { cam(g, c, 1); g.drawImage(img, -M, -MY, LW, LH); };
-
-const DOVE = (g, x, y, sc, face, st, mode = 'draw') => { g.save(); g.translate(x, y); g.scale(sc * -face, sc); dove[mode](g, st); g.restore(); }; // face: -1 left (her own way), +1 right
-const ANT = (g, x, y, sc, face, st) => { g.save(); g.translate(x, y); g.scale(sc * face, sc); ant.draw(g, st); g.restore(); };
-const FOX = (g, x, y, sc, mode, st, face = -1) => { g.save(); g.translate(x, y); g.scale(sc * -face * -1, sc); fox[mode](g, st); g.restore(); }; // face -1: left (default), +1: right
-const STRIDE = 184; // ground covered per step cycle by the trotting fox at scale 1: each paw is planted for half a cycle and sweeps 92 units, so his paws never slide
-const inMouthNet = (t) => (h) => { h.save(); h.translate(58, 20); net(h, 95, 0.75, { world: 0.12, sway: Math.sin(t * 9) * 0.18 }); h.restore(); };
-
-function nestBack(g, x, y, s = 1) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  const bowl = smooth([[-70, -10], [-60, -34], [0, -40], [60, -34], [72, -10], [50, 12], [0, 18], [-52, 12]]);
-  wash(g, bowl, { color: '#8a6a44', opacity: 0.97, under: '#e8dcc0', seed: 400 });
-  g.fillStyle = 'rgba(60,40,24,0.55)'; g.beginPath(); g.ellipse(0, -28, 54, 10, 0, 0, 7); g.fill();
-  g.restore();
-}
-function nestFront(g, x, y, s = 1) {
-  g.save(); g.translate(x, y); g.scale(s, s);
-  const rim = smooth([[-74, -26], [-40, -14], [0, -10], [40, -14], [76, -26], [70, 6], [40, 18], [0, 22], [-42, 18], [-70, 6]]);
-  wash(g, rim, { color: '#9a7650', opacity: 0.97, under: '#e8dcc0', seed: 401 });
-  const r = rng(9); g.lineCap = 'round';
-  for (let k = 0; k < 40; k++) { const a = r.range(-70, 70), b = r.range(-20, 16); g.strokeStyle = rgba(r() < 0.5 ? '#5a4028' : '#c8a878', 0.8); g.lineWidth = r.range(1, 2.4); g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo(a + r.gauss(0, 14), b + r.gauss(0, 4), a + r.range(-30, 30), b + r.gauss(0, 5)); g.stroke(); }
-  penLine(g, rim, { closed: true, w: 1.6, alpha: 0.7 });
-  g.restore();
-}
-function pinchStar(g, x, y, k) {
-  if (k <= 0) return;
-  g.save(); g.translate(x, y); g.strokeStyle = rgba('#e8a030', k); g.lineWidth = 3; g.lineCap = 'round';
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.beginPath(); g.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); g.lineTo(Math.cos(a) * (14 + 10 * k), Math.sin(a) * (14 + 10 * k)); g.stroke(); }
-  g.restore();
-}
-function grade(g, o = {}) {
-  sunlight(g, o.sun ?? 0.5, o.sunset || 0);
-  if (o.sunset) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(255,160,150,${0.45 * o.sunset})`; g.fillRect(0, 0, W, H); g.restore(); }
-  nightGrade(g, o.night || 0);
-}
-
-// ---------------------------------------------------------------- the ant's-eye stream (a close-up place)
-const LBANK = smooth([[-260, 1200], [-260, 640], [400, 630], [640, 640], [730, 662], [785, 715], [800, 1200]]);
-const RBEACH = smooth([[1200, 1200], [1215, 800], [1300, 742], [1460, 714], [1700, 700], [2200, 700], [2200, 1200]]);
-const WL = 790; // the water line where the ant floats
-function paintWater() {
-  return layer((g) => {
-    const r = rng(500);
-    g.fillStyle = '#f4ecdc'; g.fillRect(-M, -MY, LW, LH);
-    // the far bank: tall soft grasses and flowers, out of focus
-    const far = layer((h) => {
-      brushWash(h, [[-300, -200], [2300, -200], [2300, 470], [-300, 470]], ['#a8b878', '#c4c484', '#94a868', '#b8c890'], { seed: 501, count: 160, width: [20, 60], len: [60, 220], angle: () => -Math.PI / 2 + 0.1, alpha: [0.15, 0.32], base: 0.6, under: true });
-      for (let i = 0; i < 90; i++) { const x = r.range(-100, 2100), y = r.range(300, 470); h.strokeStyle = rgba(['#6a8448', '#8aa058', '#56703a'][i % 3], 0.8); h.lineWidth = r.range(4, 9); h.lineCap = 'round'; h.beginPath(); h.moveTo(x, y); h.quadraticCurveTo(x + r.gauss(0, 20), y - 150, x + r.gauss(0, 40), y - r.range(200, 380)); h.stroke(); }
-      for (let i = 0; i < 26; i++) { const x = r.range(-50, 2000), y = r.range(60, 330), c = ['#f4ead0', '#f0c050', '#8cb0e0', '#e89aa8'][i % 4]; for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; h.fillStyle = rgba(c, 0.85); h.beginPath(); h.arc(x + Math.cos(a) * 14, y + Math.sin(a) * 12, 12, 0, 7); h.fill(); } h.fillStyle = '#e0a030'; h.beginPath(); h.arc(x, y, 7, 0, 7); h.fill(); }
-    });
-    g.save(); g.filter = 'blur(5px)'; g.drawImage(far, -M, -MY); g.restore();
-    // pebbles along the far edge of the water
-    for (let i = 0; i < 40; i++) { const x = r.range(-80, 2000), y = r.range(440, 480), s = r.range(10, 22); wash(g, ellipse(x, y, s * 1.5, s * 0.7, 12), { color: mix(['#c8bca8', '#b4aca0', '#d4c8b0'][i % 3], '#d8dcd4', 0.3), opacity: 0.9, seed: 520 + i, layers: 8 }); }
-    // the water
-    const water = [[-300, 470], [2300, 470], [2300, 1300], [-300, 1300]];
-    brushWash(g, water, ['#8cb4b8', '#a8c8c4', '#78a0a8', '#9cc0c0'], { seed: 530, count: 260, width: [14, 50], len: [100, 420], angle: () => 0.02, alpha: [0.16, 0.34], base: 0.75, under: '#e8eeea', lifts: 0.3 });
-    const grd = g.createLinearGradient(0, 470, 0, 1100); grd.addColorStop(0, 'rgba(255,255,255,0.25)'); grd.addColorStop(1, 'rgba(40,80,90,0.15)'); g.fillStyle = grd; g.fillRect(-M, 470, LW, 700);
-    // the left bank: earth and grass, roots peeping out
-    brushWash(g, LBANK, ['#a8906a', '#8f7858', '#b8a07a'], { seed: 540, count: 120, width: [10, 34], len: [30, 120], angle: () => 1.2, alpha: [0.2, 0.4], base: 0.7, under: true });
-    const top = smooth([[-260, 600], [400, 592], [640, 604], [735, 640], [760, 668], [700, 672], [400, 660], [-260, 666]]);
-    brushWash(g, top, ['#86a058', '#9cb064', '#b4bc6c'], { seed: 541, count: 60, width: [10, 24], len: [30, 90], alpha: [0.2, 0.4], base: 0.8, under: true });
-    for (let i = 0; i < 70; i++) { const x = r.range(-200, 740), y = 640 + r.range(-6, 18); grassFlicks(g, x, y, r.range(30, 70), { seed: 550 + i, n: 6, colors: ['#7f9a52', '#9cb064', '#6a8448'] }); }
-    penLine(g, LBANK.filter(([x, y]) => x > 700 && y > 660), { w: 2.2, alpha: 0.75 });
-    for (let k = 0; k < 3; k++) penLine(g, [[600 + k * 40, 700], [640 + k * 50, 760 + k * 20], [700 + k * 30, 830]], { color: '#5a4028', w: 3, alpha: 0.6 }); // roots
-    // the right beach: big round pebbles, and the dove's flat stone
-    brushWash(g, RBEACH, ['#c8b48c', '#b8a478', '#d4c4a0'], { seed: 560, count: 80, width: [10, 30], len: [20, 90], alpha: [0.2, 0.4], base: 0.7, under: true });
-    const stones = [];
-    for (let i = 0; i < 46; i++) { const x = r.range(1240, 2050), y = r.range(712, 1080); if (y < 700 + Math.max(0, 1460 - x) * 0.32) continue; stones.push([x, y, r.range(16, 40) * (0.7 + (y - 700) / 600)]); }
-    stones.sort((a, b) => a[1] - b[1]);
-    for (const [i, [x, y, s]] of stones.entries()) {
-      const peb = ellipse(x, y, s * 1.4, s * 0.8, 14, r.gauss(0, 0.15));
-      g.fillStyle = 'rgba(70,60,70,0.22)'; g.beginPath(); g.ellipse(x + s * 0.2, y + s * 0.6, s * 1.4, s * 0.35, 0, 0, 7); g.fill();
-      wash(g, peb, { color: m.stone[i % 4], opacity: 0.97, under: true, seed: 570 + i, layers: 10, edge: 0.35 });
-      glaze(g, peb, x - s * 0.4, y - s * 0.35, s * 0.6, s * 0.25, '#ffffff', 0.5);
-      ink(g, peb, { closed: true, width: 1.3, alpha: 0.6, wobble: 0.3, gaps: 0.4, seed: 600 + i });
-    }
-    const flat = smooth([[1580, 690], [1620, 664], [1780, 660], [1830, 690], [1800, 716], [1600, 718]]);
-    wash(g, flat, { color: '#b8b0a8', opacity: 0.98, under: true, seed: 620 }); glaze(g, flat, 1680, 670, 90, 10, '#ffffff', 0.5); penLine(g, flat, { closed: true, w: 1.8, alpha: 0.75 });
-    // ripples where the water meets each bank
-    for (const [x0, x1, y] of [[620, 800, 700], [1210, 1480, 760]]) for (let k = 0; k < 4; k++) ink(g, [[x0 + k * 10, y + 20 + k * 22], [(x0 + x1) / 2, y + 28 + k * 22], [x1 - k * 10, y + 22 + k * 22]], { color: '#ffffff', width: 1.5, alpha: 0.45, wobble: 0.4 });
-    // bulrushes at the ends
-    for (const [bx, by] of [[90, 660], [150, 655], [1960, 708], [2010, 712]]) for (let k = 0; k < 4; k++) { g.strokeStyle = rgba('#6a8448', 0.9); g.lineWidth = 5; g.beginPath(); g.moveTo(bx + k * 12, by); g.quadraticCurveTo(bx + k * 12 + 10, by - 200, bx + k * 16 - 6, by - 380 + k * 20); g.stroke(); if (k % 2 === 0) { g.fillStyle = '#7a5a3a'; g.beginPath(); g.ellipse(bx + k * 16 - 4, by - 330 + k * 20, 10, 32, 0.05, 0, 7); g.fill(); } }
-  });
-}
-// live water: little current lines drifting downstream (to the right) and glints of light
-function waterLife(g, t) {
-  g.save(); g.lineCap = 'round';
-  for (let i = 0; i < 46; i++) {
-    const y = 500 + noise1(i, 3) * 0.5 * 600 + 300 * (noise1(i * 2, 5) * 0.5 + 0.5);
-    if (y > 1120) continue;
-    const x = ((noise1(i * 3.3, 7) + 1) * 1200 + t * (40 + (y - 470) * 0.06)) % 2300 - 200;
-    if ((x < 790 && y < 1200 && x > -260) || (x > 1200 && y > 700 + Math.max(0, 1460 - x) * 0.32 + 40)) continue;
-    const l = 30 + (y - 470) * 0.08;
-    g.strokeStyle = `rgba(255,255,255,${0.35 + 0.2 * Math.sin(t * 2 + i)})`; g.lineWidth = 1.6 + (y - 470) / 300;
-    g.beginPath(); g.moveTo(x - l, y); g.quadraticCurveTo(x, y - 4, x + l, y); g.stroke();
+// ---------------------------------------------------------------- timing helpers (as north-wind-and-sun)
+const s5 = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const sm = (t, a, b) => s5((t - a) / (b - a));
+const bump = (t, a, b, c, d) => sm(t, a, b) * (1 - sm(t, c, d));
+const hold = (t, a, b, r = 0.4) => bump(t, a - r, a, b, b + r);
+const phase = (t, a, len) => { const u = (t - a) / len; return u > 0 && u < 1 ? u : u >= 1 ? 1 : 0; };
+const ph01 = (t, a, len) => { const u = (t - a) / len; return u > 0 && u < 1 ? u : 0; };
+const mixv = (a, b, k) => { const z = Math.exp(lerp(Math.log(a.z), Math.log(b.z), k)); return { z, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; };
+function camPath(t, v0, moves) {
+  let c = typeof v0 === 'function' ? v0(t) : v0;
+  for (const m of moves) {
+    if (m.cut !== undefined) { if (t >= m.cut) c = typeof m.v === 'function' ? m.v(t) : m.v; continue; }
+    c = mixv(c, typeof m[2] === 'function' ? m[2](t) : m[2], sm(t, m[0], m[1]));
   }
-  g.restore();
+  return c;
 }
-// the ant, floating: her lower half under the water, with rings spreading round her
-function floating(g, x, y, t, st, sc = 0.5) {
-  g.save(); g.beginPath(); g.rect(x - 200, y - 400, 400, 408); g.clip(); ANT(g, x, y + 46, sc, 1, st); g.restore(); // only the part above the water shows
-  g.save(); g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(x, y + 8, 46, 7, 0, 0, 7); g.fill(); g.restore();
-  g.save(); g.strokeStyle = 'rgba(255,255,255,0.6)'; g.lineWidth = 2;
-  for (let k = 0; k < 3; k++) { const p = (t * 0.7 + k / 3) % 1; g.globalAlpha = 1 - p; g.beginPath(); g.ellipse(x, y + 8, 40 + p * 90, 8 + p * 16, 0, 0, 7); g.stroke(); }
-  g.restore();
+const cams = (v0, moves) => (t) => camPath(t, v0, moves);
+// a camera on (cx, ground gy) at zoom z, with that ground at screen y sy (faces stay clear of the caption band)
+const V = (cx, gy, z, sy = 790) => view(cx, gy - (sy - 540) / z, z);
+const HV = (v, dz = 1, dx = 0, dy = 0) => view(v.cx + dx, v.cy + dy, v.z * dz);
+// distance 0 -> D over [t0, t1], easing in over the fraction ai and out over ao
+function travel(t, t0, t1, D, ai = 0.25, ao = 0.25) {
+  const u = clamp((t - t0) / (t1 - t0)), area = 1 - ai / 2 - ao / 2;
+  let s;
+  if (ai > 0 && u < ai) s = u * u / (2 * ai);
+  else if (u < 1 - ao || ao <= 0) s = ai / 2 + (Math.min(u, 1) - ai);
+  else { const r = 1 - u; s = area - r * r / (2 * ao); }
+  return D * s / area;
 }
-function leafBoat(g, x, y, s = 1, rot = 0) {
-  g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s);
-  const lf = smooth([[-80, 0], [-62, -12], [-40, -10], [-24, -20], [0, -18], [22, -22], [44, -14], [66, -14], [86, 2], [64, 12], [40, 12], [20, 18], [-4, 14], [-28, 18], [-52, 12]]);
-  g.fillStyle = 'rgba(40,80,90,0.25)'; g.beginPath(); g.ellipse(0, 10, 86, 10, 0, 0, 7); g.fill();
-  wash(g, lf, { color: '#7f9a4a', opacity: 0.96, under: '#f4ead6', seed: 7, layers: 12 });
-  glaze(g, lf, -20, -6, 30, 6, '#b8c878', 0.6);
-  ink(g, [[-86, 2], [-80, 0], [86, 2]], { color: '#4a5a2a', width: 1.4, alpha: 0.7 });
-  for (let k = -2; k <= 2; k++) ink(g, [[k * 26, 0], [k * 26 + 14, -12]], { color: '#4a5a2a', width: 0.9, alpha: 0.5 });
-  penLine(g, lf, { closed: true, w: 1.5, alpha: 0.8 });
-  g.restore();
-}
+const gaitAmt = (t, t0, t1, out = 0.35) => bump(t, t0 - 0.12, t0 + 0.12, t1, t1 + out);
+const bez = (p, k) => { const u = 1 - k; return { x: u * u * u * p[0][0] + 3 * u * u * k * p[1][0] + 3 * u * k * k * p[2][0] + k * k * k * p[3][0], y: u * u * u * p[0][1] + 3 * u * u * k * p[1][1] + 3 * u * k * k * p[2][1] + k * k * k * p[3][1] }; };
 
-// ---------------------------------------------------------------- the meadow, wide (painted large, so the camera can come close)
-function meadow(g, t, c, o = {}) {
-  S.paperBg(g);
-  drawH(g, c, P.wide);
-  cam(g, c, 1);
-  drawReeds(g, m, REEDS, t, o.sway || 0);
-  if (o.actors) o.actors(g);
-  if (!o.night) motes(g, t, 26, 7, { x0: 200, x1: 1800, y0: 300, y1: 950 });
-  if (o.after) o.after(g);
+// ---------------------------------------------------------------- drawing the cast
+// A = { pose(t), root(t) -> {x, y, s, m (mirror: -1 faces right, ant / fox only), rot} }
+function drawRig(g, rig, A, t, since, o = {}) {
+  const r = A.root(t);
+  g.save(); g.translate(r.x, r.y); if (r.rot) g.rotate(r.rot); g.scale(r.s * (r.m || 1), r.s);
+  if (o.shadow && rig.shadow) rig.shadow(g, A.pose(t));
+  rig.drawAt(g, A.pose, t, { since });
+  g.restore();
 }
+const item = (rig, A, t, since, on = true, o = {}) => ({ on, y: on ? (o.y ?? A.root(t).y) : 0, draw: (g) => drawRig(g, rig, A, t, since, o) });
+function drawCast(g, list) { list.filter((a) => a && a.on).sort((a, b) => a.y - b.y).forEach((a) => a.draw(g)); }
+const PIP_CHEAT = 0.2;    // Pip in the wide two-shots (~43 px tall in the world; the true ratio would be ~4 px)
 
-// ---------------------------------------------------------------- scenes
+// ================================================================ TITLE CARD (0 .. 6.6)
+const titleD = (t) => ({ t, face: -1, coo: 0.6, happy: 0.3 * bump(t, 2.4, 2.8, 4.4, 5.0) });
+const titleA = (t) => ({ t, wave: bump(t, 2.3, 2.7, 4.6, 5.2), happy: 0.5 * bump(t, 2.4, 2.8, 4.4, 5.0), smile: 0.85 });
+const titleF = (t) => ({ t, upright: 0, smug: 0.4, tailLift: 0.2, headTurn: -0.3 });
 function drawTitle(g, t) {
-  S.paperBg(g); g.fillStyle = 'rgba(250,214,160,0.18)'; g.fillRect(0, 0, W, H);
+  S.paperBg(g); g.fillStyle = 'rgba(200,230,200,0.10)'; g.fillRect(0, 0, W, H);
   cam(g, { z: 1 + t * 0.004, x: 0, y: 0 }, 1);
-  g.save(); g.textAlign = 'center'; g.fillStyle = INK;
-  const a1 = span(t, 0.6, 2.4), a2 = span(t, 1.4, 3.2), a3 = span(t, 2.4, 4.0);
-  g.globalAlpha = a1 * 0.9; g.font = '110px "Fell"'; g.fillText('The Dove', 960, 420 + (1 - a1) * 10);
-  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Ant', 960, 550 + (1 - a2) * 10);
-  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 640);
+  g.save(); g.textAlign = 'center'; g.fillStyle = '#4a3226';
+  const a1 = span(t, 0.5, 2.2), a2 = span(t, 1.2, 3.0), a3 = span(t, 2.2, 3.8);
+  g.globalAlpha = a1 * 0.9; g.font = '110px "Fell"'; g.fillText('The Dove', 960, 250 + (1 - a1) * 10);
+  g.globalAlpha = a2 * 0.9; g.font = 'italic 100px "Fell"'; g.fillText('& the Ant', 960, 360 + (1 - a2) * 10);
+  g.globalAlpha = a3 * 0.75; g.font = 'italic 40px "Fell"'; g.fillText('an Aesop’s fable, for sleepy little ones', 960, 445);
   g.restore();
-  g.save(); g.globalAlpha = span(t, 0.3, 1.8);
-  DOVE(g, 560, 860, 1.0, 1, { t, coo: Math.max(0, Math.sin(t * 2)) * 0.4, eye: 1 - S.blink(t, 2) });
-  ANT(g, 1360, 860, 0.55, -1, { t, arms: 'wave', smile: 0.7, eyes: 1 - S.blink(t, 5) });
-  g.restore();
+  const up = (1 - s5(span(t, 0.2, 1.6))) * 460, up2 = (1 - s5(span(t, 0.5, 1.9))) * 460;
+  g.save(); g.translate(1430, 900 + up2); g.scale(0.8, 0.8); R.fox.shadow(g, titleF(t)); R.fox.drawAt(g, titleF, t, { since: 0 }); g.restore();
+  g.save(); g.translate(760, 860 + up); g.scale(1.05, 1.05); R.dove.drawAt(g, titleD, t, { since: 0 }); g.restore();
+  g.save(); g.translate(1010, 900 + up); g.scale(-0.75, 0.75); R.ant.shadow(g, titleA(t)); R.ant.drawAt(g, titleA, t, { since: 0 }); g.restore();
 }
 
-// the ant comes out of her little door and walks down to the stream for a drink
-function drawWalk(g, t) {
-  const n01 = line('n01');
-  const k = clamp((t - 6.2) / (n01.end + 0.6 - 6.2));
-  const x = lerp(DOOR[0] + 18, 712, ease(k)), y = lerp(DOOR[1] + 4, 842, ease(k));
-  const c = mixv(view(960, 540, 1), view(720, 760, 2.3), ease(span(t, 7.5, 15.5)));
-  meadow(g, t, c, { actors: (g2) => {
-    DOVE(g2, PERCH[0], PERCH[1], 0.55, 1, { t, coo: Math.max(0, Math.sin(t * 1.6)) * 0.3, eye: 1 - S.blink(t, 2) });
-    g2.save(); g2.globalAlpha = span(t, 6, 6.8); ANT(g2, x, y, 0.1, 1, { t, walk: k < 1 ? t * 1.6 : null, smile: 0.7, eyes: 1 - S.blink(t, 5) }); g2.restore();
-  } });
-  grade(g);
-}
+// ================================================================ s1 THE STREAM, morning (wide): 5.6 .. 17.6
+const DOV = ST.dove;
+let PLUCK = { x: -170, y: -90 };
+const doveBranch = (extra) => ({ pose: (t) => ({ t, face: DOV.face, ...extra(t) }), root: () => ({ x: DOV.x, y: DOV.y, s: DOV.s }) });
+const doveMorning = doveBranch((t) => ({ coo: 0.8, happy: 0.2 * hold(t, 10, 13, 0.6) }));
+const shotStream1 = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, view(960, 520, 1.02), [[7.5, 16.8, V(1060, 800, 1.7, 760)]]);
+  SC.drawStream(g, t, c, 'morning', { camX: 10 * Math.sin(t * 0.1), actors: (h) => drawRig(h, R.dove, doveMorning, t, 5) });
+};
 
-// The wave: a swell that rolls in toward the bank (x falling), rises and curls over, washes across the bank top,
-// then draws back out (x rising) and flattens. Returns its crest point (where a passenger rides) and draws it.
-function waveAt(t, wT) {
-  let xc, A;
-  if (t < wT) { const u = clamp((t - (wT - 1.6)) / 1.6); xc = lerp(1300, 760, u); A = lerp(10, 150, u * u); }
-  else { const u = clamp((t - wT - 0.25) / 1.3); xc = lerp(760, 880, ease(u)); A = 150 * (1 - ease(u)) ** 1.5; }
-  const lip = t < wT ? clamp((t - (wT - 0.5)) / 0.5) : 1 - clamp((t - wT) / 0.6); // the crest pitches forward as it breaks
-  return { xc, A, lip, top: [xc - lip * 40, WL + 10 - A] };
-}
-function drawWave(g, t, wT) {
-  const w = waveAt(t, wT);
-  if (w.A < 2) return w;
-  const y = (x) => { const d = x - w.xc; return WL + 10 - w.A * Math.exp(-((d / (d < 0 ? 70 : 230)) ** 2)); };
-  const pts = [];
-  for (let x = w.xc + 520; x >= w.xc - 170; x -= 10) { let yy = y(x); if (x < w.xc) yy -= w.lip * w.A * 0.25 * Math.exp(-(((x - w.xc + 40) / 40) ** 2)); pts.push([x - w.lip * Math.max(0, 60 - Math.abs(x - w.xc)) * 0.7, yy]); }
-  const body = pts.concat([[w.xc - 170, WL + 70], [w.xc + 520, WL + 70]]);
-  g.save(); g.globalAlpha = Math.min(1, w.A / 45);
-  const grd = g.createLinearGradient(0, WL + 10 - w.A, 0, WL + 70);
-  grd.addColorStop(0, 'rgba(196,226,226,0.97)'); grd.addColorStop(0.45, 'rgba(140,184,190,0.92)'); grd.addColorStop(0.8, 'rgba(140,180,188,0.4)'); grd.addColorStop(1, 'rgba(140,180,188,0)');
-  g.fillStyle = grd; path(g, body); g.fill();
-  // streaks of light on the face of the wave
-  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2; g.lineCap = 'round';
-  for (let k = 1; k < 4; k++) { g.beginPath(); for (let i = 0; i < pts.length; i += 2) { const [x, yy] = pts[i]; const v = yy + k * w.A * 0.18; i ? g.lineTo(x + k * 6, v) : g.moveTo(x + k * 6, v); } g.stroke(); }
+// ================================================================ s1 THE WATER'S EDGE, morning (macro): 16.6 .. 63.6
+const ES = ED.s;
+const P1 = { x0: 420, x1: 0, w: [16.6, 24.4], w2: [37.6, 40.0], lean: [40.0, 44.6], fall: [44.65, 45.35] };
+let P1_D = 0, P1_D2 = 0, SWIM_X = ED.swim.x;
+const edgeY = (x) => ED.pebbleTop(x) + 4;
+const p1X = (t) => t < P1.w2[0] ? P1.x0 + travel(t, P1.w[0] - 1.2, P1.w[1], P1_D, 0.15, 0.3) * ES : P1.x1 + travel(t, P1.w2[0], P1.w2[1], P1_D2, 0.3, 0.4) * ES;
+// in the water: she drifts slowly downstream and, at "round and round", bobs round a little circle
+const swimX = (t) => SWIM_X + 9 * (t - P1.fall[1]) + 40 * Math.sin((t - 58.4) * 1.3) * hold(t, 58.4, 63.4, 0.8);
+const pipFall = (t) => {
+  const u = s5(span(t, P1.fall[0], P1.fall[1])), a = { x: ED.lean.x + 20, y: edgeY(ED.lean.x) }, sw = ED.swimRoot(SWIM_X, t, ES);
+  return { x: lerp(a.x, sw.x, u), y: lerp(a.y, sw.y, u) - 140 * Math.sin(Math.PI * Math.min(1, u * 1.15)) * (1 - u * 0.3), rot: 2.2 * u * (1 - u) + sw.a * u };
+};
+const pipEdge1 = {
+  pose: (t) => {
+    const inW = t >= P1.fall[1], walking = t < P1.w2[0];
+    const D = walking ? travel(t, P1.w[0] - 1.2, P1.w[1], P1_D, 0.15, 0.3) : P1_D + travel(t, P1.w2[0], P1.w2[1], P1_D2, 0.3, 0.4);
+    return { t, walk: D / R.ant.STRIDE, walkAmt: walking ? gaitAmt(t, P1.w[0] - 1.3, P1.w[1]) : gaitAmt(t, P1.w2[0], P1.w2[1]),
+      happy: 0.5 * hold(t, 22.8, 26.0, 0.4) + 0.6 * hold(t, 35.0, 36.6, 0.3), smile: 0.75,
+      turn: 0.45 * hold(t, 22.9, 27.8, 0.6), headRoll: 0.12 * Math.sin(t * 3) * hold(t, 26.1, 28.4, 0.3),
+      puff: 0.8 * hold(t, 29.4, 30.9, 0.3), laugh: 0.45 * hold(t, 35.0, 36.5, 0.3), relax: 0.4 * hold(t, 31.2, 34.6, 0.4),
+      leanOver: inW ? 0 : lerp(0.35, 1, sm(t, 41.6, 43.6)) * sm(t, P1.lean[0] - 0.3, P1.lean[0] + 0.8),
+      surprise: hold(t, 44.2, 45.6, 0.2),
+      swim: inW ? 1 : sm(t, P1.fall[0], P1.fall[1]), worry: inW ? 0.6 + 0.4 * hold(t, 50.7, 57.6, 0.5) : 0,
+      mouth: aTalk(t) };
+  },
+  root: (t) => {
+    if (t >= P1.fall[1]) { const p = ED.swimRoot(swimX(t), t, ES); return { x: p.x, y: p.y, s: ES, m: -1, rot: p.a + 0.08 * Math.sin(t * 2.3) }; }
+    if (t >= P1.fall[0]) { const p = pipFall(t); return { x: p.x, y: p.y, s: ES, m: -1, rot: -p.rot }; }
+    const x = p1X(t); return { x, y: edgeY(x), s: ES, m: -1, rot: 0.25 * Math.atan(ED.pebbleTop(x + 6) - ED.pebbleTop(x - 6)) / 1.2 };
+  },
+};
+// the splash: a crown of droplets and a spreading ring where she lands
+function splash(g, t, x, t0, k = 1) {
+  const u = (t - t0) / 1.1; if (u <= 0 || u >= 1) return;
+  const y0 = ED.waterY(x, t);
+  g.save(); g.fillStyle = `rgba(245,252,255,${0.9 * (1 - u)})`; g.strokeStyle = `rgba(60,110,140,${0.5 * (1 - u)})`; g.lineWidth = 1.5;
+  for (let i = 0; i < 12; i++) { const a = -Math.PI * (0.12 + 0.76 * i / 11), v = (220 + 60 * ((i * 7) % 3)) * k;
+    const px = x + Math.cos(a) * v * u * 0.8, py = y0 + Math.sin(a) * v * u + 520 * u * u; if (py > y0 + 4) continue;
+    g.beginPath(); g.ellipse(px, py, 7 * k, 9 * k, a, 0, 7); g.fill(); g.stroke(); }
+  g.strokeStyle = `rgba(250,255,255,${0.8 * (1 - u)})`; g.lineWidth = 3;
+  for (const d of [0, 0.25]) { const v = clamp(u - d); if (v <= 0) continue; g.beginPath(); g.ellipse(x, y0 + 4, 40 + 190 * v, 10 + 26 * v, 0, 0, 7); g.stroke(); }
   g.restore();
-  // a foamy crest, with a curl at the front
-  ink(g, pts.filter(([x]) => x < w.xc + 200), { color: '#ffffff', width: 3.5, alpha: 0.9 * Math.min(1, w.A / 45), wobble: 0.6 });
-  const r0 = Math.max(4, w.A * 0.12 * w.lip);
-  if (w.lip > 0.1) { const cx = w.top[0] - 8, cy = w.top[1] + r0; const curl = []; for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 - k / 16 * Math.PI * 1.4; curl.push([cx + Math.cos(a) * r0 * (1 - k / 30), cy + Math.sin(a) * r0 * (1 - k / 30)]); } ink(g, curl, { color: '#ffffff', width: 3, alpha: 0.9 }); }
-  for (let k = 0; k < 14; k++) { // spray and foam bubbles
-    const ph = (noise1(k, 4) + 1) / 2, x = w.top[0] + (k - 7) * 9 - w.lip * ph * 50, yy = w.top[1] - w.lip * Math.sin(ph * Math.PI) * 30 + (k % 3) * 6;
-    g.fillStyle = `rgba(255,255,255,${0.85 * Math.min(1, w.A / 60)})`; g.beginPath(); g.arc(x, yy, 2 + (k % 3) * 1.5, 0, 7); g.fill();
-  }
-  return w;
 }
-// the thin sheet of water washing over the top of the bank, around the ant's feet
-function drawWash(g, t, wT) {
-  const k = span(t, wT - 0.15, wT + 0.2) * (1 - span(t, wT + 0.5, wT + 1.2));
+const shotEdge1 = (g, t) => {
+  S.paperBg(g);
+  const px = (tt) => (tt < P1.fall[0] ? p1X(tt) : swimX(tt));
+  const c = camPath(t, view(760, 560, 1.15), [[17.2, 23.8, (tt) => V(px(tt) + 40, edgeY(px(tt)), 1.45, 740)],
+    [23.6, 25.0, (tt) => V(p1X(tt) + 10, edgeY(p1X(tt)), 2.1, 760)], [36.6, 38.6, (tt) => V(p1X(tt) + 120, edgeY(p1X(tt)), 1.6, 760)],
+    [41.0, 43.8, V(940, edgeY(900), 1.9, 740)], [44.5, 46.0, (tt) => V(swimX(tt) - 120, ED.waterY(1160, 0) + 50, 1.5, 700)],
+    [49.6, 52.0, (tt) => V(swimX(tt), ED.waterY(1160, 0) + 50, 1.95, 700)], [57.6, 60.0, (tt) => V(swimX(tt) - 40, ED.waterY(1160, 0) + 50, 1.5, 680)]]);
+  SC.drawEdge(g, t, c, 'morning', { actors: (h) => drawRig(h, R.ant, pipEdge1, t, 16, { shadow: t < P1.fall[0] - 0.1 }), onWater: (h) => splash(h, t, SWIM_X, P1.fall[1] - 0.05) });
+};
+
+// ================================================================ s2 THE STREAM, bright: Dulcie hears, plucks a leaf: 63.6 .. 93.7
+const LEAF_GO = 89.0, LEAF_DOWN = 93.4, PL = 85.7;
+const doveLeaf = doveBranch((t) => ({ coo: 0.8 * (1 - sm(t, 73.6, 74.4)), happy: 0.4 * hold(t, 67.5, 71.0, 0.5),
+  peep: hold(t, 74.4, 84.6, 0.5) + 0.8 * hold(t, 88.9, 94, 0.4), surprise: hold(t, 74.3, 76.0, 0.3) + 0.6 * hold(t, 79.2, 80.8, 0.3),
+  worry: 0.7 * hold(t, 76.0, 84.0, 0.4), kind: 0.6 * hold(t, 81.6, 83.8, 0.3),
+  pluck: ph01(t, PL, 1.1), aimX: PLUCK.x, aimY: PLUCK.y, leaf: t >= PL + 0.47 && t < LEAF_GO, mouth: dTalk(t) }));
+let LEAF0 = { x: 900, y: 400, rot: 0 };
+const leafWide = (t) => leafFall(span(t, LEAF_GO, LEAF_DOWN), LEAF0, ST.leafLand, { swing: 45, swings: 3 });
+// Pip in the wide: a speck bobbing beside where the leaf comes down (clipped at the surface: her legs are under the water)
+function pipSpeck(h, t, x, y, k = 1) {
   if (k <= 0) return;
-  const reach = lerp(760, 560, span(t, wT - 0.15, wT + 0.4));
-  const sh = smooth([[780, 690], [756, 652], [reach + 30, 648], [reach, 654], [reach + 24, 662], [756, 664]]);
-  g.save(); g.globalAlpha = 0.45 * k; g.fillStyle = '#c8e4e4'; path(g, sh); g.fill(); g.restore();
-  ink(g, sh.slice(2, 16), { color: '#ffffff', width: 2, alpha: 0.8 * k });
-  for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(255,255,255,${0.8 * k})`; g.beginPath(); g.arc(reach + 10 + i * 22, 650 + (i % 3) * 3, 2.5, 0, 7); g.fill(); }
+  h.save(); h.beginPath(); h.rect(x - 60, y - 80, 120, 80 + 1.5); h.clip();
+  drawRig(h, R.ant, { pose: (tt) => ({ t: tt, swim: 1, worry: 1 }), root: (tt) => ({ x, y: y + 9 + 1.5 * Math.sin(tt * 2.2), s: 0.16, m: -1 }) }, t, 60);
+  h.restore();
 }
+const shotLeaf = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, HV(ST.view.dove, 0.92, 0, -80), [[64.2, 72.0, HV(ST.view.dove, 1.02, 0, -80)], [74.2, 76.0, HV(ST.view.dove, 1.12, 30, -50)],
+    [84.6, 86.0, HV(ST.view.dove, 1.0, 20, -70)], [89.0, 92.6, view(1010, 560, 1.32)]]);
+  SC.drawStream(g, t, c, 'bright', { actors: (h) => {
+    drawRig(h, R.dove, doveLeaf, t, 63);
+    pipSpeck(h, t, ST.leafLand.x + 46, ST.leafLand.y + 2, 1);
+    if (t >= LEAF_GO) { const p = leafWide(t); drawLeaf(h, p.x, p.y, p.rot, DOV.s, { flat: 0.75 * sm(t, LEAF_DOWN - 0.3, LEAF_DOWN) }); }
+  } });
+};
 
-// at the water's edge: the wave, the cry for help, the leaf, the rescue, the thank-yous
-function drawWater(g, t) {
-  const n02 = line('n02'), n04 = line('n04'), n05 = line('n05'), a01 = line('a01'), a02 = line('a02'), d02 = line('d02');
-  const leanT = n02.start + 2.2, waveT = n02.start + 5.4, inT = waveT + 1.5;
-  const dropT = n04.start + 5.0, landLeaf = dropT + 2.2, climb0 = n05.start + 0.4, climb1 = climb0 + 1.1, sail1 = n05.end - 0.4, offT = sail1 + 0.2;
-  // where things are
-  const driftX = (tt) => lerp(880, 1000, clamp((tt - inT) / (landLeaf + 1 - inT)));
-  const leafX = t < climb1 ? 1040 : lerp(1040, 1250, ease(clamp((t - climb1) / (sail1 - climb1))));
-  const c = { z: 1.06, x: lerp(-60, 120, ease(span(t, inT, offT))), y: 20 + Math.sin(t * 0.2) * 6 };
-  S.paperBg(g); cam(g, c, 1); g.drawImage(P.water, -M, -MY);
-  cam(g, c, 1); waterLife(g, t);
-  const bob = Math.sin(t * 2.2) * 5;
-  const W0 = t > waveT - 1.7 && t < waveT + 1.8 ? drawWave(g, t, waveT) : waveAt(t, waveT);
-  // the leaf: tumbling down from above, then a little boat
-  const leafFall = clamp((t - dropT) / (landLeaf - dropT));
-  if (t > dropT && t < landLeaf) {
-    const lx = lerp(1000, 1040, leafFall) + Math.sin(leafFall * Math.PI * 3) * 60, ly = lerp(300, WL + 6, leafFall);
-    leafBoat(g, lx, ly, 0.55, Math.sin(leafFall * Math.PI * 3) * 0.6);
-  } else if (t >= landLeaf && t < offT + 3) {
-    const splash = span(t, landLeaf, landLeaf + 0.2) * (1 - span(t, landLeaf + 0.3, landLeaf + 1));
-    if (splash > 0) { g.save(); g.strokeStyle = `rgba(255,255,255,${0.7 * splash})`; g.lineWidth = 2; g.beginPath(); g.ellipse(1040, WL + 10, 90 * (1.4 - splash * 0.4), 16, 0, 0, 7); g.stroke(); g.restore(); }
-    leafBoat(g, leafX, WL + 6 + bob * 0.6, 0.55, Math.sin(t * 1.6) * 0.03);
-  }
-  // the ant
-  const fear = S.mood(t, 'a01', 0.4, 2), glad = S.mood(t, 'a02', 0.3, 3);
-  const stTalk = { t, mouth: Math.max(say('a01', t), say('a02', t)) * 0.9, eyes: 1 - S.blink(t, 5) };
-  if (t < waveT - 0.1) { // on the bank, then leaning over for a sip
-    const lean = span(t, leanT, leanT + 1.2) * (1 - span(t, waveT - 0.5, waveT - 0.1) * 0.5);
-    g.save(); g.translate(700, 655); g.rotate(lean * 0.45); ANT(g, 0, 0, 0.5, 1, { ...stTalk, headTilt: lean * 0.55, smile: 0.7, walk: t < n02.start + 1.5 ? t * 1.6 : null }); g.restore();
-  } else if (t < inT) { // swept off her feet: lifted on the crest and carried out as the wave draws back
-    const lift = ease(clamp((t - waveT + 0.1) / 0.4)), [cx, cy] = W0.top;
-    const x = lerp(700, cx + 6, lift), y = lerp(655, Math.max(cy, WL - 150) + 6, lift), set = span(t, inT - 0.5, inT);
-    if (set > 0) { g.save(); g.beginPath(); g.rect(x - 300, -2000, 600, 2000 + lerp(3000, WL + bob + 8, set)); g.clip(); }
-    g.save(); g.translate(x, lerp(y, WL + bob + 46, set)); g.rotate(Math.sin((t - waveT) * 7) * 0.3 * (1 - set));
-    ANT(g, 0, 0, 0.5, 1, { t, browUp: 1, mouth: 0.6, smile: -0.3, arms: 'wave', eyes: 1 }); g.restore();
-    if (set > 0) { g.restore(); g.save(); g.globalAlpha = set; g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(x, WL + bob + 8, 46, 7, 0, 0, 7); g.fill(); g.restore(); }
-  } else if (t < climb0) { // floating, calling out, then paddling toward the leaf
-    const x = t < landLeaf ? driftX(t) : lerp(driftX(landLeaf), 1000, clamp((t - landLeaf) / 1));
-    floating(g, x, WL + bob, t, { ...stTalk, arms: fear > 0.3 || t > landLeaf ? 'wave' : 'hug', browUp: 0.6 + fear * 0.4, smile: 0.1 - fear * 0.3 + (t > landLeaf ? 0.6 : 0) });
-  } else if (t < climb1) { // climbing aboard
-    const u = ease(clamp((t - climb0) / (climb1 - climb0)));
-    if (u < 0.6) floating(g, lerp(1000, 1030, u), WL + bob - u * 30, t, { t, arms: 'give', browUp: 0.5, smile: 0.4 });
-    else ANT(g, 1030, WL - 4 + bob * 0.6, 0.5, 1, { t, smile: 0.7, walk: t * 2 });
-  } else if (t < offT) { // sailing
-    ANT(g, leafX - 10, WL - 4 + bob * 0.6, 0.5, 1, { t, smile: 0.85, happy: Math.sin(t * 1.4) > 0.3, arms: t < climb1 + 2 ? 'wave' : 'rest' });
-  } else { // ashore on the pebbles
-    const u = ease(clamp((t - offT) / 1.2));
-    ANT(g, lerp(1250, 1450, u), lerp(WL - 4, 726, u), 0.5, 1, { ...stTalk, walk: u < 1 ? t * 1.8 : null, smile: 0.7 + glad * 0.3, arms: say('a02', t) > 0.1 ? 'wave' : 'rest', browUp: glad * 0.6 });
-  }
-  drawWash(g, t, waveT);
-  // the dove: swoops in from the oak with the leaf, lets it go, lands on the flat stone, and turns round
-  if (t > n04.start + 3.4) {
-    const t0 = n04.start + 3.6, flyEnd = landLeaf + 0.2;
-    if (t < flyEnd) {
-      const u = clamp((t - t0) / (flyEnd - t0));
-      const x = lerp(-250, 1700, ease(u)), y = lerp(150, 682, ease(u)) - Math.sin(u * Math.PI) * 120;
-      DOVE(g, x, y, 1.1, 1, { beat: t * 2.6, leaf: t < dropT, legs: span(t, flyEnd - 0.8, flyEnd), glide: span(t, flyEnd - 1.2, flyEnd - 0.4) * 0.6, pitch: u > 0.8 ? -0.15 : 0.1 }, 'drawFly');
-    } else {
-      const turn = span(t, n05.start - 0.6, n05.start - 0.2), face = 1 - 2 * turn; // turns round to watch the ant
-      DOVE(g, 1700, 682, 1.1, face === 0 ? 0.01 : face, { t, beak: Math.max(say('d02', t), say('d01', t)) * 0.8, coo: Math.max(0, Math.sin(t * 2)) * 0.25, eye: 1 - S.blink(t, 2), happy: S.mood(t, 'd02') > 0.5 && say('d02', t) < 0.1, headTilt: -0.15 });
+// ================================================================ s2 THE WATER'S EDGE, bright: aboard, ashore: 93.5 .. 114.6, 120.4 .. 130
+const LS = ED.leafS;
+const Q = { land: 95.0, scr: [95.4, 97.0], ride: [97.2, 102.6], off: [102.7, 103.5], shake: [120.9, 124.6], turn: [124.4, 125.1], home: [125.2, 130.4] };
+const PIP_SW = 1260, LEAF_X0 = PIP_SW + 150, LEAF_X1 = 1090, DECK = -70;   // Pip sits DECK px behind the leaf's centre
+let BANK = { x: 960, y: 700 }, HOME_D = 0;
+const leafX = (t) => LEAF_X0 + (LEAF_X1 - LEAF_X0) * travel(t, Q.ride[0], Q.ride[1], 1, 0.2, 0.35) + (t < Q.ride[0] ? 4 * Math.sin(t * 1.3) : 0);
+const leafFall2 = (t) => leafFall(span(t, 93.5, Q.land), { x: LEAF_X0 + 150, y: 120, rot: -1.2 }, { x: LEAF_X0, y: ED.waterY(LEAF_X0, Q.land) - 10 }, { swing: 70, swings: 1.5 });
+const goHomeX = (t) => BANK.x - travel(t, Q.home[0], Q.home[1], HOME_D, 0.2, 0) * ES;
+const pipEdge2 = {
+  pose: (t) => {
+    const ashore = t >= Q.off[0], onLeaf = t >= Q.scr[1] && !ashore, homeD = travel(t, Q.home[0], Q.home[1], HOME_D, 0.2, 0);
+    return { t, swim: 1 - sm(t, Q.scr[0], Q.scr[1] - 0.3), scramble: bump(t, Q.scr[0] - 0.2, Q.scr[0] + 0.3, Q.scr[1] - 0.4, Q.scr[1] + 0.2),
+      worry: 0.8 * (1 - sm(t, 95.0, 96.4)), surprise: hold(t, 94.4, 95.4, 0.2),
+      happy: onLeaf ? 0.4 + 0.5 * hold(t, 98.0, 100.6, 0.4) : ashore ? 0.6 * hold(t, 104.0, 106.2, 0.3) + 0.7 * hold(t, 115.0, 120.2, 0.4) : 0,
+      laugh: 0.6 * hold(t, 104.3, 106.0, 0.3), kind: 0.7 * hold(t, 106.8, 114.6, 0.4), sit: onLeaf ? 0.5 * hold(t, 98.2, 102.0, 0.5) : 0,
+      lookUp: 0.9 * hold(t, 106.6, 114.6, 0.5) + 0.8 * hold(t, 115.0, 120.3, 0.3), wave: hold(t, 109.0, 112.8, 0.4), waveRate: 1.6,
+      hop: ph01(t, Q.off[0] - 0.1, 0.6),
+      shake: hold(t, Q.shake[0], Q.shake[1], 0.25), turn: t < Q.turn[0] ? 1 : 1 - sm(t, Q.turn[0], Q.turn[1]),
+      walk: homeD / R.ant.STRIDE, walkAmt: gaitAmt(t, Q.home[0], Q.home[1] + 5), run: 0.4 * sm(t, Q.home[0], Q.home[0] + 1),
+      mouth: aTalk(t) };
+  },
+  root: (t) => {
+    const ashore = t >= Q.off[0];
+    if (ashore) {
+      const x = t < Q.off[1] ? lerp(leafX(Q.off[0]) + DECK, BANK.x, s5(span(t, Q.off[0], Q.off[1]))) : goHomeX(t);
+      const yb = x > 952 ? lerp(ED.waterY(x, t) - 8, BANK.y, s5(span(t, Q.off[0], Q.off[1]))) : Math.min(BANK.y, edgeY(x));
+      return { x, y: yb - (t < Q.off[1] ? 60 * Math.sin(Math.PI * span(t, Q.off[0], Q.off[1])) : 0), s: ES, m: 1 };
     }
-  }
-  grade(g);
-}
+    const lx = leafX(t), P = ED.leafAt(lx, t), sw = ED.swimRoot(PIP_SW + 24 * Math.sin(t * 0.6) * (1 - sm(t, 94, 95)), t, ES);
+    const k = s5(span(t, Q.scr[0], Q.scr[1])), b = ED.bob(lx + DECK, t);
+    return { x: lerp(sw.x, lx + DECK, k), y: lerp(sw.y, P.deck, k), s: ES, m: 1, rot: lerp(sw.a, b.a, k) };
+  },
+};
+const edge2Water = (h, t) => {
+  if (t < Q.land) { const p = leafFall2(t); drawLeaf(h, p.x, p.y, p.rot, LS, { flat: 0 }); }
+  else { const P = ED.leafAt(leafX(t), t); drawLeaf(h, P.x, P.y, P.rot, P.s, { flat: P.flat * sm(t, Q.land, Q.land + 0.25) }); }
+  splash(h, t, LEAF_X0, Q.land, 0.5);
+};
+const shotEdge2 = (g, t) => {
+  S.paperBg(g);
+  const onWater = (h) => { edge2Water(h, t); if (t >= Q.scr[0] + 0.7 && t < Q.off[0]) drawRig(h, R.ant, pipEdge2, t, 93); };
+  const actors = (h) => { if (t < Q.scr[0] + 0.7 || t >= Q.off[0]) drawRig(h, R.ant, pipEdge2, t, 93, { shadow: t >= Q.off[1] }); };
+  const wy = ED.waterY(1200, 0);
+  const c = camPath(t, V(PIP_SW + 80, wy + 50, 1.55, 690), [[95.4, 98.0, V(LEAF_X0 - 40, wy, 1.45, 700)],
+    [97.8, 102.6, (tt) => V(leafX(tt) + 40, wy, 1.45, 700)], [103.2, 105.0, V(BANK.x + 60, BANK.y, 1.9, 770)], [106.6, 108.6, V(BANK.x + 80, BANK.y, 1.6, 800)]]);
+  SC.drawEdge(g, t, c, 'bright', { actors, onWater });
+};
+const shotEdge3 = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, V(BANK.x + 40, BANK.y, 1.8, 780), [[124.8, 128.6, V(620, edgeY(600), 1.2, 700)]]);
+  SC.drawEdge(g, t, c, 'bright', { actors: (h) => drawRig(h, R.ant, pipEdge2, t, 120, { shadow: true }) });
+};
+// d02: Dulcie answers from the branch
+const doveThanks = doveBranch((t) => ({ peep: 0.9, kind: 0.8, happy: 0.4 * hold(t, 117.2, 119.9, 0.3), mouth: dTalk(t) }));
+const shotDove2 = (g, t) => { S.paperBg(g); SC.drawStream(g, t, camPath(t, HV(ST.view.dove, 1.1, 20, -60), [[114.6, 120.4, HV(ST.view.dove, 1.18, 20, -55)]]), 'bright', { actors: (h) => drawRig(h, R.dove, doveThanks, t, 114) }); };
 
-// up in the oak, the dove hears the tiny cry, and plucks a leaf
-function drawBranch(g, t) {
-  const n03 = line('n03'), d01 = line('d01'), n04 = line('n04');
-  const hear = span(t, n03.start + 2.4, n03.start + 3), pluckT = n04.start + 1.4, offT = n04.start + 2.2;
-  let c = view(PERCH[0] + 60, PERCH[1] - 10, 2.2);
-  c = mixv(c, view(PERCH[0] + 260, PERCH[1] + 200, 1.6), ease(span(t, offT, offT + 1.6)));
-  meadow(g, t, c, { actors: (g2) => {
-    if (t < offT) {
-      const lean = span(t, pluckT - 0.6, pluckT) * (1 - span(t, pluckT + 0.1, pluckT + 0.5));
-      DOVE(g2, PERCH[0], PERCH[1], 0.55, 1, { t, beak: say('d01', t) * 0.8 + lean * 0.4, eye: 1 - S.blink(t, 2), headTilt: 0.35 * hear - lean * 0.5, leaf: t > pluckT, coo: (1 - hear) * Math.max(0, Math.sin(t * 2)) * 0.4, wingOpen: span(t, offT - 0.4, offT) });
-    } else {
-      const u = clamp((t - offT) / 2.2);
-      DOVE(g2, lerp(PERCH[0], 1500, u), lerp(PERCH[1], 1000, u * u), 0.55, 1, { beat: t * 2.6, leaf: true, pitch: 0.25 }, 'drawFly');
-    }
-  } });
-  grade(g);
-}
+// ================================================================ s3 THE FOX (wide): 129.6 .. 171.2, 197.4 .. 220.6
+const FS = ST.fox.s;
+const FX = { x0: 2120, stops: [[137.6, 149.6, 1600], [151.2, 155.0, 1480], [163.2, 166.2, 1340]], admire: [166.6, 170.4], ouch: [197.6, 207.0], fling: 207.2, hopAbout: [202.6, 206.6] };
+let FX_X = [], FX_D = [];
+let FOXY = null;
+const foxY = (x) => { if (!FOXY) { FOXY = []; for (let u = 0; u <= 1; u += 0.002) FOXY.push(ST.foxPath(u)); } let b = FOXY[0]; for (const p of FOXY) if (Math.abs(p.x - x) < Math.abs(b.x - x)) b = p; return b.y; };
+const foxD = (t) => { let d = 0; FX.stops.forEach(([a, b], i) => { d += travel(t, a, b, FX_D[i], 0.3, 0.35); }); return d; };
+const foxX = (t) => FX.x0 - foxD(t) * FS + 34 * Math.sin((t - FX.hopAbout[0]) * 1.6) * hold(t, FX.hopAbout[0], FX.hopAbout[1], 0.5);
+const foxWalkAmt = (t) => Math.max(...FX.stops.map(([a, b]) => gaitAmt(t, a, b)));
+const SIT = [235.9, 237.4];
+const foxPose = (t) => ({ t, walk: foxD(t) / R.fox.STRIDE, walkAmt: foxWalkAmt(t), sneak: 1 - sm(t, 197.5, 198.0),
+  holdNet: t < FX.fling + 0.95 ? 1 : 0, fling: phase(t, FX.fling, 0.9),
+  upright: 1 - sm(t, 218.0, 219.4), smug: 0.7 * hold(t, 141.6, 149.6, 0.5) + 0.8 * hold(t, 152.8, 162.4, 0.4), happy: 0.5 * hold(t, 157.7, 159.7, 0.3),
+  tailLift: 0.35 * hold(t, 146.0, 150.2, 0.5) + 0.3 * hold(t, 160, 162.4, 0.4),
+  admire: hold(t, 160.6, 162.4, 0.3) + hold(t, FX.admire[0], FX.admire[1], 0.4) + hold(t, 251.4, 253.8, 0.4),
+  ouch: hold(t, FX.ouch[0], FX.ouch[1], 0.2) * (t < FX.fling ? 0.55 : 1) + hold(t, 208.2, 213.6, 0.3), surprise: hold(t, 213.0, 216.5, 0.3),
+  lookUp: 0.8 * hold(t, 213.2, 220.5, 0.5) + 0.7 * hold(t, 241.0, 253.0, 0.5),
+  sit: sm(t, SIT[0], SIT[1]), rubToe: hold(t, 237.6, 241.0, 0.4), wistful: hold(t, 241.0, 246.2, 0.5) + 0.6 * hold(t, 247.0, 251.2, 0.4),
+  kind: 0.6 * hold(t, 247.0, 251.2, 0.4), mouth: fTalk(t) });
+const fox = { pose: foxPose, root: (t) => { const x = foxX(t); return { x, y: foxY(x), s: FS }; } };
+let NETW = null;   // where the flung net lies (world)
+const netRest = (h, t) => { if (NETW && t >= FX.fling + 0.95) drawNet(h, NETW.x0, NETW.y0, NETW.x1, NETW.y1, NETW.r, { lying: 1 }); };
+// Dulcie through the fox scenes: cooing, oblivious; the clap and away up into the sky (n14)
+const TK = 212.5, FLY = [213.7, 219.6];
+const doveFox = {
+  pose: (t) => ({ t, face: DOV.face, coo: 0.8 * (1 - sm(t, 211.8, 212.4)), happy: 0.3 * hold(t, 132.0, 136.4, 0.5), surprise: hold(t, 197.8, 199.4, 0.3) + 0.5 * hold(t, 207.4, 208.6, 0.3),
+    peep: 0.6 * hold(t, 198.4, 211.2, 0.6), takeoff: phase(t, TK, 1.25), fly: t >= TK + 1.25 ? 1 : 0, beat: (t - TK) * 3.2, glide: 0.3 * hold(t, 218, 221, 0.5), happyFly: 0, pitch: -0.2 * hold(t, 214, 219, 0.5) }),
+  root: (t) => {
+    const lift = takeoffLift(clamp((t - TK) / 1.25)) * 70;
+    if (t < FLY[0]) return { x: DOV.x, y: DOV.y - lift, s: DOV.s };
+    const p = bez([[DOV.x, DOV.y - 70], [DOV.x + 220, DOV.y - 200], [DOV.x + 600, DOV.y - 330], [DOV.x + 1100, -220]], s5(span(t, FLY[0], FLY[1])) * 0.6 + 0.4 * span(t, FLY[0], FLY[1]));
+    return { x: p.x, y: p.y, s: DOV.s };
+  },
+};
+const foxShot = (camf, since) => (g, t) => {
+  S.paperBg(g);
+  SC.drawStream(g, t, camf(t), 'bright', { actors: (h) => { netRest(h, t); drawRig(h, R.dove, doveFox, t, since); if (t > 135) drawRig(h, R.fox, fox, t, since, { shadow: true }); } });
+};
+const foxCam = (dz = 1, dy = 0) => (t) => { const x = foxX(t); return view(x - 40, foxY(x) - 190 + dy, 1.75 * dz); };
 
-// a few days later: the fox and his net, the ant's pinch, and the dove flies free
-function drawFox(g, t) {
-  const n06 = line('n06'), f01 = line('f01'), n07 = line('n07'), n08 = line('n08'), a03 = line('a03'), n09 = line('n09'), f02 = line('f02'), n10 = line('n10');
-  const DX = 1120, DY = 905, FY = 905;
-  // the fox's path
-  const stop1 = n06.end + 0.2, sitT = f01.start - 0.5, creepT = n07.start + 1.2, stop2 = n07.end - 0.4, raiseT = stop2 + 0.2;
-  let fx = lerp(2200, 1560, ease(clamp((t - n06.start) / (stop1 - n06.start))));
-  if (t > creepT) fx = lerp(1560, 1340, clamp((t - creepT) / (stop2 - creepT)));
-  // pinched! he leaps up onto all four paws (dropping the net), hops about yelping, then sits back down further off
-  const pinchT = n09.end - 1.0, jumpT = pinchT + 0.3, dropT = jumpT + 0.05, flyT = n10.start + 1.4, settleT = n10.end - 1.0;
-  const standK = span(t, jumpT, jumpT + 0.25) * (1 - span(t, settleT, settleT + 0.4));
-  if (t > jumpT) fx = lerp(1340, 1560, ease(clamp((t - jumpT - 0.6) / (settleT - jumpT - 0.6))));
-  const hop = t > jumpT && t < settleT ? Math.abs(Math.sin((t - jumpT) * 6.5)) * 45 * (1 - span(t, settleT - 0.5, settleT)) : 0;
-  // the ant
-  const runT = n09.start + 0.6, ax0 = 1190, paw = 1340 - 30;
-  const ax = t < runT ? ax0 : lerp(ax0, paw, clamp((t - runT) / (pinchT - runT - 0.2)));
-  // camera
-  let c = view(1700, 760, 1.35);
-  c = mixv(c, view(1500, 760, 1.8), ease(span(t, f01.start - 1, f01.start + 0.5)));
-  c = mixv(c, view(1260, 780, 1.45), ease(span(t, n07.start, n07.start + 2)));
-  c = mixv(c, view(1210, 860, 2.3), ease(span(t, n08.start - 0.2, n08.start + 1.6)));
-  c = mixv(c, view(1300, 820, 1.8), ease(span(t, n09.end - 2.5, n09.end)));
-  c = mixv(c, view(1050, 560, 1.0), ease(span(t, n10.start + 1, n10.end + 0.6)));
-  meadow(g, t, c, { actors: (g2) => {
-    // the dove pecking and cooing in the sunshine, then flying up and away
-    if (t < flyT) DOVE(g2, DX, DY, 0.55, -1, { t, coo: Math.max(0, Math.sin(t * 2)) * 0.45, beak: Math.max(0, Math.sin(t * 2)) * 0.25, eye: (1 - S.blink(t, 2)) * (t > jumpT ? 1 : 0.9), bob: Math.max(0, Math.sin(t * 1.3)) * (t < n08.start ? 1 : 0), headTilt: t > jumpT ? -0.2 : 0 });
-    else { const u = clamp((t - flyT) / 3.2); DOVE(g2, lerp(DX, 600, u), lerp(DY, -150, ease(u)) - Math.sin(u * 3) * 10, 0.55, -1, { beat: t * 2.8, pitch: -0.35 + u * 0.3 }, 'drawFly'); }
-    // the net, once dropped
-    const netK = clamp((t - dropT) / 0.7);
-    if (t > dropT) { g2.save(); g2.translate(1340, FY); g2.scale(-0.5, 0.5); g2.translate(lerp(120, 140, netK), lerp(-300, -6, netK * netK)); net(g2, 160, lerp(-1.2, 0.05, netK), { flat: netK >= 1, world: 0, sway: Math.sin(t * 8) * (1 - netK) }); g2.restore(); }
-    // the fox
-    const sly = 0.5, base = { t, eyes: 1 - S.blink(t, 3), sly, smile: 0.55, mouth: say('f01', t) * 0.7 };
-    const ouch = S.mood(t, 'f02', 0.6, 4);
-    const sitK = span(t, sitT, sitT + 0.5) * (1 - span(t, creepT - 0.4, creepT)) + span(t, stop2, stop2 + 0.4);
-    const trot = (b) => FOX(b, fx, FY, 0.5, 'drawTrot', { ...base, walk: (t < stop1 || (t > creepT && t < stop2)) ? (2200 - fx) / (STRIDE * 0.5) : null, mouth: 0.22, inMouth: inMouthNet(t), headDY: t > creepT ? 26 : 10 });
-    const sit = (b) => {
-      const raise = span(t, raiseT, raiseT + 0.8) * (1 - span(t, jumpT, jumpT + 0.3));
-      const holdNet = t < dropT && t > sitT ? (gg, x, y) => { gg.save(); gg.translate(x, y); gg.rotate(lerp(0.9, 1.25, raise)); net(gg, 170, 0, { world: 0, sway: Math.sin(t * 3) * 0.1 }); gg.restore(); } : null;
-      b.save();
-      FOX(b, fx, FY, 0.5, 'drawSit', { ...base, mouth: Math.max(say('f01', t) * 0.7, say('f02', t)), pawUp: t < dropT ? 0.35 + raise * 0.55 : 0.28 + 0.08 * Math.sin(t * 5), // afterwards: rubbing his sore toe
-        pawHold: holdNet, browUp: ouch, eyes: ouch > 0.5 ? (Math.sin(t * 5) > 0 ? 0 : 1) : base.eyes, sly: sly * (1 - ouch), smile: 0.55 - ouch * 0.8 });
-      b.restore();
-    };
-    const hopTrot = (b) => { // up on all fours, hopping about
-      b.save(); b.translate(0, -hop); b.translate(fx, FY); b.rotate(Math.sin((t - jumpT) * 6.5) * 0.07); b.translate(-fx, -FY);
-      FOX(b, fx, FY, 0.5, 'drawTrot', { t, walk: t > jumpT + 0.6 && t < settleT ? (fx - 1340) / (STRIDE * 0.5) : null, mouth: Math.max(say('f02', t), 0.35 * ouch), browUp: ouch, eyes: Math.sin(t * 5) > 0 ? 0 : 1, smile: -0.3, sly: 0, tail: 1, headDY: -6 }, 1); // he turns and hops away to the right, facing the way he goes
-      b.restore();
-    };
-    const blend = (k, A, B) => { if (k <= 0) A(g2); else if (k >= 1) B(g2); else { g2.save(); g2.globalAlpha = 1 - k; A(g2); g2.restore(); g2.save(); g2.globalAlpha = k; B(g2); g2.restore(); } };
-    if (t < jumpT) blend(sitK, trot, sit); else blend(standK, sit, hopTrot);
-    // the ant
-    const brave = S.mood(t, 'a03', 0.3, 1);
-    if (t > n06.start + 2) ANT(g2, ax, FY + 18, 0.11, 1, { t, walk: t > runT && t < pinchT ? t * 4 : null, mouth: say('a03', t) * 0.9, eyes: 1 - S.blink(t, 5), browUp: t > n08.start && t < n08.end + 2 ? 1 : brave * 0.4, smile: 0.4 + brave * 0.3, arms: t > pinchT - 0.3 && t < pinchT + 0.6 ? 'give' : brave > 0.5 ? 'wave' : 'rest' });
-    cam(g2, c, 1); pinchStar(g2, paw + 12, FY - 4, span(t, pinchT, pinchT + 0.15) * (1 - span(t, pinchT + 0.4, pinchT + 0.9)));
-  } });
-  grade(g);
+// ================================================================ s3 THE MEADOW (macro): Pip watching, the run, the pinch: 171.2 .. 197.5
+const MS = ME.s;
+const RUN = { x0: 1740, t: [184.5, 191.6], hop: [191.6, 192.5], pinch: [194.6, 197.6] };
+let TOE = { x: 600, y: 760 };
+// keyed to the words: through the clover (188.7), over a twig (190.0 .. 190.8), onto the toe (191.2 .. 193)
+let RUNK = [];
+function runD(t) {   // x along the lane, a smooth monotone curve through the keys (Catmull-Rom on x)
+  const K = RUNK; if (t <= K[0][0]) return K[0][1]; if (t >= K[K.length - 1][0]) return K[K.length - 1][1];
+  let i = 0; while (t > K[i + 1][0]) i++;
+  const [t1, x1] = K[i], [t2, x2] = K[i + 1], x0 = i > 0 ? K[i - 1][1] : x1 - (x2 - x1), x3 = i + 2 < K.length ? K[i + 2][1] : x2 + (x2 - x1) * 0, u = (t - t1) / (t2 - t1);
+  const m1 = (x2 - x0) / 2, m2 = (x3 - x1) / 2, h = (a) => a;
+  return h(x1 + u * m1 + u * u * (3 * (x2 - x1) - 2 * m1 - m2) + u * u * u * (m1 + m2 - 2 * (x2 - x1)));
 }
+const runX = (t) => t < RUN.hop[0] ? runD(t) : lerp(TOE.x + 70, TOE.x, s5(span(t, RUN.hop[0], RUN.hop[1])));
+const twigW = (x) => sm(x, 1452, 1410) * sm(x, 1040, 1085);
+const runY = (t) => {
+  const x = runX(t);
+  if (t >= RUN.hop[0]) { const u = span(t, RUN.hop[0], RUN.hop[1]); return lerp(ME.groundY(TOE.x + 70), TOE.y, s5(u)) - 70 * Math.sin(Math.PI * u); }
+  const gy = ME.groundY(x), ty = ME.twig.topY(x); return lerp(gy, Math.min(gy, ty), twigW(x));
+};
+const pipMeadow = {
+  pose: (t) => ({ t, surprise: hold(t, 171.6, 173.4, 0.3) + 0.6 * hold(t, 177.0, 178.2, 0.2), worry: 0.7 * hold(t, 173.2, 181.0, 0.4),
+    lookUp: 0.8 * hold(t, 171.6, 183.6, 0.5), point: hold(t, 181.4, 183.6, 0.3), smile: 0.55 - 0.6 * hold(t, 181.2, 184.4, 0.3) - 0.4 * hold(t, 194.4, 197.6, 0.3),
+    walk: (RUN.x0 - runX(t)) / MS / R.ant.STRIDE, walkAmt: gaitAmt(t, RUN.t[0], RUN.t[1], 0.2), run: hold(t, RUN.t[0], RUN.t[1], 0.4),
+    pinch: hold(t, RUN.pinch[0], RUN.pinch[1], 0.3), mouth: aTalk(t) }),
+  root: (t) => ({ x: runX(t), y: runY(t), s: MS }),
+};
+const shotMeadow = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, V(1500, ME.groundY(1600), 1.35, 780), [[172.0, 174.6, V(1580, ME.groundY(1600), 1.75, 800)], [178.6, 180.4, V(1520, ME.groundY(1600), 1.5, 790)],
+    [184.4, 191.6, (tt) => V(clamp(runX(tt) - 120, 760, 1400), ME.groundY(runX(tt)), 1.4, 780)], [191.2, 193.4, V(TOE.x + 60, TOE.y, 1.75, 740)],
+    [194.6, 196.6, V(TOE.x + 30, TOE.y, 2.05, 720)]]);
+  SC.drawMeadow(g, t, c, 'bright', { actors: (h) => { SC.drawFoxPaw(h, t, { lift: 0.15 * sm(t, 196.6, 197.4), breath: 1 }); drawRig(h, R.ant, pipMeadow, t, 171, { shadow: t < RUN.hop[0] }); } });
+};
 
-// the thank-yous; the fox, rubbing his toe, decides doves are nicer to watch
-function drawLesson(g, t) {
-  const d03 = line('d03'), a04 = line('a04'), n11 = line('n11'), n12 = line('n12');
-  const landT = d03.start - 0.3, DX = 1180, DY = 905, AX = 1290, AY = 925, FX = 1560;
-  let c = view(1330, 820, 1.8);
-  c = mixv(c, view(1450, 800, 1.7), ease(span(t, n11.start - 0.5, n11.start + 1.5)));
-  c = mixv(c, view(960, 540, 1.0), ease(span(t, n12.start - 0.5, n12.end + 1.5)));
-  const watch = span(t, n11.start + 4, n11.start + 5.2);
-  meadow(g, t, c, { actors: (g2) => {
-    g2.save(); g2.translate(1340, 905); g2.scale(-0.5, 0.5); g2.translate(140, -6); net(g2, 160, 0.05, { flat: true }); g2.restore(); // the dropped net, still lying in the grass
-    if (t < landT) { const u = clamp((t - (landT - 2.4)) / 2.4); DOVE(g2, lerp(800, DX, ease(u)), lerp(500, DY, ease(u)), 0.55, 1, { beat: t * 2.6, legs: u, glide: u * 0.5 }, 'drawFly'); }
-    else DOVE(g2, DX, DY, 0.55, 1, { t, beak: say('d03', t) * 0.8, coo: Math.max(0, Math.sin(t * 2)) * 0.3, eye: 1 - S.blink(t, 2), happy: S.mood(t, 'a04') > 0.5, headTilt: -0.1 + S.mood(t, 'd03') * 0.15 });
-    const proud = S.mood(t, 'a04', 0.2, 2);
-    ANT(g2, AX, AY, 0.11, -1, { t, mouth: say('a04', t) * 0.9, eyes: 1 - S.blink(t, 5), smile: 0.7 + proud * 0.3, arms: proud > 0.4 ? 'wave' : 'rest', happy: proud > 0.5 && say('a04', t) < 0.1, browUp: proud * 0.6 });
-    FOX(g2, FX, 905, 0.5, 'drawSit', { t, pawUp: 0.28 + 0.08 * Math.sin(t * 5) * (1 - watch), eyes: watch > 0.5 ? 1 - S.blink(t, 3) : 0.55, smile: 0.2 + watch * 0.6, happy: watch > 0.5 && Math.sin(t * 0.8) > 0.6, headTilt: 0.1 * watch, sly: 0 });
-  } });
-  grade(g, { sun: 0.6 });
-}
+// ================================================================ s4 THE LESSON (wide two-shot, cheat scale): 220.6 .. 265.6
+const TWO = { dx: 640, px: 732, y: 842 };   // on the near bank under the low branch, well clear of Rufus and the net
+const LAND = [220.6, 221.9], TK2 = 240.9, FLY2 = [242.1, 247.0], LAND2 = [247.0, 248.3];
+const doveLesson = {
+  pose: (t) => ({ t, face: t < TK2 ? -1 : 1, land: ph01(t, LAND[0], LAND[1] - LAND[0]) || ph01(t, LAND2[0], LAND2[1] - LAND2[0]), fly: (t < LAND[0]) || (t >= TK2 + 1.2 && t < LAND2[0]) ? 1 : 0,
+    beat: t * 3.1, takeoff: ph01(t, TK2, 1.2), surprise: hold(t, 221.3, 222.6, 0.3), happy: 0.6 * hold(t, 224.2, 227.9, 0.4) + 0.6 * hold(t, 233, 236, 0.4),
+    kind: 0.7 * hold(t, 228.4, 235.0, 0.4) + 0.6 * hold(t, 249, 266, 0.5), coo: 0.6 * hold(t, 249.5, 266, 0.5), headTurn: 0.4 * hold(t, 256, 265, 0.6), mouth: dTalk(t) }),
+  root: (t) => {
+    if (t < LAND[1]) return { x: TWO.dx, y: TWO.y - 260 * landDrop(span(t, LAND[0], LAND[1])), s: DOV.s * 0.92 };
+    if (t < TK2 + 1.2) return { x: TWO.dx, y: TWO.y - 70 * takeoffLift(clamp((t - TK2) / 1.2)), s: DOV.s * 0.92 };
+    if (t < LAND2[0]) { const p = bez([[TWO.dx, TWO.y - 70], [TWO.dx + 160, TWO.y - 300], [DOV.x + 260, DOV.y - 260], [DOV.x, DOV.y - 160]], s5(span(t, FLY2[0] - 0.8, LAND2[0]))); return { x: p.x, y: p.y, s: lerp(DOV.s * 0.92, DOV.s, span(t, FLY2[0], LAND2[0])) }; }
+    return { x: DOV.x, y: DOV.y - 160 * landDrop(span(t, LAND2[0], LAND2[1])), s: DOV.s };
+  },
+};
+const pipLesson = {
+  pose: (t) => ({ t, happy: 0.5 * hold(t, 224, 228, 0.4) + 0.7 * hold(t, 230.0, 232.0, 0.3), shy: 0.8 * hold(t, 232.6, 235.2, 0.3), lookUp: 0.5 * hold(t, 221, 236, 0.5) + 0.9 * hold(t, 241.5, 265, 0.6),
+    surprise: hold(t, 220.8, 221.8, 0.2), wave: hold(t, 256.0, 260.4, 0.5) + hold(t, 248.2, 250.4, 0.4), waveRate: 1.4, kind: 0.6 * hold(t, 260, 266, 0.5), mouth: aTalk(t) }),
+  root: () => ({ x: TWO.px, y: TWO.y, s: PIP_CHEAT }),
+};
+const lessonShot = (camf, since) => (g, t) => {
+  S.paperBg(g);
+  SC.drawStream(g, t, camf(t), 'bright', { actors: (h) => { netRest(h, t); drawRig(h, R.fox, fox, t, since, { shadow: true }); drawRig(h, R.ant, pipLesson, t, since, { shadow: true }); drawRig(h, R.dove, doveLesson, t, since, { shadow: t < TK2 + 0.4 }); } });
+};
 
-// goodnight: the dove in her nest, the ant at her little door, the stream, the fireflies, the stars
-function drawNight(g, t) {
-  const n13 = line('n13'), n14 = line('n14'), n15 = line('n15'), n16 = line('n16'), END = S.TL.duration;
-  const NEST = [PERCH[0] - 150, PERCH[1] + 28];
-  let c = view(NEST[0], NEST[1] - 20, 2.4);
-  c = mixv(c, view(DOOR[0] + 40, DOOR[1] - 50, 2.4), ease(span(t, n14.start - 1.2, n14.start + 1.5)));
-  c = mixv(c, view(900, 560, 1.0), ease(span(t, n15.start - 0.5, n15.end + 2)));
-  c = mixv(c, view(760, 640, 1.25), ease(span(t, n16.end + 1, END - 6)));
-  const dusk = span(t, n13.start - 1, n13.end), night = span(t, n14.start, n15.start + 3);
-  const sleep = span(t, n13.start + 2.8, n13.start + 4);
-  meadow(g, t, c, { night: night > 0.5, actors: (g2) => {
-    nestBack(g2, NEST[0], NEST[1], 0.85);
-    if (sleep < 1) { g2.save(); g2.globalAlpha = 1 - sleep; DOVE(g2, NEST[0] - 4, NEST[1] + 2, 0.55, 1, { t, eye: 0.7 - sleep * 0.7, coo: 0.2 }); g2.restore(); }
-    if (sleep > 0) { g2.save(); g2.globalAlpha = sleep; DOVE(g2, NEST[0] - 4, NEST[1] + 6, 0.55, 1, { breath: Math.sin(t * 1.2) }, 'drawSleep'); g2.restore(); }
-    nestFront(g2, NEST[0], NEST[1] + 4, 0.85);
-    // the ant walks home and goes in; her window glows
-    const k = clamp((t - (n14.start - 0.5)) / 3.6);
-    const inside = span(t, n14.start + 3.1, n14.start + 3.7);
-    if (inside < 1) { g2.save(); g2.globalAlpha = 1 - inside; ANT(g2, lerp(DOOR[0] + 110, DOOR[0] + 2, ease(k)), DOOR[1] + 4, 0.13, -1, { t, walk: k < 1 ? t * 1.4 : null, smile: 0.7, eyes: 0.8, arms: k >= 1 ? 'wave' : 'rest' }); g2.restore(); }
-  } });
-  grade(g, { sun: 0.5 * (1 - night), sunset: dusk * (1 - night * 0.6), night: night * 0.85 });
-  cam(g, c, 1);
-  g.save(); g.globalCompositeOperation = 'lighter';
-  const glow = span(t, n14.start + 3.4, n14.start + 4.4) * (0.85 + 0.15 * Math.sin(t * 3));
-  pool(g, HOUSE_WIN[0], HOUSE_WIN[1], 40, 40, '#ffcf80', 0.85 * glow); pool(g, DOOR[0] - 64, DOOR[1] - 55, 22, 22, '#ffcf80', 0.7 * glow); // window and lantern
+// ================================================================ s5 THE NEST at sunset, HOME, the goodnights
+const NN = NE.nest;
+const NIN = [265.4, 268.4], NLAND = [268.4, 269.7];
+const doveNest = {
+  pose: (t) => ({ t, face: 1, fly: t < NIN[1] ? 1 : 0, beat: t * 3, glide: 0.4, land: ph01(t, NLAND[0], NLAND[1] - NLAND[0]),
+    nest: sm(t, 270.9, 273.6), fluff: 0.4 * sm(t, 272, 274), kind: 0.6 * hold(t, 273.5, 281.4, 0.5), sleepy: 0.4 * sm(t, 276, 279), coo: 0.5 * hold(t, 274.2, 277.0, 0.4),
+    peep: 0.6 * hold(t, 277.0, 281.4, 0.5), mouth: dTalk(t) }),
+  root: (t) => {
+    if (t < NIN[1]) { const p = bez([[2040, 200], [1700, 250], [1300, NN.y - 330], [NN.x, NN.y - 200]], s5(span(t, NIN[0], NIN[1]))); return { x: p.x, y: p.y, s: NN.s }; }
+    return { x: NN.x, y: NN.y - 200 * landDrop(span(t, NLAND[0], NLAND[1])), s: NN.s };
+  },
+};
+const doveAsleep = { pose: (t) => ({ t, face: 1, nest: 1, sleep: 1 }), root: () => ({ x: NN.x, y: NN.y, s: NN.s }) };
+const nestCast = (A, since) => (h, t) => { SC.nestBowl(h, 'back', NN.x, NN.y, NN.s); drawRig(h, R.dove, A, t, since); SC.nestBowl(h, 'front', NN.x, NN.y, NN.s); };
+const shotNest = (g, t) => { S.paperBg(g); SC.drawNest(g, t, camPath(t, HV(NE.view.nest, 0.82, 120, -40), [[266.0, 270.8, HV(NE.view.nest, 1.0)], [276.4, 280.8, HV(NE.view.nest, 1.1)]]), 'sunset', { actors: (h) => nestCast(doveNest, 265)(h, t) }); };
+const nestNight = (camf) => (g, t) => { S.paperBg(g); SC.drawNest(g, t, camf(t), 'night', { actors: (h) => nestCast(doveAsleep, 300)(h, t) }); };
+// home: Pip calls goodnight up at the window, turns, trots to her walnut bed and curls up; the honey-cake crumb on the table
+const BED = HO.bed, HS = HO.s, WINX = 540;
+const HW = [287.2, 289.0];
+let HW_D = 0;
+const homeX = (t) => WINX + travel(t, HW[0], HW[1], HW_D, 0.3, 0.4) * HS;
+const pipHome = {
+  pose: (t) => ({ t, call: hold(t, 281.8, 285.0, 0.3), lookUp: 0.7 * hold(t, 281.6, 285.4, 0.4), happy: 0.5 * hold(t, 283.9, 285.2, 0.3), turn: sm(t, 286.4, 287.2),
+    walk: travel(t, HW[0], HW[1], HW_D, 0.3, 0.4) / R.ant.STRIDE, walkAmt: gaitAmt(t, HW[0], HW[1]), curl: sm(t, 289.3, 290.9), sleepy: sm(t, 286.6, 289),
+    sleep: sm(t, 290.6, 292.4), mouth: aTalk(t) }),
+  root: (t) => ({ x: homeX(t), y: HO.stand.y, s: HS, m: t < 286.8 ? 1 : -1 }),
+};
+// (the turn: facing left (window) with m 1; from 286.8 she is drawn mirrored at turn 1 -> the same picture, so no pop)
+const pipHomePose = (t) => { const p = pipHome.pose(t); if (t >= 286.8) p.turn = 1 - p.turn + sm(t, 289.0, 289.6); return p; };   // at the bed she turns back to lie down facing left
+const pipAsleep = { pose: (t) => ({ t, curl: 1, sleep: 1, turn: 1 }), root: () => ({ x: BED.x, y: BED.y, s: BED.s, m: -1 }) };
+const homeCast = (A, since, pf) => (h, t) => {
+  drawAntBed(h, 'back', BED.x, BED.y, BED.s);
+  drawRig(h, R.ant, pf ? { pose: pf, root: A.root } : A, t, since, { shadow: false });
+  drawAntBed(h, 'front', BED.x, BED.y, BED.s);
+};
+const shotHome = (g, t) => {
+  S.paperBg(g);
+  const c = camPath(t, V(WINX + 60, HO.stand.y, 1.6, 800), [[285.4, 288.8, HV(HO.view.bed, 1.0)], [292.2, 294.6, view(1080, 640, 1.35)]]);
+  SC.drawHome(g, t, c, 'evening', { actors: (h) => homeCast(pipHome, 281, pipHomePose)(h, t) });
+};
+const homeNight = (camf) => (g, t) => {
+  S.paperBg(g);
+  SC.drawHome(g, t, camf(t), 'night', { actors: (h) => homeCast(pipAsleep, 300)(h, t), after: (h) => zzz(h, t, BED.x + 70, BED.y - 120, 312.5, 1e9) });
+};
+const streamNight = (camf) => (g, t) => { S.paperBg(g); SC.drawStream(g, t, camf(t), 'night', { starsAppear: 297.6, actors: (h) => nestCast(doveAsleep, 296)(h, t) }); };
+// the nest seen from the stream: the dove in the nest high in the tree (STREAM.nest)
+const nestCastStream = (A, since) => (h, t) => { const N = ST.nest; SC.nestBowl(h, 'back', N.x, N.y, N.s); drawRig(h, R.dove, { pose: A.pose, root: () => ({ x: N.x, y: N.y, s: N.s }) }, t, since); SC.nestBowl(h, 'front', N.x, N.y, N.s); };
+const streamNight2 = (camf) => (g, t) => { S.paperBg(g); SC.drawStream(g, t, camf(t), 'night', { starsAppear: 297.6, actors: (h) => nestCastStream(doveAsleep, 296)(h, t) }); };
+
+// ---------------------------------------------------------------- the end titles
+function drawEnd(g, t) {
+  const last = S.line('n21'), END = S.TL.duration;
+  const a = span(t, last.end + 1.5, last.end + 4.5) * (1 - span(t, Math.min(END - 12, last.end + 28), Math.min(END - 7, last.end + 34)));
+  if (a <= 0) return;
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center';
+  g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 960, 250 - 30 * (1 - a));
+  g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 960, 305 - 30 * (1 - a));
   g.restore();
-  if (night > 0) {
-    cam(g, c, 1); moon(g, 1620, lerp(320, 170, ease(span(t, n15.start - 3, n15.end + 4))), 34, night * span(t, n15.start - 3, n15.start));
-    stars(g, t, night, n15.start + 2, { x0: 500, x1: 1880, y0: 40, y1: 330 });
-    fireflies(g, t, 30, { x0: 200, x1: 1900, y0: 520, y1: 1000 }, 41, night);
-    zzz(g, t, NEST[0] + 10, NEST[1] - 60, n13.start + 4.5, END + 10);
-  }
-  const a = span(t, n16.end + 2.5, n16.end + 5) * (1 - span(t, END - 12, END - 7));
-  if (a > 0) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.textAlign = 'center'; g.fillStyle = `rgba(250,238,210,${0.85 * a})`; g.font = 'italic 76px "Fell"'; g.fillText('Sweet dreams', 1220, 330); g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', 1220, 385); g.restore(); }
 }
 
-// ---------------------------------------------------------------- entry points
-let SCENES;
+// ---------------------------------------------------------------- the edit: shots with cuts, dissolves and fades
+let SHOTS, BUF_A, BUF_B, MASKC;
+function dissolveInto(g, t, A, B, p, fade) {
+  const ga = BUF_A.getContext('2d'), gb = BUF_B.getContext('2d');
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  A(ga, t); B(gb, t);
+  ga.setTransform(1, 0, 0, 1, 0, 0); gb.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (fade) { g.drawImage(BUF_A, 0, 0); g.globalAlpha = s5(p); g.drawImage(BUF_B, 0, 0); g.globalAlpha = 1; return; }
+  const w = MASKC.width, h = MASKC.height, mg = MASKC.getContext('2d'), img = mg.createImageData(w, h), th = p * 1.5 - 0.3;
+  for (let i = 0; i < w * h; i++) img.data[i * 4 + 3] = 255 * clamp((th - S.maskNoise[i]) / 0.3);
+  mg.putImageData(img, 0, 0);
+  gb.save(); gb.globalCompositeOperation = 'destination-in'; gb.imageSmoothingQuality = 'high'; gb.filter = 'blur(14px)';
+  gb.drawImage(MASKC, -20, -20, W + 40, H + 40); gb.restore();
+  g.drawImage(BUF_A, 0, 0); g.drawImage(BUF_B, 0, 0);
+}
+function master(g, t) {
+  let i = 0; while (i + 1 < SHOTS.length && t >= SHOTS[i + 1][0]) i++;
+  const [start, draw, tr] = SHOTS[i], D = typeof tr === 'object' ? tr.fade : tr || 0;
+  if (i > 0 && D > 0 && t < start + D) dissolveInto(g, t, SHOTS[i - 1][1], draw, (t - start) / D, typeof tr === 'object');
+  else draw(g, t);
+  drawEnd(g, t);
+}
+
 window.FABLE = {
   async setup(timeline) {
     S = makeStage(timeline);
     await S.setup(document.getElementById('c'));
-    dove = makeDove(1.6); ant = makeAnt(1.4); fox = makeFox2(1.4);
-    P.wide = hlayer((g) => { paintSky(g, m); paintLand(g, m); PERCH = paintOak(g, m).perch; });
-    P.water = paintWater();
-    REEDS = reedSpots();
-    SCENES = [
-      [0, drawTitle], [5.4, drawWalk], [line('n02').start - 0.8, drawWater], [line('n03').start - 0.8, drawBranch],
-      [line('n04').start + 3.3, drawWater], [line('n06').start - 0.8, drawFox], [line('d03').start - 1.4, drawLesson], [line('n13').start - 1.2, drawNight],
+    R.ant = makeAnt3(2, 11, { look: PIP }); R.dove = makeDove3(2, 4); R.fox = makeFox3(2, 5);
+    BUF_A = canvas(W, H, false); BUF_B = canvas(W, H, false); MASKC = canvas(240, 135, false);
+    // s1: she marches over the pebble to a resting step at the top, then on to the lean spot at its edge
+    const st = R.ant.STRIDE;
+    P1_D = Math.round((ED.stand.x - P1.x0) / ES / st) * st; P1.x1 = P1.x0 + P1_D * ES;
+    P1_D2 = Math.round((ED.lean.x - P1.x1) / ES / st) * st;
+    // s1: the leaf twig in front of Dulcie's beak; the leaf leaves her beak where the rig says it hangs
+    PLUCK = { x: -(ST.pluck.x - DOV.x) / DOV.s, y: (ST.pluck.y - DOV.y) / DOV.s };
+    { const pf = (t) => doveLeaf.pose(t), L = R.dove.leafAt(pf, LEAF_GO - 0.02, { x: DOV.x, y: DOV.y, scale: DOV.s }); LEAF0 = { x: L.x, y: L.y, rot: L.rot || 0 }; }
+    // s2: the bank where the leaf boat comes ashore; the walk home (whole strides, out of frame to the left)
+    BANK = { x: ED.bank.x - 30, y: Math.min(ED.bank.y + 6, edgeY(ED.bank.x - 30)) };
+    HOME_D = Math.ceil((BANK.x + 260) / ES / st) * st;
+    // s3: Rufus's walk: whole strides to each stop
+    let x = FX.x0; FX_D = FX.stops.map(([, , x1]) => { const d = Math.round((x - x1) / FS / R.fox.STRIDE * 2) / 2 * R.fox.STRIDE; x -= d * FS; return d; });
+    // the flung net, where the rig puts it down (NET_REST in his units at his root when it lands)
+    { const fx = foxX(FX.fling + 0.8), fy = foxY(fx); NETW = { x0: fx + NET_REST.x0 * FS, y0: fy + NET_REST.y0 * FS, x1: fx + NET_REST.x1 * FS, y1: fy + NET_REST.y1 * FS, r: NET_REST.r * FS }; }   // down in the long grass
+    // s3 macro: the toe she pinches
+    TOE = ME.toes[2];
+    RUNK = [[184.5, RUN.x0], [185.4, RUN.x0 - 40], [188.5, 1450], [190.8, 1045], [RUN.hop[0], TOE.x + 70]];
+    // s5: window -> bed in whole strides
+    HW_D = Math.round((BED.x - WINX) / HS / st) * st;
+    console.warn('[story] spots', JSON.stringify({ P1_D, P1_D2, P1x1: P1.x1, PLUCK, LEAF0, BANK, HOME_D, FX_D, NETW, TOE, HW_D }));
+    const fc = foxShot, LG = (dz = 1, dx = 0, dy = 0) => HV(ST.view.goodnight, dz, dx, dy);
+    SHOTS = [
+      [0, drawTitle],
+      [5.6, shotStream1, 1.8],
+      [16.6, shotEdge1, 1.2],
+      [63.6, shotLeaf, 1.2],
+      [93.5, shotEdge2, 0],
+      [114.6, shotDove2, 0],
+      [120.4, shotEdge3, 0],
+      [129.6, fc(cams(HV(ST.view.dove, 0.85, 40, 20), [[131.0, 136.4, HV(ST.view.dove, 0.95, 40, 20)], [136.8, 140.6, HV(ST.view.meadow, 1.0, 120)], [141.6, 148.8, HV(ST.view.meadow, 1.08, 200, 30)]]), 129), { fade: 1.6 }],
+      [150.6, fc(cams(foxCam(0.95), [[151, 162.4, foxCam(1.05)]]), 150), 0],
+      [163.0, fc(cams(HV(ST.view.meadow, 1.05, 80), [[166.4, 168.6, foxCam(1.1, -10)]]), 162), 0],
+      [171.2, shotMeadow, 0],
+      [197.5, fc(cams(foxCam(0.92), [[202.4, 206.2, foxCam(0.8, 40)], [211.0, 214.6, view(1100, 420, 1.0)]]), 197), 0],
+      [220.6, lessonShot(cams(V(TWO.dx + 50, TWO.y, 2.6, 760), [[221.4, 222.6, V(TWO.dx + 56, TWO.y, 2.9, 760)], [228.4, 229.6, V(TWO.dx + 70, TWO.y, 3.1, 770)]]), 220), 1.0],
+      [235.8, lessonShot(cams((t) => V(foxX(t) + 20, foxY(foxX(t)), 1.6, 840), [[241.0, 243.6, (t) => view(foxX(t) - 160, 600, 1.3)]]), 234), 0],
+      [246.0, lessonShot(cams((t) => V(foxX(t) - 20, foxY(foxX(t)), 1.8, 860), []), 234), 0],
+      [254.3, lessonShot(cams(HV(ST.view.meadow, 1.0, -40), [[254.6, 265.2, HV(ST.view.meadow, 0.88, -80, -20)]]), 234), 0],
+      [265.4, shotNest, { fade: 1.8 }],
+      [281.0, shotHome, 0],
+      [296.6, streamNight2(cams(LG(1.0), [[297.0, 309.6, LG(1.08)]])), 2.0],
+      [309.4, nestNight(cams(HV(NE.view.nest, 1.0), [[309.4, 312.4, HV(NE.view.nest, 1.08)]])), 1.2],
+      [311.9, homeNight(cams(HV(HO.view.bed, 1.0), [[311.9, 314.6, HV(HO.view.bed, 1.1)]])), 1.0],
+      [314.2, streamNight2(cams(LG(1.12), [[314.2, 330, LG(1.0)]])), 1.6],
+      [334, nestNight(cams(HV(NE.view.nest, 0.9), [[334, 362, HV(NE.view.nest, 1.0)]])), 6.0],
+      [360, homeNight(cams(HV(HO.view.bed, 0.95), [[360, 400, HV(HO.view.bed, 1.08)]])), 6.0],
+      [398, streamNight2(cams(LG(1.05), [[398, 438, LG(1.0)]])), 6.0],
+      [436, nestNight(cams(HV(NE.view.wide, 1.05), [[436, 470, HV(NE.view.nest, 0.95)]])), 6.0],
+      [468, homeNight(cams(HV(HO.view.wide, 1.05), [[468, 510, HV(HO.view.bed, 0.9)]])), 6.0],
     ];
   },
-  frame(t) { S.frame(t, SCENES); },
+  frame(t) { S.frame(t, [[0, master]]); },
 };
