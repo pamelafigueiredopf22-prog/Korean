@@ -25,7 +25,8 @@
 //        drawLeaf at the moment she lets go, then fly it down with leafFall); feetAt -> [far, near]
 //        o = { x, y, scale }: page coordinates through your transform translate(x, y) scale(scale) (face is built in)
 //   dove.shadow(g, st, height)      soft ground shadow (draw first); height = root above that ground
-//   exports: makeDove3, STRIDE, hopX(u), takeoffLift(u), landDrop(u), walkRest(p), drawLeaf(g, x, y, rot, s, {flat}),
+//   exports: makeDove3, STRIDE, hopX(u), takeoffLift(u), landDrop(u), walkRest(p), drawLeaf(g, x, y, rot, s, {flat}) (the stem at
+//        (x, y), the blade along +y at rot 0; flat 0..1 squashes it as a leaf lying on the water: rot -PI/2 = a boat pointing left),
 //        leafFall(u, from, to, o) -> {x, y, rot} (a fluttering fall), drawNest(g, part 'back' | 'front', x, y, s),
 //        DOVE3_COLORS. Nest: draw 'back', then the dove with nest: 1 at the SAME root point, then 'front'.
 //
@@ -336,7 +337,7 @@ export function drawLeaf(g, x, y, rot2 = 0, s = 1, o = {}) {
     for (const [y0, d] of [[22, -1], [22, 1], [38, -1], [38, 1], [54, -1], [54, 1]]) penLine(gg, [[0, y0], [d * 10, y0 + 8], [d * 15, y0 + 14]], { color: '#4e6a2a', w: 1, alpha: 0.45, seed: 63 + y0 });
     penLine(gg, [[0, 8], [1, 0], [3, -5]], { color: '#5a4a2a', w: 2.4, alpha: 0.9, seed: 64 });
   });
-  g.save(); g.translate(x, y); g.rotate(rot2); g.scale(s, s * (1 - 0.6 * clamp(o.flat || 0))); drawSprite(g, sp); g.restore();
+  g.save(); g.translate(x, y); g.scale(1, 1 - 0.75 * clamp(o.flat || 0)); g.rotate(rot2); g.scale(s, s); drawSprite(g, sp); g.restore();   // flat: lying on the water, seen from the side
 }
 // a fluttering fall from `from` {x, y, rot} to `to` {x, y} (u 0..1): side-to-side swings, rocking as it goes
 export function leafFall(u, from, to, o = {}) {

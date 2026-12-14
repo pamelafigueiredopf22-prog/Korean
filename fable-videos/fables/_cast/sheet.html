@@ -1,0 +1,130 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>@font-face { font-family: Fell; src: url(../../engine/fonts/im-fell-english-latin-400-italic.woff2); }</style>
+</head><body style="margin:0"><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// The Dove and the Ant cast sheets (stills): PAGE='sheet.html?SHEET' node tools/render.js _cast --stills 0
+//   (build/_cast/timeline.json: {"duration":5,"lines":[]})
+//   ?pip     Pip (ant3 with look: PIP) in every story action
+//   ?rufus   Rufus (fox3, drawn at ~0.72 to read young): the net in his front paws, the tiptoe sneak, admiring his tail,
+//            flinging the net, the one-paw ouch hop, sitting rubbing his toe, looking up
+//   ?scale   all three at story scale on the stream bank, plus Pip at a storybook cheat size
+//   ?dbg&who&{state}   one big pose (who = ant | fox | dove)
+import { paper, pool, smooth, penLine, ellipse, clamp } from '../../engine/watercolor.js';
+import { makeAnt3, PIP, drawAntBed } from '../../engine/characters/ant3.js';
+import { makeFox3, drawNet, NET_REST } from '../../engine/characters/fox3.js';
+import { makeDove3, drawLeaf } from '../../engine/characters/dove3.js';
+const g = document.getElementById('c').getContext('2d');
+await document.fonts.load('30px Fell');
+const ARGS = location.search.slice(1).split('&'), Q = ARGS[0] || 'pip';
+let A, F, D, PAPER;
+const label = (txt, x, y, sz = 20, al = 'center', col = '#4a3a2c') => { g.save(); g.fillStyle = col; g.font = `italic ${sz}px Fell`; g.textAlign = al; g.fillText(txt, x, y); g.restore(); };
+const hrule = (y, x0 = 20, x1 = 1900) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); };
+const base = { t: 2.2, life: 0, noBlink: true };
+const ground = (x0, x1, y) => { g.save(); g.strokeStyle = 'rgba(90,70,50,0.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y + 2); g.lineTo(x1, y + 2); g.stroke(); g.restore(); };
+const at = (x, y, s, fn) => { g.save(); g.translate(x, y); g.scale(s, s); fn(); g.restore(); };
+function water(x0, x1, y, front = true) {
+  g.save(); g.fillStyle = front ? 'rgba(120,170,200,0.78)' : '#9cc4d8'; g.beginPath(); g.moveTo(x0, y);
+  for (let x = x0; x <= x1; x += 10) g.lineTo(x, y + 4 * Math.sin(x * 0.05)); g.lineTo(x1, y + 46); g.lineTo(x0, y + 46); g.closePath(); g.fill(); g.restore();
+  penLine(g, Array.from({ length: Math.floor((x1 - x0) / 10) + 1 }, (_, i) => [x0 + i * 10, y + 4 * Math.sin((x0 + i * 10) * 0.05)]), { color: '#f4f8fa', w: 2.4, alpha: 0.8 });
+}
+function pebble(x, y, w, h) { const P = ellipse(x, y - h / 2, w / 2, h / 2, 30); g.save(); g.fillStyle = '#b8b0a4'; g.beginPath(); P.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.fill(); g.restore();
+  pool(g, x - w * 0.15, y - h * 0.75, w * 0.25, h * 0.15, '#ffffff', 0.5); penLine(g, P, { closed: true, color: '#4a4036', w: 2, alpha: 0.7 }); }
+const ant = (st, x, y, s, face = 1, o = {}) => at(x, y, s, () => { if (face < 0) g.scale(-1, 1); if (!o.noShadow) A.shadow(g, { ...base, ...st }); A.draw(g, { ...base, ...st }); });
+
+function pipSheet() {
+  label('Pip (ant3 with look: PIP, design B "Hazelnut")  ·  the story actions, facing right', 960, 34, 26);
+  const S = 0.78, R1 = 330, R2 = 690, R3 = 1010;
+  const cell = (x, y, txt, fn) => { fn(); label(txt, x, y + 44, 18); };
+  // row 1
+  cell(130, R1, 'standing', () => { ground(40, 220, R1); ant({}, 130, R1, S, -1); });
+  cell(370, R1, 'marching to the water', () => { ground(270, 470, R1); ant({ walk: 0.3, walkAmt: 1 }, 370, R1, S, -1); });
+  cell(620, R1, 'running fast (run: 1)', () => { ground(520, 720, R1); ant({ walk: 0.32, walkAmt: 1, run: 1 }, 620, R1, S, -1); });
+  cell(900, R1, 'leaning over the pebble edge', () => { pebble(880, R1, 230, 70); ant({ leanOver: 1 }, 860, R1 - 70, S, -1, { noShadow: true }); water(960, 1060, R1 - 6); });
+  cell(1190, R1, 'swept away: swim (flail)', () => { water(1080, 1300, R1 - 30, false); ant({ swim: 1, t: 0.3 }, 1190, R1 + 16, S, -1, { noShadow: true }); water(1080, 1300, R1 - 30); });
+  cell(1440, R1, 'swim (another moment)', () => { water(1330, 1550, R1 - 30, false); ant({ swim: 1, t: 0.65 }, 1440, R1 + 16, S, -1, { noShadow: true }); water(1330, 1550, R1 - 30); });
+  cell(1720, R1, 'scrambling aboard the leaf', () => { water(1600, 1900, R1 - 30, false); at(1740, R1 - 26, 2.6, () => drawLeaf(g, -38, 0, -Math.PI / 2, 1, { flat: 0.82 })); ant({ scramble: 1, t: 0.4 }, 1700, R1 - 40, S, -1, { noShadow: true }); water(1600, 1900, R1 - 30); });
+  hrule(R1 + 70);
+  // row 2
+  cell(150, R2, 'sitting on the leaf boat', () => { water(30, 290, R2 - 26, false); at(150, R2 - 22, 2.6, () => drawLeaf(g, -38, 0, -Math.PI / 2, 1, { flat: 0.82 })); ant({ sit: 1, happy: 1 }, 150, R2 - 38, S, -1, { noShadow: true }); });
+  cell(420, R2, 'standing on it: "Land!"', () => { water(300, 540, R2 - 26, false); at(420, R2 - 22, 2.6, () => drawLeaf(g, -38, 0, -Math.PI / 2, 1, { flat: 0.82 })); ant({ surprise: 0.3, happy: 0.7, mouth: 0.7, welcome: 1 }, 420, R2 - 38, S, -1, { noShadow: true }); });
+  cell(690, R2, 'shaking herself dry', () => { ground(580, 800, R2); ant({ shake: 1, t: 0.33 }, 690, R2, S, -1); });
+  cell(950, R2, 'waving goodbye', () => { ground(850, 1050, R2); ant({ wave: 1, happy: 0.6, mouth: 0.5, t: 0.4 }, 950, R2, S, -1); });
+  cell(1200, R2, 'worried', () => { ground(1100, 1300, R2); ant({ worry: 1 }, 1200, R2, S, -1); });
+  cell(1440, R2, 'determined: "Oh no you don\'t!"', () => { ground(1340, 1540, R2); ant({ mouth: 0.6, smile: 0.2, point: 1, antUp: 1 }, 1440, R2, S, -1); });
+  cell(1720, R2, 'kind / grateful', () => { ground(1620, 1820, R2); ant({ kind: 1, mouth: 0.3 }, 1720, R2, S, -1); });
+  hrule(R2 + 70);
+  // row 3: on the fox's toe, the pinch (a big macro: the fox paw at the same ratio as the story), asleep in her bed
+  { const FS = 2.2, paw0 = F.paws({ ...base })[3], px = 520 - paw0.x * FS, py = R3;   // the fox at 2.2 x Pip's ratio: a macro of his front paw
+    g.save(); g.beginPath(); g.roundRect(250, R2 + 86, 700, R3 - R2 - 66, 26); g.clip();
+    at(px, py, FS, () => F.draw(g, { ...base, smile: 0.5 }));
+    const paw = F.paws({ ...base }, { x: px, y: py, scale: FS })[3];
+    ant({ pinch: 1, t: 0.1 }, paw.x + 6, py - 27 * FS, S * 0.8, 1, { noShadow: true });
+    ant({ pinch: 1, t: 0.2 }, paw.x - 150, py, S * 0.8, -1);
+    g.restore(); g.strokeStyle = 'rgba(60,44,30,0.45)'; g.lineWidth = 2; g.beginPath(); g.roundRect(250, R2 + 86, 700, R3 - R2 - 66, 26); g.stroke();
+    label('on the fox\'s toe: the two-handed pinch  ·  and the pinch from the ground', 600, R3 + 44, 18); }
+  at(1500, R3 - 10, 1.0, () => { drawAntBed(g, 'back', 0, 0, 1); A.draw(g, { ...base, curl: 1, sleep: 1, t: 1 }); drawAntBed(g, 'front', 0, 0, 1); });
+  label('curled up asleep in her little bed', 1500, R3 + 44, 18);
+}
+
+const fox = (st, x, y, s, face = 1) => at(x, y, s, () => { if (face < 0) g.scale(-1, 1); F.shadow(g, { ...base, ...st }); F.draw(g, { ...base, ...st }); });
+window.rufusSheet = function () {
+  label('Rufus (fox3 at 0.72 x: young)  ·  the net in his front paws, the sneak, the tail, the toe  ·  facing left (as drawn)', 960, 34, 26);
+  const S = 0.45, R1 = 330, R2 = 660, R3 = 1000;
+  const cell = (x, y, txt, st, o = {}) => { ground(x - 140, x + 140, y); fox(st, x, y, S); if (o.after) o.after(); label(txt, x, y + 40, 18); };
+  cell(160, R1, 'standing (unchanged)', {});
+  cell(470, R1, 'holdNet: the net in his front paws', { holdNet: 1 });
+  cell(790, R1, 'tiptoe sneak with the net', { holdNet: 1, sneak: 1, walk: 0.12, walkAmt: 1 });
+  cell(1110, R1, '... the other step', { holdNet: 1, sneak: 1, walk: 0.62, walkAmt: 1 });
+  cell(1430, R1, 'sneak on all fours', { sneak: 1, walk: 0.3, walkAmt: 1 });
+  cell(1750, R1, 'admire: proud of his tail', { admire: 1 });
+  hrule(R1 + 66);
+  cell(160, R2, 'fling: wind up', { holdNet: 1, fling: 0.18 });
+  cell(470, R2, 'fling: away it goes', { holdNet: 1, fling: 0.4 });
+  cell(790, R2, 'fling: follow-through', { holdNet: 1, fling: 0.62 });
+  cell(1110, R2, 'fling done: the net at NET_REST', { fling: 1 }, { after: () => at(1110, R2, S, () => drawNet(g, -NET_REST.x0 * -1, NET_REST.y0, NET_REST.x1, NET_REST.y1, NET_REST.r, { lying: 1 })) });
+  cell(1430, R2, 'ouch! hop on one paw', { ouch: 1, t: 0.1 });
+  cell(1750, R2, 'ouch (mid-hop)', { ouch: 1, t: 0.3 });
+  hrule(R2 + 66);
+  cell(160, R3, 'sits and rubs his toe', { sit: 1, rubToe: 1, t: 0.1 });
+  cell(470, R3, 'rubToe (the other way)', { sit: 1, rubToe: 1, t: 0.33 });
+  cell(790, R3, 'wistful: looking up', { sit: 1, wistful: 1 });
+  cell(1110, R3, 'looking up, happy', { sit: 1, lookUp: 1, happy: 1, smile: 1 });
+  cell(1430, R3, 'happy look up, standing', { lookUp: 0.8, kind: 1 });
+  at(1750, R3 - 20, 0.75, () => drawNet(g, -150, -10, 110, -200, 44)); label('drawNet (the prop)', 1750, R3 + 40, 18);
+};
+
+window.scaleSheet = function () {
+  // a simple stream-bank backdrop (the scenery team paints the real one)
+  const sky = g.createLinearGradient(0, 0, 0, 640); sky.addColorStop(0, '#cfe0e8'); sky.addColorStop(1, '#f1ead8'); g.fillStyle = sky; g.fillRect(0, 0, 1920, 1080);
+  g.fillStyle = '#b9cfa0'; g.beginPath(); g.moveTo(0, 560); for (let x = 0; x <= 1920; x += 40) g.lineTo(x, 540 - 30 * Math.sin(x * 0.004) - 14 * Math.sin(x * 0.011)); g.lineTo(1920, 1080); g.lineTo(0, 1080); g.fill();
+  g.fillStyle = '#9cc4d8'; g.beginPath(); g.moveTo(0, 640); for (let x = 0; x <= 1920; x += 40) g.lineTo(x, 640 + 8 * Math.sin(x * 0.006)); g.lineTo(1920, 780); g.lineTo(0, 800); g.fill();
+  for (let k = 0; k < 18; k++) { const x = (k * 233) % 1880, y = 660 + ((k * 37) % 110); penLine(g, [[x, y], [x + 30, y - 3], [x + 60, y]], { color: '#f4f8fa', w: 2, alpha: 0.6 }); }
+  g.fillStyle = '#a7c18a'; g.beginPath(); g.moveTo(0, 790); for (let x = 0; x <= 1920; x += 40) g.lineTo(x, 776 + 10 * Math.sin(x * 0.005 + 1)); g.lineTo(1920, 1080); g.lineTo(0, 1080); g.fill();
+  const gy = 900, SF = 0.72, SD = SF * 0.9, SA = 0.0185;   // the design's true ratio (Pip ~4 px)
+  // a low branch over the stream for Dulcie
+  g.save(); g.strokeStyle = '#7a5a40'; g.lineCap = 'round'; g.lineWidth = 16; g.beginPath(); g.moveTo(-20, 330); g.quadraticCurveTo(300, 300, 640, 372); g.stroke(); g.restore();
+  at(470, 336, SD, () => { D.shadow?.(g, { ...base }); D.draw(g, { ...base, coo: 0 }); });
+  // Rufus on the bank with his net
+  const fx = 1250; at(fx, gy, SF, () => { F.shadow(g, { ...base, holdNet: 1 }); F.draw(g, { ...base, holdNet: 1, sneak: 1, walk: 0.1, walkAmt: 1 }); });
+  // Pip: true scale by his toe, and a 3x storybook cheat
+  const paw = F.paws({ ...base, holdNet: 1, sneak: 1, walk: 0.1, walkAmt: 1 }, { x: fx, y: gy, scale: SF })[3];
+  const ax = Math.min(paw.x, F.paws({ ...base, holdNet: 1, sneak: 1, walk: 0.1, walkAmt: 1 }, { x: fx, y: gy, scale: SF })[1].x) - 60;
+  at(ax, gy, SA, () => { g.scale(-1, 1); A.draw(g, { ...base, walk: 0.2, walkAmt: 1 }); });
+  at(ax - 300, gy, SA * 3, () => { g.scale(-1, 1); A.shadow(g, {}); A.draw(g, { ...base, walk: 0.2, walkAmt: 1 }); });
+  g.save(); g.strokeStyle = 'rgba(180,60,40,0.8)'; g.lineWidth = 2.5; g.beginPath(); g.arc(ax, gy - 4, 16, 0, 7); g.stroke(); g.beginPath(); g.arc(ax - 300, gy - 12, 30, 0, 7); g.stroke(); g.restore();
+  label('Pip, true scale', ax, gy + 48, 20); label('Pip, 3x storybook cheat', ax - 300, gy + 48, 20);
+  label('Dulcie (dove3 at ' + SD.toFixed(2) + ')', 470, 420, 22); label('Rufus (fox3 at ' + SF + ', with his net)', fx + 190, gy + 48, 22);
+  g.save(); g.fillStyle = 'rgba(251,244,230,0.85)'; g.fillRect(0, 1010, 1920, 70); g.restore();
+  label('The Dove and the Ant: the cast at story scale on the stream bank  ·  Pip is ~' + Math.round(217 * SA) + ' px at true scale: use close-ups or the 3x cheat', 960, 1052, 22);
+};
+window.FABLE = {
+  async setup() { PAPER = paper(); A = makeAnt3(2, 11, { look: PIP }); F = makeFox3(2, 5); D = makeDove3(2, 4); },
+  frame() { g.drawImage(PAPER, 0, 0);
+    if (Q === 'pip') pipSheet();
+    if (Q === 'rufus') window.rufusSheet?.();
+    if (Q === 'scale') window.scaleSheet();
+    if (Q === 'dbg') { const st = JSON.parse(decodeURIComponent(ARGS[2] || '{}')), who = ARGS[1];
+      at(960, 860, who === 'fox' ? 1.4 : 2.6, () => { ground(-400, 400, 0); for (let x = -300; x <= 300; x += 50) { g.fillStyle = '#c00'; g.fillRect(x, 0, 1, 8); } if (who === 'ant') { if (st.bed) drawAntBed(g, 'back', 0, 0, 1); A.draw(g, { ...base, ...st }); if (st.bed) drawAntBed(g, 'front', 0, 0, 1); } if (who === 'fox') F.draw(g, { ...base, ...st }); if (who === 'dove') D.draw(g, { ...base, ...st }); }); }
+  },
+};
+</script></body></html>

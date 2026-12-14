@@ -47,6 +47,20 @@
 //   walk (cycles) + walkAmt 0..1, trot 0..1 (0 = four-beat walk, 1 = a bouncy little trot)
 //   sit 0..1       sit down (paws re-place themselves with small lifted steps; not `planted` while 0 < sit < 1)
 //   lie 0..1       lie down;  curl 0..1  curled asleep: a round bun, the tail wrapped over his nose;  sleep 0..1
+//   ---- Rufus (The Dove and the Ant); all default 0, so the fox above is unchanged
+//   upright 0..1   reared up about the hips on his hind legs (knees forward, hocks back), front paws curled at the chest
+//   holdNet 0..1   upright, the butterfly net held across his chest in BOTH front paws (drawn by the rig while > 0.5)
+//   sneak 0..1     with walk/walkAmt: a tiptoe sneak (high careful steps, up on his toes, crouched, a sly look); works
+//                  upright with the net (the hind legs walk, the front paws keep the net) or on all fours
+//   fling PHASE    (~0.9 s, with holdNet): wind up (net behind his head), throw at 0.3, the net flies and lands by 0.78
+//                  at NET_REST; fling >= 1: thrown (the rig no longer draws it: drawNet it at NET_REST yourself)
+//   admire 0..1    looks proudly back over his shoulder at his lifted, fluffed tail (smug crescent eyes)
+//   ouch 0..1      (+ hopRate, default 2.6) hopping on the far hind paw, holding the near one up in both front paws;
+//                  eyes squeezed shut (> <), a round 'o' (comic, never hurt)
+//   rubToe 0..1    with sit: the near hind leg stretched out in front, the near front paw rubbing the toe, rueful
+//   wistful 0..1   looking up and away, soft open eyes, a small smile (lookUp + happy/kind for a happy look up)
+//   fox.netAt(poseFn, t, o) / fox.net(st, o) -> { x0, y0, x1, y1, r, lying, swing } | null: the net's stick (butt ->
+//                  hoop end) in caller coordinates;  drawNet(g, x0, y0, x1, y1, r, { lying, swing }) draws the prop
 import { wash, pool, ellipse, smooth, bbox, sprite, drawSprite, shadeEdge, glaze, furEdge, rgba, mix, clamp, lerp, ease,
   penLine, hatch, looseWash, blooms, soften, path, rng } from '../watercolor.js';
 import { PAPER, INK } from './kit.js';
@@ -77,6 +91,11 @@ const LIE_FORE = 150, LIE_HIND = -60, LIE_DROP = 54;
 export const SIT_STEP = 30, SIT_HSTEP = 40;
 const SIT_PAW_Y = -46;
 const SIT_A = -1.36, SIT_C = 0.95, SIT_HX = 128, SIT_HY = -50;
+// semi-upright: reared up about the hips (net, hop); the head comes forward over the chest
+const UP_A = -0.95, UP_HX = 150, UP_HY = 70;
+// the net: the paws hold the stick here (relative to the shoulder); a fling releases it at FL_REL and it lands at NET_REST
+const GRIP_N = [34, 62], GRIP_F = [98, 40], NET_BUTT = 60, NET_HEAD = 150, NET_R = 54, FL_REL = 0.3, FL_LAND = 0.78;
+export const NET_REST = { x0: -150, y0: -10, x1: -364, y1: -18, r: NET_R }; // caller coordinates (facing left) after a fling
 const SIT_DROP = (() => { let m = -1e9; for (const [x, y] of BODY) { const c = Math.cos(SIT_A), sn = Math.sin(SIT_A), dx = (x - HJ[0]) * SIT_C, dy = y - HJ[1]; m = Math.max(m, HJ[1] + dx * sn + dy * c); } return -m - 2; })();
 
 // ---------------------------------------------------------------- the head: a sphere with a button muzzle (units of HR)
@@ -98,7 +117,7 @@ const TAIL_GROUND = -40;
 
 // ---------------------------------------------------------------- the pose solver
 const DEF = { life: 1, eye: 0.95, smile: 0.6 };
-const PHASES = new Set(['walk', 'bow', 'catch', 'lick', 'nod']);
+const PHASES = new Set(['walk', 'bow', 'catch', 'lick', 'nod', 'fling']);
 const filtered = makeFilter(PHASES, DEF);
 function solve(st, dl = 0) {
   const t = (st.t || 0) - dl, v = (k) => { const x = st[k] ?? DEF[k] ?? 0; return typeof x === 'boolean' ? +x : x; };
@@ -113,7 +132,11 @@ function solve(st, dl = 0) {
   const smug = clamp(v('smug')), bliss = clamp(v('bliss')), sur = clamp(v('surprise')), kind = clamp(v('kind')), slp = clamp(v('sleepy'));
   const sniff = clamp(v('sniff')), look = clamp(v('lookUp')), heart = clamp(v('heart')), wave = clamp(v('wave')), munch = clamp(v('munch'));
   const bow = v('bow'), cat = v('catch'), lick = v('lick'), nod = v('nod');
-  const busy = clamp(Math.max(P.wa * 0.6, on(bow), on(cat), munch, P.sleep, sniff * 0.7, look * 0.6));
+  // Rufus (The Dove and the Ant): the net, the sneak, the tail, the toe
+  const hold = clamp(v('holdNet')), sneak = clamp(v('sneak')), adm = clamp(v('admire')), ouch = clamp(v('ouch')), rub = clamp(v('rubToe')), wist = clamp(v('wistful')), fling = v('fling');
+  const flU = fling > 0 && fling < 1 ? fling : 0;
+  Object.assign(P, { upK: ease(Math.max(clamp(v('upright')), hold, ouch)), hold, sneak, adm, ouch, rub, flU, flung: fling >= 1, hopY: 0 });
+  const busy = clamp(Math.max(P.wa * 0.6, on(bow), on(cat), munch, P.sleep, sniff * 0.7, look * 0.6, adm * 0.7, ouch, rub * 0.8, hold * 0.4, wist * 0.5, on(fling)));
   const life = clamp(v('life')) * (1 - busy);
   // idle life
   const g1 = glance(t, 3.2, 4, 0.7), g2 = glance(t + 1.3, 4.4, 8, 0.9);
@@ -179,6 +202,30 @@ function solve(st, dl = 0) {
     P.tongue = key(u, [[0.1, 0], [0.8, 1]]); P.tongueK = clamp(bell(u, 0.04, 0.96) * 1.6); P.mouth = Math.max(P.mouth, 0.15 * k); P.happy = Math.max(P.happy, 0.9 * k); P.smile = lerp(P.smile, 1, k); P.ha += 0.06 * k; }
   if (nod > 0 && nod < 1) { const u = nod; P.ha -= 0.16 * bell(u, 0, 0.5) + 0.11 * bell(u, 0.5, 1); P.hy += 5 * bell(u, 0, 0.5) + 3 * bell(u, 0.5, 1);
     P.happy = Math.max(P.happy, 0.8 * bell(u, 0, 1)); P.smile = lerp(P.smile, 1, bell(u, 0, 1)); }
+  // semi-upright (holding the net, hopping): reared up about the hips, the big head over the chest
+  if (P.upK > 0) { const k = P.upK; P.hx += UP_HX * k; P.hy += UP_HY * k; P.by += 10 * k; P.tLift += 0.25 * k; }
+  // tiptoe sneak: crouched, ears pricked, a sly sideways look, the brush held low and still
+  if (sneak > 0) { P.by += 6 * sneak; P.crescent = Math.max(P.crescent, 0.35 * sneak); P.glance += 0.5 * sneak; P.smile = lerp(P.smile, 0.8, sneak);
+    P.earUp += 0.6 * sneak; P.ha -= 0.04 * sneak; P.tSw *= 1 - 0.6 * sneak; P.tLift -= 0.15 * sneak; }
+  // admire: looks proudly back over his shoulder at his own fine tail, which he lifts and fluffs
+  if (adm > 0) { P.turn = lerp(P.turn, 1, adm); P.hx -= 54 * adm; P.hy -= 6 * adm; P.ha += 0.1 * adm; P.pitch -= 0.05 * adm;
+    P.crescent = Math.max(P.crescent, 0.8 * adm); P.smile = lerp(P.smile, 1, adm); P.cheek += 0.35 * adm; P.earBack += 0.1 * adm;
+    P.tSweep = Math.max(P.tSweep, 0.5 * adm); P.tLift += 0.2 * adm; P.tSw += 0.5 * adm * Math.sin(t * TAU * 0.6); }
+  // fling the net (phase): wind up, throw it up and away (released at FL_REL), arms flung wide, a startled face
+  if (flU > 0) { const u = flU, k = bell(u, 0, 1);
+    P.big += 0.8 * key(u, [[0.15, 0], [0.32, 1], [0.8, 1], [1, 0]]); P.mouth = Math.max(P.mouth, 0.45 * key(u, [[0.2, 0], [0.34, 1], [0.7, 0.6], [1, 0]]));
+    P.earUp += k; P.ha += 0.12 * key(u, [[0.1, 0], [0.3, 1], [0.7, 0.4], [1, 0]]); P.hy -= 6 * bell(u, 0.15, 0.5); }
+  // ouch: hopping on one hind paw, holding the other (pinched) one in both front paws; comic: eyes squeezed, a round 'o'
+  if (ouch > 0) { const ph = t * (st.hopRate ?? 2.6), hop = Math.abs(Math.sin(Math.PI * ph)) ** 0.8;
+    P.hopY = 20 * hop * ouch; P.by -= P.hopY; P.squeeze = ouch; P.mouth = Math.max(P.mouth, ouch * (0.4 + 0.15 * Math.sin(TAU * ph)));
+    P.smile = lerp(P.smile, 0.1, ouch); P.earBack += 0.5 * ouch; P.cheek += 0.5 * ouch; P.ha += ouch * (0.12 + 0.05 * Math.sin(TAU * ph)); P.hy += 6 * ouch * hop;
+    P.tTw += 0.8 * ouch * Math.sin(TAU * ph); P.tLift += 0.15 * ouch * hop; }
+  // rub his toe (with sit): the near hind leg stretched out in front, one front paw rubbing the toe, a rueful little face
+  if (rub > 0) { P.tWrap *= 1 - 0.85 * rub; P.ha -= 0.5 * rub; P.hx += 30 * rub; P.hy += 16 * rub; P.hturn -= 0.2 * rub; P.eye = lerp(P.eye, 0.6, rub); P.smile = lerp(P.smile, 0.15, rub);
+    P.earBack += 0.3 * rub; P.cheek += 0.3 * rub; P.mouth = Math.max(P.mouth, 0.12 * rub); }
+  // wistful: looking up and away, soft open eyes, a small sigh of a smile
+  if (wist > 0) { P.ha += 0.4 * wist; P.hx -= 6 * wist; P.hy -= 6 * wist; P.eye = lerp(P.eye, 0.85, wist); P.big += 0.3 * wist; P.smile = lerp(P.smile, 0.25, wist);
+    P.earBack += 0.3 * wist; P.cheek += 0.2 * wist; P.crescent *= 1 - wist; }
   // asleep / curled
   if (P.sleep > 0) { const k = ease(P.sleep);
     P.eye *= 1 - ease(P.sleep / 0.5); P.happy *= 1 - k; P.mouth *= 1 - k; P.smile = lerp(P.smile, 0.6, k); P.big *= 1 - k; P.crescent *= 1 - k; P.glance *= 1 - k;
@@ -245,6 +292,73 @@ export function drawCheese(g, x, y, r = 0, size = 1) {
   g.restore();
 }
 
+// ---- Rufus's hands: targets for the front paws (and the near hind paw) from the action weights (internal: facing right)
+const flArms = (u) => ({ // the fling: wind back over his head, throw forward and up, arms flung wide, then down
+  n: key(u, [[0, 0], [0.18, -1], [0.3, 1], [0.55, 1.4], [1, 0.4]]), up: key(u, [[0, 0], [0.18, 1], [0.32, 0.9], [0.55, 0.3], [1, 0]]) });
+function foreTargets(raw, hipW, shW) {
+  const T = { k: 0, n: null, f: null, w: 0, hk: 0, h: null, rk: 0, r: null };
+  const S = (d) => [shW[0] + d[0], shW[1] + d[1]], mixQ = (a, b, t) => ({ B: L2(a.B, b.B, t), pa: lerp(a.pa, b.pa, t), pp: lerp(a.pp, b.pp, t), hint: L2(a.hint, b.hint, t) });
+  const add = (w, k, n, f) => { if (w <= 1e-4) return; T.w += w; const a = w / T.w; T.n = T.n ? mixQ(T.n, n, a) : n; T.f = T.f ? mixQ(T.f, f, a) : f; T.k = Math.max(T.k, k); };
+  const bob = 3 * Math.sin((raw.walkPhase || 0) * TAU * 2) * (raw.wa || 0);
+  // reared up: the front paws curled up at the chest
+  add(0.2 * raw.upK, raw.upK, { B: S([36, 58]), pa: 2.4, pp: 1.3, hint: [-0.2, 1] }, { B: S([54, 50]), pa: 2.4, pp: 1.3, hint: [-0.2, 1] });
+  // holding the net: the stick across the chest, the far paw higher up it (the net is drawn while holdNet > 0.5)
+  if (raw.hold > 0 && !raw.flung) { const f = flArms(raw.flU), wb = f.n < 0 ? -f.n : 0, th = Math.max(0, f.n);
+    const gn = L2(L2(S([GRIP_N[0], GRIP_N[1] + bob]), S([-14, -20]), wb), S([112, -40]), Math.min(1, th)), gf = L2(L2(S([GRIP_F[0], GRIP_F[1] + bob]), S([8, -60]), wb), S([134, -20]), Math.min(1, th));
+    const wide = clamp(th - 1) * 2.5;
+    add(raw.hold, raw.hold, { B: L2(gn, S([70, 30]), wide), pa: lerp(2.3, 3.0, th), pp: lerp(-0.9, -1.6, th), hint: [-0.4, 1] }, { B: L2(gf, S([100, 10]), wide), pa: lerp(2.3, 3.0, th), pp: lerp(-1.1, -1.8, th), hint: [-0.4, 1] }); }
+  // ouch: the near hind paw lifted up in front of his tummy, both front paws clutching it
+  if (raw.ouch > 0) { const k = raw.ouch, Bh = [hipW[0] + 92, hipW[1] + 4 + 0.4 * raw.hopY];
+    T.hk = k; T.h = { B: Bh, pa: 2.2, pp: -1.9 };
+    add(3 * k, k, { B: [Bh[0] - 14, Bh[1] - 14], pa: 2.5, pp: -0.5, hint: [-0.3, 1] }, { B: [Bh[0] + 20, Bh[1] - 20], pa: 2.5, pp: -0.8, hint: [-0.3, 1] }); }
+  // rub his toe (sitting): the near hind leg stretched out, the near front paw rubbing the toe
+  if (raw.rub > 0) { const k = raw.rub, Bh = [hipW[0] + 168, -BALL - 4], q = Math.sin((raw.tt || 0) * TAU * 2.2);
+    T.hk = Math.max(T.hk, k); T.h = { B: Bh, pa: 1.45, pp: -1.0 };
+    T.rk = k; T.r = { B: [Bh[0] - 6 + 9 * q, Bh[1] - 26 - 3 * Math.abs(q)], pa: 1.9, pp: 0.6 + 0.2 * q }; }
+  return T;
+}
+// where the net is: [butt, head-of-stick] (internal: facing right), or null
+function netPose(Rg) {
+  const raw = Rg.raw, L = Rg.legs;
+  if (raw.flung) return null;
+  if (raw.flU >= FL_REL && raw.hold > 0) { // flying, then lying where it landed (NET_REST, mirrored to internal)
+    const u = clamp((raw.flU - FL_REL) / (FL_LAND - FL_REL)), u2 = clamp((raw.flU - FL_LAND) / (1 - FL_LAND));
+    const r0 = Rg.net0 || { b: [40, -200], j: [130, -380] }, c0 = L2(r0.b, r0.j, 0.5), a0 = ang(r0.b, r0.j);
+    const rb = [-NET_REST.x0, NET_REST.y0], rj = [-NET_REST.x1, NET_REST.y1], cL = L2(rb, rj, 0.5), aL = ang(rb, rj);
+    const c = [lerp(c0[0], cL[0], u), lerp(c0[1], cL[1], u) - 260 * 4 * u * (1 - u) - 10 * Math.sin(Math.PI * u2) * (1 - u2)], a = lerp(a0, aL + TAU, ease(u));
+    const hl = (NET_BUTT + NET_HEAD) / 2, d = [Math.cos(a), Math.sin(a)];
+    return { b: [c[0] - d[0] * hl, c[1] - d[1] * hl], j: [c[0] + d[0] * hl, c[1] + d[1] * hl], r: NET_R, lying: ease(u), swing: 0.4 * Math.sin(u * 9) * (1 - u) };
+  }
+  if (!(raw.hold > 0.5)) return null;
+  const n = L.foreNear.B, f = L.foreFar.B, dd = Math.hypot(f[0] - n[0], f[1] - n[1]) || 1, d = [(f[0] - n[0]) / dd, (f[1] - n[1]) / dd];
+  return { b: [n[0] - d[0] * NET_BUTT, n[1] - d[1] * NET_BUTT], j: [f[0] + d[0] * NET_HEAD, f[1] + d[1] * NET_HEAD], r: NET_R, lying: 0, swing: 0.15 * Math.sin((raw.tt || 0) * 2.4) };
+}
+
+// the butterfly net (prop): a long stick from (x0, y0) to (x1, y1), the round hoop on past (x1, y1) along the stick
+// (radius r) and a soft mesh bag hanging from it. o.lying 0..1 (on the ground: the bag flops flat), o.swing (bag sway, rad)
+export function drawNet(g, x0, y0, x1, y1, r = NET_R, o = {}) {
+  const a = Math.atan2(y1 - y0, x1 - x0), d = [Math.cos(a), Math.sin(a)], hc = [x1 + d[0] * r, y1 + d[1] * r];
+  const ly = clamp(o.lying || 0), sw = o.swing || 0, ry = r * lerp(0.42, 0.3, ly);
+  const A = [hc[0] - d[0] * r * 0.92, hc[1] - d[1] * r * 0.92], Bp = [hc[0] + d[0] * r * 0.92, hc[1] + d[1] * r * 0.92];
+  const dep = r * lerp(1.5, 0.45, ly), bot = [hc[0] + Math.sin(sw) * dep + ly * d[0] * r * 0.9 * Math.sign(d[0] || 1), hc[1] + Math.cos(sw) * dep];
+  const bag = smooth([A, L2(A, bot, 0.55), [bot[0], bot[1]], L2(Bp, bot, 0.55), Bp, [hc[0], hc[1] - ry * 0.3]], true, 4);
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.save(); path(g, bag); g.fillStyle = 'rgba(250,246,236,0.6)'; g.fill(); g.clip();
+  g.strokeStyle = 'rgba(120,104,88,0.5)'; g.lineWidth = 1;
+  for (let k = -8; k <= 8; k++) { g.beginPath(); g.moveTo(hc[0] + k * 11 - 50, hc[1] - 20); g.lineTo(hc[0] + k * 11 + 50, hc[1] + r * 2.2); g.moveTo(hc[0] + k * 11 + 50, hc[1] - 20); g.lineTo(hc[0] + k * 11 - 50, hc[1] + r * 2.2); g.stroke(); }
+  g.restore();
+  penLine(g, bag, { closed: true, color: '#6a5a4a', w: 1.6, alpha: 0.7 });
+  // the stick: honey wood, ink each side
+  g.strokeStyle = rgba(INK, 0.8); g.lineWidth = 9; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  g.strokeStyle = '#b08850'; g.lineWidth = 5.5; g.stroke();
+  g.strokeStyle = 'rgba(255,236,200,0.55)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x0 + d[1] * 1.5, y0 - d[0] * 1.5); g.lineTo(x1 + d[1] * 1.5, y1 - d[0] * 1.5); g.stroke();
+  // the hoop: a ring in line with the stick
+  g.save(); g.translate(hc[0], hc[1]); g.rotate(a);
+  g.strokeStyle = rgba(INK, 0.85); g.lineWidth = 7; g.beginPath(); g.ellipse(0, 0, r, ry, 0, 0, 7); g.stroke();
+  g.strokeStyle = '#9a7444'; g.lineWidth = 4; g.stroke();
+  g.restore(); g.restore();
+}
+
 export function makeFox3(res = 2, seed = 5) {
   const s = (n) => seed * 100 + n;
   // ---- painted once
@@ -309,7 +423,7 @@ export function makeFox3(res = 2, seed = 5) {
   }, { seed: s(59), grain: 0.12 });
 
   // ---------------------------------------------------------------- the rig
-  function bodyAngle(P) { return SIT_A * P.sitK + P.bowA + P.pitch; }
+  function bodyAngle(P) { return SIT_A * P.sitK + UP_A * (P.upK || 0) + P.bowA + P.pitch; }
   function bodyPt(P, p, under = 0) {
     const wF = clamp((p[0] - HJ[0]) / (SJ[0] - HJ[0]));
     let x = p[0], y = p[1] + lerp(P.dropR, P.dropF, wF) + lerp(P.hb, P.sb, wF);
@@ -319,15 +433,16 @@ export function makeFox3(res = 2, seed = 5) {
       x = lerp(x, HJ[0] + (x - HJ[0]) * SIT_C, k); }
     if (under) { const u = Math.max(0, under); x += P.bsx * u; y += P.br * 1.5 * u;
       const lk = lerp(P.lieR, P.lieF, wF); y = lerp(y, Math.min(y, -4 - (1 - u) * 8), lk); }
-    if (P.sitK > 0) { [x, y] = rot2([x, y], HJ, SIT_A * P.sitK); y += SIT_DROP * P.sitK; }
+    if (P.sitK > 0 || P.upK > 0) { [x, y] = rot2([x, y], HJ, SIT_A * P.sitK + UP_A * (P.upK || 0)); y += SIT_DROP * P.sitK; }
     if (P.bowA) { const hj = [HJ[0], HJ[1] + SIT_DROP * P.sitK]; [x, y] = rot2([x, y], hj, P.bowA); }
     return [x + P.bx, y + P.by];
   }
   function legsSolve(raw, pb) {
-    const out = {}, D = duty(raw.trot);
+    const out = {}, D = duty(raw.trot), FT = foreTargets(raw, bodyPt(pb, HJ), bodyPt(pb, SJ)); raw.gripK = FT.k;
     for (const [name, root0, px, hind, near] of LEGS) {
       const off = lerp(OFF_WALK[name], OFF_TROT[name], raw.trot);
       let [dx, lift, sw] = walkPaw((raw.walkPhase || 0) + off, D);
+      if (raw.sneak > 0) lift *= 1 + 1.4 * raw.sneak;   // tiptoe: high, careful steps
       const stand = 1 - clamp(raw.wa || 0), su = clamp((stand - off * 0.5) / 0.5);
       if (su > 0) { const d0 = Math.abs(dx); dx *= 1 - easeInOut(su); if (su < 1) { lift += 10 * Math.sin(Math.PI * su) * clamp(d0 / 8); sw = Math.max(sw, 0.5 * Math.sin(Math.PI * su) * clamp(d0 / 8)); } }
       const kH = hind ? raw.lieR : raw.lieF, kS = hind ? raw.sitK * (1 - raw.lieR) : 0;
@@ -349,7 +464,16 @@ export function makeFox3(res = 2, seed = 5) {
         B = L2(B, T, k); pa = lerp(pa, raw.armPa, k); pp = lerp(pp, raw.armPp, k);
         hint = L2(hint, [0.5, 1], raw.armHint * k); planted = false;
       }
-      out[name] = { R, B, pa, pp, hind, near, planted, kH, hint, arm: !hind && near && raw.arm > 0.001 };
+      // tiptoe: up on the toes (hind hocks raised), the front paws curled as they lift
+      if (hind && !near && raw.upK > 0) B = [B[0] + 26 * raw.upK, B[1]];
+      if (raw.sneak > 0) { if (hind) pa -= 0.32 * raw.sneak; else pp += 0.5 * raw.sneak * sw; }
+      // the front paws as hands (semi-upright, the net, clutching the hind paw) and the near hind paw lifted / stretched out
+      let grip = false;
+      if (!hind && FT.k > 1e-4) { const q = near ? FT.n : FT.f, k = FT.k; B = L2(B, q.B, k); pa = lerp(pa, q.pa, k); pp = lerp(pp, q.pp, k); hint = L2(hint, q.hint, k); planted = false; grip = k > 0.01; }
+      if (!hind && near && FT.rk > 1e-4) { const k = FT.rk; B = L2(B, FT.r.B, k); pa = lerp(pa, FT.r.pa, k); pp = lerp(pp, FT.r.pp, k); hint = L2(hint, [0.4, 1], k); planted = false; grip = grip || k > 0.01; }
+      if (hind && near && FT.hk > 1e-4) { const k = FT.hk; B = L2(B, FT.h.B, k); pa = lerp(pa, FT.h.pa, k); pp = lerp(pp, FT.h.pp, k); planted = false; }
+      if (hind && !near && raw.hopY > 0) { B = [B[0], B[1] - raw.hopY]; planted = false; }
+      out[name] = { R, B, pa, pp, hind, near, planted, kH, hint, arm: (!hind && near && raw.arm > 0.001) || grip };
     }
     return out;
   }
@@ -397,8 +521,12 @@ export function makeFox3(res = 2, seed = 5) {
         const c = Math.cos(a), sg = Math.abs(c) > 0.3 ? Math.sign(c) : (gdir || Math.sign(c) || 1); gdir = sg;
         dx = sg * Math.max(Math.abs(c), 0.3) * Math.sqrt(Math.max(0, ds * ds - dy * dy)); } else gdir = Math.sign(dx) || gdir;
       p = [p[0] + dx, p[1] + dy]; tail.push(p); }
-    return { raw, pb, ph, pe, legs, bones, tail, wrap: tails[0].P.tWrap, head: { H: Hc, ha, P: ph }, chin: ph.lie < 0.5 };
+    const Rg = { raw, pb, ph, pe, legs, bones, tail, wrap: tails[0].P.tWrap, head: { H: Hc, ha, P: ph }, chin: ph.lie < 0.5 };
+    if (raw.hold > 0 || raw.flU > 0) { if (raw.flU >= FL_REL) Rg.net0 = netRelease(raw, pb); Rg.net = netPose(Rg); }
+    return Rg;
   }
+  function netRelease(raw, pb) { const r2 = { ...raw, flU: FL_REL - 1e-4 }, L = legsSolve(r2, pb), n = L.foreNear.B, f = L.foreFar.B, dd = Math.hypot(f[0] - n[0], f[1] - n[1]) || 1, d = [(f[0] - n[0]) / dd, (f[1] - n[1]) / dd];
+    return { b: [n[0] - d[0] * NET_BUTT, n[1] - d[1] * NET_BUTT], j: [f[0] + d[0] * NET_HEAD, f[1] + d[1] * NET_HEAD] }; }
   function outline(Rg) {
     const pb = Rg.pb, pts = BODY.map(([x, y, u]) => bodyPt(pb, [x, y], u || -0));
     if (pb.curl > 0) { // curled: pulled round into a soft round bun
@@ -492,6 +620,7 @@ export function makeFox3(res = 2, seed = 5) {
   function eyeDraw(g, R, P) {
     const open = clamp(P.eye * (1 + 0.3 * P.big), 0, 1), happy = P.happy > 0.5, cres = clamp(P.crescent);
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    if ((P.squeeze || 0) > 0.5) { const d = -(P.sqSd || 1); g.strokeStyle = rgba(INK, 0.9); g.lineWidth = 2.8; g.beginPath(); g.moveTo(-d * R * 0.9, -R * 0.8); g.lineTo(d * R * 0.8, 0); g.lineTo(-d * R * 0.9, R * 0.8); g.stroke(); g.restore(); return; }
     if (happy && open > 0.05) { g.strokeStyle = rgba(INK, 0.9); g.lineWidth = 2.8; g.beginPath(); g.arc(0, R * 0.8, R * 1.25, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); g.restore(); return; }
     if (open < 0.14) { g.strokeStyle = rgba(INK, 0.85); g.lineWidth = 2.6; g.beginPath(); g.arc(0, -R * 0.7, R * 1.25, Math.PI * 0.22, Math.PI * 0.78); g.stroke(); g.restore(); return; }
     const Rb = R * (1 + 0.2 * P.big), ry = Rb * 1.08 * (0.35 + 0.65 * open), dx = -P.glance * Rb * 0.32 * (P.gdir || 1);
@@ -565,7 +694,7 @@ export function makeFox3(res = 2, seed = 5) {
     const R0 = 12.5, eyeP = (sd) => F.FS(sd * 0.4, -0.08, 0.99);
     P.gdir = -Math.sign(yaw || 1); // a sideways glance goes toward his nose (forward)
     for (const sd of yaw >= 0 ? [1, -1] : [-1, 1]) { const p = eyeP(sd), w = clamp(0.45 + 0.55 * p.z / HR, 0.4, 1); if (p.z < -HR * 0.15) continue;
-      g.save(); g.translate(p.x, p.y); g.scale(w, 1); eyeDraw(g, R0 * (sd === (yaw >= 0 ? 1 : -1) ? 0.92 : 1), P); g.restore(); }
+      P.sqSd = sd; g.save(); g.translate(p.x, p.y); g.scale(w, 1); eyeDraw(g, R0 * (sd === (yaw >= 0 ? 1 : -1) ? 0.92 : 1), P); g.restore(); }
     // the button nose (twitching when sniffing)
     { const n = F.V(NOSE3), k = 0.6 + 0.4 * Math.cos(yaw), sn = 1 + 0.18 * P.sniff;
       g.save(); g.translate(n.x, n.y - P.sniff); g.scale(k * sn, sn);
@@ -603,11 +732,11 @@ export function makeFox3(res = 2, seed = 5) {
 
   // the near foreleg and paw, again, over the body: standing, down the chest when sitting, a paw on the heart, a wave, a flourish
   function foreNear(g, Rg) {
-    const B = Rg.bones, L = Rg.legs, curl = Rg.raw.curl, bf = B.foreNear, sk = Rg.raw.sitK * (1 - Rg.raw.lie) * (1 - clamp(Rg.raw.arm * 2));
+    const B = Rg.bones, L = Rg.legs, curl = Rg.raw.curl, bf = B.foreNear, sk = Rg.raw.sitK * (1 - Rg.raw.lie) * (1 - clamp(Math.max(Rg.raw.arm, Rg.raw.gripK || 0) * 2));
     const pts = [L2(bf.R, bf.E, lerp(0.85, 0.35, sk)), bf.E, L2(bf.E, bf.K, 0.55), bf.K, bf.B], ws = [lerp(42, 44, sk), lerp(41, 42, sk), 40, 38, 36];
     const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
     g.save(); g.globalAlpha *= 1 - curl;
-    const up = Rg.raw.arm > 0.05 ? [L2(bf.R, bf.E, 0.6), L2(bf.E, bf.K, 0.2)] : [pts[0], L2(pts[0], pts[1], 0.6)];
+    const up = Math.max(Rg.raw.arm, Rg.raw.gripK || 0) > 0.05 ? [L2(bf.R, bf.E, 0.6), L2(bf.E, bf.K, 0.2)] : [pts[0], L2(pts[0], pts[1], 0.6)];
     faded(g, bx, up[0], up[1], (o) => { penLine(o, ls.open, { w: 2.4, alpha: 0.75, seed: s(65) }); legFill(o, { ...bf, pts, ws }, false, Rg.pb); });
     pawShadow(g, Rg, L.foreNear);
     drawPaw(g, L.foreNear, false, 1.05);
@@ -615,7 +744,7 @@ export function makeFox3(res = 2, seed = 5) {
   }
   // a soft contact shadow where a front paw stands on the wrapped tail
   function pawShadow(g, Rg, Lg) {
-    const k = clamp((Rg.wrap - 0.3) / 0.4) * Rg.raw.sitK * (1 - Rg.raw.curl) * (1 - clamp(Rg.raw.arm * 2)); if (k < 0.01) return;
+    const k = clamp((Rg.wrap - 0.3) / 0.4) * Rg.raw.sitK * (1 - Rg.raw.curl) * (1 - clamp(Math.max(Rg.raw.arm, Rg.raw.gripK || 0) * 2)); if (k < 0.01) return;
     pool(g, Lg.B[0] + 4, Lg.B[1] + 12, 30, 9, SHADOW, 0.32 * k);
   }
   function paint(g, Rg, layer) {
@@ -630,7 +759,7 @@ export function makeFox3(res = 2, seed = 5) {
       const O = outline(Rg);
       paintBody(g, Rg, O);
       // sitting / lying: the folded hind leg lies over the side of the body (fading in from the haunch)
-      const bh = B.hindNear, kh = Math.max(L.hindNear.kH, Rg.raw.sitK);
+      const bh = B.hindNear, kh = Math.max(L.hindNear.kH, Rg.raw.sitK, Rg.raw.ouch || 0, Rg.raw.rub || 0);
       if (kh > 0.05) {
         const pts = [L2(bh.E, bh.K, 0.1), L2(bh.E, bh.K, 0.55), bh.K, L2(bh.K, bh.B, 0.5), bh.B], ws = [40, 38, 36, 34, 34];
         const ls = limb(pts, ws), bx = bbox(ls.shape); bx.x0 -= 12; bx.y0 -= 12; bx.x1 += 12; bx.y1 += 12; bx.w += 24; bx.h += 24;
@@ -639,8 +768,10 @@ export function makeFox3(res = 2, seed = 5) {
         g.restore();
       }
       drawHaunch(g, Rg);
-      g.save(); g.globalAlpha *= (1 - 0.6 * curl) * (1 - clamp(Rg.raw.sitK * 1.7) * (1 - Rg.raw.lie)); drawPaw(g, L.hindNear, false); g.restore();
+      g.save(); g.globalAlpha *= (1 - 0.6 * curl) * (1 - clamp(Rg.raw.sitK * 1.7) * (1 - Rg.raw.lie) * (1 - (Rg.raw.rub || 0))); drawPaw(g, L.hindNear, false); g.restore();
       if (behind && curl < 0.5) foreNear(g, Rg);
+      const netBack = Rg.net && Rg.raw.flU > 0 && Rg.raw.flU < FL_REL - 0.04; // winding up: the net swung back behind his head
+      if (netBack) { const n = Rg.net; drawNet(g, n.b[0], n.b[1], n.j[0], n.j[1], n.r, n); }
       if (curl < 0.5) drawHead(g, Rg);
       if (wrapK > 0) {
         if (curl >= 0.5) drawHead(g, Rg);
@@ -658,10 +789,12 @@ export function makeFox3(res = 2, seed = 5) {
           drawPaw(g, L.foreFar, true); g.restore(); }
       } else if (curl >= 0.5) drawHead(g, Rg);
     }
+    if (back && Rg.net && !(Rg.raw.flU > 0 && Rg.raw.flU < FL_REL - 0.04)) { const n = Rg.net; drawNet(g, n.b[0], n.b[1], n.j[0], n.j[1], n.r, n); }
     if (front && curl < 0.95 && !behind) foreNear(g, Rg);
     g.restore();
   }
   const toCaller = (p, o = {}) => { const lx = -p[0], ly = p[1]; if (o.x === undefined && o.y === undefined && o.scale === undefined && o.face === undefined) return { x: lx, y: ly }; const f = o.face ?? 1, k = o.scale ?? 1; return { x: (o.x ?? 0) + f * k * lx, y: (o.y ?? 0) + k * ly }; };
+  const netOut = (n, o) => { if (!n) return null; const a = toCaller(n.b, o), b = toCaller(n.j, o); return { x0: a.x, y0: a.y, x1: b.x, y1: b.y, r: n.r * (o?.scale ?? 1), lying: n.lying, swing: -n.swing * (o?.face ?? 1) }; };
   const mouthPt = (R) => headPt(R, headFrame(R).V([0, 0.5, 1.1]));
   return {
     STRIDE,
@@ -674,6 +807,9 @@ export function makeFox3(res = 2, seed = 5) {
     mouthAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(mouthPt(R), o); },
     mouth(st = {}, o) { const R = rigFromState(st); return toCaller(mouthPt(R), o); },
     eyeAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(headPt(R, headFrame(R).FS(-0.4, -0.08, 1)), o); },
+    // the net in his paws / in the air: { x0, y0 (butt), x1, y1 (head of the stick), r, lying } or null (draw it with drawNet)
+    netAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return netOut(R.net, o); },
+    net(st = {}, o) { return netOut(rigFromState(st).net, o); },
     tailTipAt(poseFn, t, o = {}) { const R = rigAt(poseFn, t, o).R; return toCaller(R.tail[R.tail.length - 1], o); },
     shadow(g, st = {}) { const lie = ease(clamp(Math.max(st.lie || 0, st.curl || 0))); g.save(); g.globalAlpha *= 0.55; pool(g, -10, 4, 190 - 10 * lie, 20 + 6 * lie, '#2a1e12', 0.45); g.restore(); },
   };

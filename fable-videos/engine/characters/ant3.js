@@ -72,6 +72,18 @@
 //             a slow deep breath; use with curl for the goodnight scene)
 //   PHASES: tumble (~1.2 s: a dizzy wobble and a plop down into the heap; then hold heap: 1), nod (~0.8 s), hop (~0.5 s:
 //           a little happy bounce on the spot)
+//   (added for Pip in The Dove and the Ant; all default 0, so every older ant renders exactly as before)
+//   leanOver 0..1  lean out over an edge (a pebble) further and further, peering down, arms forward for balance, a teeter
+//   swim 0..1      bobbing in the water: gentle paddling legs, arms flailing up in turn, a little 'o' of alarm, big worried
+//                  eyes, rocking (the stager moves the root along the water and bobs it; draw the water over her legs)
+//   scramble 0..1  climbing aboard (a floating leaf): leaning in, hands reaching down in turn, a knee coming up
+//   shake 0..1     shaking herself dry: a quick wiggle, eyes squeezed shut, antennae flapping, arms out, droplets flying
+//   run 0..1       with walk/walkAmt: a quicker, keener march (lean, higher knees, pumping arms, antennae streaming)
+//   pinch 0..1     a two-handed pinch at her feet (on the fox's toe): leaning down, both hands together, squeezing
+//                  (pinchRate Hz, default 2.5), determined
+//   PIP (export): Pip's look (design B "Hazelnut"): makeAnt3(res, seed, { look: PIP });  drawAntBed(g, part, x, y, s):
+//                  her little walnut-shell bed ('back' before her, 'front' (the petal quilt) after; sleep with curl: 1,
+//                  sleep: 1 at the same root)
 import { pool, smooth, bbox, sprite, drawSprite, shadeEdge, rgba, mix, clamp, lerp, ease,
   penLine, looseWash, blooms, soften, path, ellipse } from '../watercolor.js';
 import { INK } from './kit.js';
@@ -81,6 +93,9 @@ import { TAU, fr, bell, key, glance, event, kernel, makeFilter, ik2, rot, hash }
 const COL = { body: '#b4532f', light: '#e9a070', shadow: '#5a2312', face: '#f4e2c6', blush: '#f08a7e', dark: '#7a3018',
   scarf: '#a82e3c', dot: '#f8eedb', scarfSh: '#4a0f1e', boot: '#7a3018' };
 export const ANT3_COLORS = COL;
+// Pip, the little ant of The Dove and the Ant: the approved design B "Hazelnut" (fables/_doad/pip.js): a lighter
+// caramel-hazel brown, a bare head and a little white daisy tucked behind her feeler (drawn a touch bigger so it reads small)
+export const PIP = { body: '#a8703e', light: '#e2b282', shadow: '#48280e', dark: '#6a3e1a', boot: '#6a3e1a', face: '#f4e2c8', blush: '#f0907e', hat: 'daisy', daisyR: 11 };
 const RX = 70, RY = 64, TR = [26, 33], GR = [52, 46], LK = 1.15, WAIST = 6;
 const T_REST = [-2, -81.16];                     // thorax centre (the design's)
 const HIP_DY = TR[1] * 0.72;                     // hips below the thorax centre
@@ -242,9 +257,11 @@ function solve(st, dl = 0) {
     shyA: 0, laughA: 0, puffA: 0, waveQ: t * TAU * (st.waveRate ?? 2.2), seedR: st.seedR ?? SEED_R, noSeed: !!st.noSeed };
   const laugh = clamp(v('laugh')), giggle = clamp(v('giggle')), sur = clamp(v('surprise')), worry = clamp(v('worry')), shy = clamp(v('shy')),
     slp = clamp(v('sleepy')), puff = clamp(v('puff')), kind = clamp(v('kind'));
+  const leanO = clamp(v('leanOver')), swim = clamp(v('swim')), shakeD = clamp(v('shake')), run = clamp(v('run')), pinch = clamp(v('pinch')), scr = clamp(v('scramble'));
+  Object.assign(P, { leanO, swim, shakeD, run, pinch, scr, pinchQ: Math.max(0, Math.sin(t * TAU * (st.pinchRate ?? 2.5))) });
   const tumble = v('tumble'), nod = v('nod'), hop = v('hop');
   const moving = clamp(Math.max(P.walkAmt, P.danceAmt, P.spinAmt));
-  const busy = clamp(Math.max(moving, P.sleep, laugh, P.heapK, P.curlK, puff));
+  const busy = clamp(Math.max(moving, P.sleep, laugh, P.heapK, P.curlK, puff, swim, shakeD, scr, pinch * 0.6, leanO * 0.6));
   const life = clamp(v('life')) * (1 - busy);
   // ---- idle life: breathing, glances, blinks, antenna twitches
   const g1 = glance(t, 3.2, 4, 0.6), g2 = glance(t + 1.1, 4.4, 8, 0.8);
@@ -256,7 +273,8 @@ function solve(st, dl = 0) {
   // ---- gaits
   if (P.walkAmt > 0) { const q = P.walk, k = P.walkAmt, m = 0.4 + 0.6 * P.march;
     P.by -= k * m * 9 * Math.abs(Math.sin(TAU * q)) ** 0.8; P.lean += k * (0.06 + 0.03 * Math.sin(TAU * 2 * q)); P.hy += k * m * 2.5 * Math.sin(TAU * 2 * q + 1.2);
-    P.ha += k * 0.04 * Math.sin(TAU * 2 * q); P.roll += k * 0.05 * Math.sin(TAU * q); P.smile = lerp(P.smile, 0.85, 0.5 * k); }
+    P.ha += k * 0.04 * Math.sin(TAU * 2 * q); P.roll += k * 0.05 * Math.sin(TAU * q); P.smile = lerp(P.smile, 0.85, 0.5 * k);
+    if (run > 0) { P.lean += k * run * 0.16; P.by -= k * run * 4 * Math.abs(Math.sin(TAU * q)); P.antBack = Math.max(P.antBack || 0, 0.45 * run * k); P.ha += 0.05 * run * k; } }
   if (P.danceAmt > 0) { const q = P.dance, k = P.danceAmt;
     P.by -= k * 11 * Math.abs(Math.sin(TAU * q)); P.roll += k * 0.14 * Math.sin(TAU * q); P.lean += k * 0.05 * Math.sin(TAU * q); P.bx += k * 6 * Math.sin(TAU * q);
     P.happy = Math.max(P.happy, k > 0.4 ? 1 : 0); P.smile = lerp(P.smile, 1, k); P.mouth = Math.max(P.mouth, 0.35 * k); P.blush += 0.4 * k; P.antWig += 0.6 * k * Math.sin(TAU * 2 * q); }
@@ -291,6 +309,19 @@ function solve(st, dl = 0) {
     P.happy = Math.max(P.happy, u > 0.62 ? 1 : 0); P.mouth = Math.max(P.mouth, 0.6 * sstep(0.6, 0.8, u)); P.laughA = Math.max(P.laughA, 0); }
   if (nod > 0 && nod < 1) { P.ha -= 0.14 * bell(nod, 0, 0.5) + 0.08 * bell(nod, 0.5, 1); P.hy += 3 * bell(nod, 0, 0.5); P.cres = Math.max(P.cres, 0.6 * bell(nod, 0, 1)); P.smile = lerp(P.smile, 1, bell(nod, 0, 1)); }
   if (hop > 0 && hop < 1) { const u = hop; P.by -= 26 * Math.max(0, Math.sin(Math.PI * clamp((u - 0.2) / 0.6))) - 6 * bell(u, 0, 0.22) - 6 * bell(u, 0.78, 1); P.hopK = bell(u, 0.15, 0.85); P.antWig += 0.5 * bell(u, 0.2, 1); }
+  // ---- Pip's actions (The Dove and the Ant)
+  if (leanO > 0) { const te = Math.sin(t * TAU * 0.9);
+    P.lean += leanO * (0.5 + 0.05 * te); P.lookDown = Math.max(P.lookDown, leanO); P.ha -= 0.1 * leanO; P.antUp += 0.25 * leanO; P.smile = lerp(P.smile, 0.75, leanO); P.roll += 0.04 * leanO * te; }
+  if (swim > 0) { const q = t * TAU * 1.5;
+    P.big += 0.55 * swim; P.eye = lerp(P.eye, 1, swim); P.smile = lerp(P.smile, -0.15, swim); P.oo = Math.max(P.oo, 0.7 * swim); P.mouth = Math.max(P.mouth, swim * (0.25 + 0.2 * Math.sin(q * 0.9)));
+    P.roll += 0.16 * swim * Math.sin(q * 0.55); P.lean += swim * (-0.12 + 0.07 * Math.sin(q * 0.55 + 1)); P.by += swim * 3 * Math.sin(q); P.antUp += 0.45 * swim; P.antWig += 0.6 * swim * Math.sin(q * 1.6); P.blush += 0.3 * swim; }
+  if (scr > 0) { P.lean += 0.42 * scr; P.lookDown = Math.max(P.lookDown, 0.6 * scr); P.by += 8 * scr; P.big += 0.3 * scr; P.smile = lerp(P.smile, 0.4, scr); P.antDroop += 0.2 * scr; }
+  if (shakeD > 0) { const q = t * TAU * 6;
+    P.roll += 0.2 * shakeD * Math.sin(q); P.bx += 3 * shakeD * Math.sin(q + 1); P.hx += 3 * shakeD * Math.sin(q + 2); P.antWig += 1.1 * shakeD * Math.sin(q + 0.5);
+    P.happy = Math.max(P.happy, shakeD > 0.4 ? 1 : 0); P.smile = lerp(P.smile, 0.9, shakeD); P.mouth = Math.max(P.mouth, 0.2 * shakeD); P.by -= 2 * shakeD * Math.abs(Math.sin(q * 0.5)); }
+  if (pinch > 0) { const sq = P.pinchQ;
+    P.lean += pinch * (0.34 + 0.04 * sq); P.lookDown = Math.max(P.lookDown, 0.85 * pinch); P.ha -= 0.08 * pinch; P.smile = lerp(P.smile, 0.35, pinch); P.narrow = lerp(P.narrow, 0.6, pinch);
+    P.antUp += 0.35 * pinch; P.cres = Math.max(P.cres, 0.25 * pinch); P.by += 4 * pinch; P.bend += 0.4 * pinch; }
   // ---- postures & sleep
   if (P.curlK > 0) { P.hturn -= 0.3 * P.curlK; P.lean = lerp(P.lean, 0, P.curlK); }
   if (P.heapK > 0) { const k = P.heapK; P.happy = Math.max(P.happy, k > 0.5 && P.sleep < 0.5 ? 1 : 0); P.ha = lerp(P.ha, P.ha + 0.1, k); }
@@ -383,13 +414,19 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
       if (raw.walkAmt > 0) { const D = WALK_D, q = fr(raw.walk + WOFF[nm]), wh = [T_REST[0] - 10 + side * 11 * cz, -4], m = 0.4 + 0.6 * raw.march;
         let x, y = wh[1], pl = true;
         if (q < D) x = wh[0] + STRIDE * (q - D / 2);
-        else { const u = (q - D) / (1 - D), sn = Math.sin(Math.PI * u); x = wh[0] + STRIDE * D / 2 - STRIDE * D * (u * u * (3 - 2 * u)); y = wh[1] - (8 + 12 * m) * sn ** 0.8; pl = false; lift = sn; }
+        else { const u = (q - D) / (1 - D), sn = Math.sin(Math.PI * u); x = wh[0] + STRIDE * D / 2 - STRIDE * D * (u * u * (3 - 2 * u)); y = wh[1] - (8 + 12 * m + 10 * raw.run) * sn ** 0.8; pl = false; lift = sn; }
         mixT({ p: [x, y], planted: pl }, raw.walkAmt); }
       if (raw.danceAmt > 0) { const q = fr(raw.dance + (side > 0 ? 0 : 0.5)), sn = Math.max(0, Math.sin(TAU * q));
         mixT({ p: [p[0] - 6 * side * sn, p[1] - 16 * sn], planted: sn < 0.02 }, raw.danceAmt); }
       if (raw.spinAmt > 0) { const q = fr(raw.spin * 2 + (side > 0 ? 0 : 0.5)), sn = Math.max(0, Math.sin(TAU * q));
         mixT({ p: [p[0], p[1] - 12 * sn], planted: sn < 0.02 }, raw.spinAmt); }
       if (raw.hopK > 0) { p = [p[0], p[1] + Math.min(0, raw.by + 6) * 0.95]; planted = raw.hopK < 0.01; }
+      // swimming: little paddling kicks, knees up under her (never long dangling legs)
+      if (raw.swim > 0) { const q = raw.t * TAU * 1.5 + (side > 0 ? 0 : Math.PI), k = raw.swim;
+        p = L2(p, [T_REST[0] + (-6 + 12 * Math.sin(q)) * sx + side * 10 * cz, -12 - 9 * Math.cos(q) + raw.by * 0.6], k); planted = planted && k < 0.01; }
+      // scrambling aboard: one knee comes up and forward in turn
+      if (raw.scr > 0) { const q = Math.max(0, Math.sin(raw.t * TAU * 1.2 + (side > 0 ? 0 : Math.PI))), k = raw.scr;
+        p = L2(p, [p[0] - 16 * q * sx, p[1] - 16 * q], k); planted = planted && q < 0.05; }
       // knees: forward (and out), or up when sitting
       const hint = [(-1 + 0.2 * B.kh) * sx + side * 0.5 * cz, B.kh], legL = 29;
       const ik = ik2(hip, p, legL, legL, hint, 1.18);
@@ -419,13 +456,19 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
       if (raw.open > 0 && side > 0) to(rel(-62, -4, 6), hint(0.2, 1), raw.open);
       if (raw.reach > 0) { const y = -6 * raw.reachY + 6; to(rel(side > 0 ? -58 : -54, y + 4 * (side > 0 ? 0 : -1), side > 0 ? 2 : 8), hint(0.3, 1), raw.reach); }
       if (raw.welcome > 0) to(rel(side > 0 ? 44 : -44, -44, 30), hint(side * 0.3, 1), raw.welcome);
+      if (raw.leanO > 0) to(rel(side > 0 ? -44 : -36, 18 + (side > 0 ? 6 : -4), side > 0 ? 4 : 12), hint(0.2, 1), raw.leanO);
+      if (raw.swim > 0) { const q = Math.sin(raw.t * TAU * 1.5 + (side > 0 ? 0.6 : 0.6 + Math.PI)); to(rel(side > 0 ? -74 : 62, -14 + 22 * q, side > 0 ? 6 : 20), hint(side * 0.3, 1), raw.swim); }
+      if (raw.scr > 0) { const q = Math.sin(raw.t * TAU * 1.2 + (side > 0 ? Math.PI : 0)); to(rel(-50 + 8 * q, 44 - 10 * Math.max(0, q), side > 0 ? 0 : 10), hint(0.2, 1), raw.scr); }
+      if (raw.shakeD > 0) { const q = Math.sin(raw.t * TAU * 6 + (side > 0 ? 0 : 1.5)); to(rel(side > 0 ? -28 : 26, -6 + 8 * q, 34), hint(side * 0.5, 0.6), raw.shakeD); }
+      if (raw.pinch > 0) { const sq = raw.pinchQ; to(rel(-50 - 2 * sq, 56, side > 0 ? -2 + 5 * (1 - sq) : 10 - 5 * (1 - sq)), hint(0.4, 1), raw.pinch); }
+      if (raw.run > 0 && raw.walkAmt > 0) { const sw = Math.sin(TAU * (raw.walk + (side > 0 ? 0.5 : 0)) + 0.4); to(rel(26 * sw, 8 - 8 * Math.abs(sw), 9), hint(1, 0.2), raw.run * raw.walkAmt); }
       if (raw.wave > 0 && side < 0) { const q = Math.sin(raw.waveQ); to(rel(-70 + 12 * q, -62 - 6 * Math.abs(q), 22), hint(0.2, 1), raw.wave); }
       if (raw.call > 0) { const m = [mouthL[0], mouthL[1]], dx = -sx * (side > 0 ? -6 : 16) + side * 20 * cz; to([m[0] + dx, m[1] + 6 + (side > 0 ? 0 : -3)], hint(0.7, 1), raw.call); }
       if (raw.carry > 0) { const ax = Math.abs(cz) < 1e-3 ? 1 : sgn(cz);
         to([Hd.c[0] + side * RX * (0.35 + 0.55 * Math.abs(cz)) * ax + 0.05 * RX * sx, top - (side > 0 ? 4 : 10)], hint(side * ax * 0.8, 0.6), raw.carry); }
       // asleep: the near hand tucked under her cheek, the far one folded up under her chin
       if (raw.curlK > 0) { const hc = Hd.c; to(side > 0 ? [hc[0] - RX * 0.98 * sx, hc[1] + RY * 0.66] : [hc[0] - RX * 0.2 * sx, hc[1] + RY * 0.98], hint(side > 0 ? 0.6 : 0.2, 1), raw.curlK); }
-      const ak = 1 + 1.25 * raw.carry + 0.4 * raw.wave * (side > 0 ? 0 : 1), ik = ik2(sh, tg, 33 * ak, 34 * ak, hn, 1.15);
+      const ak = 1 + 1.25 * raw.carry + 0.4 * raw.wave * (side > 0 ? 0 : 1) + 0.3 * raw.swim, ik = ik2(sh, tg, 33 * ak, 34 * ak, hn, 1.15);
       arms[nm] = { side, sh, E: ik.E, H: ik.T, depth: side * sz, up: sh[1] - ik.T[1] };
     }
     // ---- props
@@ -621,8 +664,8 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
   function daisy(g, Hd, Pt, behind) {
     const qa = Pt(-1.0, 0.55), qb = Pt(1.0, 0.55), q = qa[2] >= qb[2] ? qa : qb;
     if (q[2] < 0.05 || behind !== (q[2] < 0.35)) return;
-    const pc = o.petal || '#fbf6ea', hc = o.heart || '#f0c040', r = 9;
-    g.save(); g.translate(q[0], q[1] - 6); g.rotate(Hd.rot2 - 0.3);
+    const pc = o.petal || '#fbf6ea', hc = o.heart || '#f0c040', r = 9, ks = (o.daisyR || 9) / 9;
+    g.save(); g.translate(q[0], q[1] - 6 * ks); g.rotate(Hd.rot2 - 0.3); g.scale(ks, ks);
     for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, pe = ellipse(Math.cos(a) * r, Math.sin(a) * r, 8, 4, 12, a);
       g.save(); path(g, pe); g.fillStyle = pc; g.fill(); g.restore(); pen(g, pe, { closed: true, w: 1, a: 0.55 }); }
     g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fillStyle = hc; g.fill(); pool(g, -2, -2, 3, 2, '#fff8c0', 0.6);
@@ -658,7 +701,16 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
     headDraw(g, R);
     for (const a of armsOrd) if (a.depth >= -0.02 && highArm(a)) armDraw(g, R, a);
     if (R.bowl) drawBowl(g, R.bowl.c[0], R.bowl.c[1] - 6, R.bowl.w);
+    if (R.raw.shakeD > 0.25) drops(g, R);
     g.restore();
+  }
+  // shaking dry: little water drops flung out round her (each one grows, flies out and shrinks away)
+  function drops(g, R) {
+    const k = clamp((R.raw.shakeD - 0.25) / 0.4), c = L2(R.Fr.T, R.Hd.c, 0.45), t = R.raw.t;
+    for (let i = 0; i < 9; i++) { const u = fr(t * 1.6 + i / 9), a = -Math.PI / 2 + (hash(i, 7) - 0.5) * 3.4, d = 70 + 90 * u, r = 5.5 * Math.sin(Math.PI * u) * k;
+      if (r < 0.6) continue; const x = c[0] + Math.cos(a) * d, y = c[1] + Math.sin(a) * d * 0.8 + 30 * u * u;
+      g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2); g.beginPath(); g.moveTo(0, -r * 1.6); g.quadraticCurveTo(r, 0, 0, r); g.quadraticCurveTo(-r, 0, 0, -r * 1.6);
+      g.fillStyle = '#bfe0f0'; g.fill(); g.strokeStyle = rgba('#4a7a9a', 0.7); g.lineWidth = 1.3; g.stroke(); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.arc(-r * 0.3, -r * 0.2, r * 0.3, 0, TAU); g.fill(); g.restore(); }
   }
   const toCaller = (p, o2 = {}) => { const k = KS; if (o2.x === undefined && o2.y === undefined && o2.scale === undefined && o2.face === undefined) return { x: p[0] * k, y: p[1] * k };
     const f = o2.face ?? 1, s = (o2.scale ?? 1) * k; return { x: (o2.x ?? 0) + f * s * p[0], y: (o2.y ?? 0) + s * p[1] }; };
@@ -678,4 +730,27 @@ export function makeAnt3(res = 2, seed = 11, opts = {}) {
     shadow(g, st = {}) { const lie = ease(clamp(Math.max(st.curl || 0, st.heap || 0, st.sit || 0)));
       g.save(); g.scale(KS, KS); pool(g, 28 + 10 * lie, 2, 92 + 20 * lie, 12 + 4 * lie, '#5a4630', 0.4); pool(g, 20, 0, 60, 6, '#4a3622', 0.3); g.restore(); },
   };
+}
+// Pip's little bed (The Dove and the Ant): half a walnut shell for a cradle with a soft rose-petal quilt. Draw 'back'
+// before her and 'front' after her, at the same root, with curl: 1, sleep: 1 (she lies with her head on the cushion at the
+// left, the quilt over her tummy and legs). Units = the ant's (scale with her).
+const BED_IN = smooth([[-176, -6], [-182, -44], [-150, -78], [0, -92], [150, -80], [178, -46], [172, -6], [0, 4]], true, 6);
+const BED_RIM = smooth([[-186, -30], [-120, -20], [0, -16], [120, -20], [182, -30], [176, -4], [120, 12], [0, 18], [-120, 12], [-180, -10]], true, 6);
+const QUILT = smooth([[-36, -60], [-10, -96], [40, -110], [100, -102], [142, -70], [150, -36], [90, -24], [10, -24], [-34, -32]], true, 6);
+export function drawAntBed(g, part, x = 0, y = 0, s = 1) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  if (part === 'back') {
+    g.save(); path(g, BED_IN); g.fillStyle = '#7a4e2a'; g.fill(); g.clip(); pool(g, 0, -20, 150, 40, '#4a2a12', 0.5); pool(g, -40, -70, 90, 16, '#c08a58', 0.4); g.restore();
+    pen(g, BED_IN, { closed: true, w: 2.2, a: 0.7 });
+  } else {
+    g.save(); path(g, QUILT); g.fillStyle = '#f2b8b4'; g.fill(); g.clip(); pool(g, 40, -84, 70, 18, '#fde2dc', 0.7); pool(g, 80, -36, 80, 14, '#c87a7a', 0.35);
+    for (const [qx, qy] of [[20, -70], [70, -80], [110, -56], [50, -44]]) pool(g, qx, qy, 7, 5, '#ffffff', 0.55); g.restore();
+    shadeEdge(g, QUILT, { color: '#8a4a4a', alpha: 0.35, width: 12, dx: -3, dy: -4 });
+    g.save(); g.setLineDash([5, 5]); g.strokeStyle = 'rgba(150,80,80,0.6)'; g.lineWidth = 1.4; path(g, QUILT.map(([qx, qy]) => [20 + (qx - 20) * 0.88, -62 + (qy + 62) * 0.8])); g.stroke(); g.restore();
+    pen(g, QUILT, { closed: true, w: 2, a: 0.72 });
+    g.save(); path(g, BED_RIM); g.fillStyle = '#b07a48'; g.fill(); g.clip(); pool(g, -30, -24, 150, 12, '#e0b07a', 0.6); pool(g, 20, 12, 170, 12, '#5a3418', 0.45);
+    for (let k = -5; k <= 5; k++) pen(g, [[k * 32 - 8, -26], [k * 32 + 4, -8], [k * 32 - 4, 12]], { w: 1.2, a: 0.35, weight: (t) => Math.sin(Math.PI * t) }); g.restore();
+    pen(g, BED_RIM, { closed: true, w: 2.4, a: 0.8 });
+  }
+  g.restore();
 }

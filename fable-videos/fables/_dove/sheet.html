@@ -80,7 +80,7 @@ function faces() {
   hrule(820);
   label('the beak is her mouth: 0 / 0.5 / 1  in profile, 3/4 and front', 960, 852, 20);
   [['profile', {}, 150], ['3/4', { headTurn: 0.55 }, 120], ['front', { turn: 0.5 }, 0]].forEach(([n, st, dx], j) => [0, 0.5, 1].forEach((m, k) => {
-    const x = 110 + j * 620 + k * 190; g.save(); g.beginPath(); g.rect(x - 92, 862, 184, 210); g.clip(); dove({ ...st, mouth: m }, x + dx - 20, 1240, 1.9, {}); g.restore();
+    const x = 110 + j * 620 + k * 190; g.save(); g.beginPath(); g.rect(x - 92, 862, 184, 186); g.clip(); dove({ ...st, mouth: m }, x + dx - 20, 1222, 1.9, {}); g.restore();
     label(n + ' ' + m, x, 1072, 16); }));
 }
 function vs() {
