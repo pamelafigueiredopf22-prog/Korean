@@ -1,0 +1,90 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Dove and Ant sets</title>
+<style>html,body{margin:0;background:#222}canvas{display:block;max-width:100vw;height:auto}</style></head>
+<body><canvas id="c" width="1920" height="1080"></canvas>
+<script type="module">
+// Test reel of The Dove and the Ant scenery: every set in its moods with the REAL rigs (ant3 PIP, dove3, fox3) at the
+// documented spots and story scales. Each segment is 6 s: segment i covers [6i, 6i+6); stills at 6i+3.
+//   PAGE='index.html?set=edge' node tools/render.js _doaset --stills 3,9,15
+//   ?set=stream,edge,meadow,home,nest  only those sets;  &mood=...  only that mood;  &view=hero  only the hero framings
+//   (&view=wide: only the plain ones);  &clean: no labels;  &nospots: no actors;  &band: show the caption band (y > 842)
+import { makeStage } from '../../engine/stage.js';
+import { makeAnt3, PIP, drawAntBed } from '../../engine/characters/ant3.js';
+import { makeDove3, drawLeaf, leafFall, drawNest } from '../../engine/characters/dove3.js';
+import { makeFox3 } from '../../engine/characters/fox3.js';
+import * as SC from '../dove-and-ant/scene.js';
+const { view } = SC;
+let S, ANT, DOVE, FOX, BIGFOX;
+const SEGS = [];
+const LEN = 6, Q = new URLSearchParams(location.search), CLEAN = Q.has('clean'), SHOW = !Q.has('nospots'), BAND = Q.has('band');
+const ONLY = Q.get('set') ? Q.get('set').split(',') : null, MOOD = Q.get('mood'), VIEW = Q.get('view');
+const want = (k) => !ONLY || ONLY.includes(k);
+const seg = (label, set, mood, fn, hero = false) => { if (want(set) && (!MOOD || MOOD === mood) && (!VIEW || (VIEW === 'hero') === hero)) SEGS.push([`${set} - ${mood} - ${label}`, set, fn, mood]); };
+const V = (v) => view(v.cx, v.cy, v.z);
+// a rig at (x, y), scale s; mirror: -1 flips (ant3 / fox3 face LEFT by default; dove3 takes st.face instead)
+function rig(R, g, t, x, y, s, st = {}, o = {}) {
+  if (!SHOW) return; const q = { t, life: 1, ...st }; g.save(); g.translate(x, y); if (o.rot) g.rotate(o.rot); g.scale(s * (o.mirror || 1), s);
+  if (o.shadow !== false && R.shadow) R.shadow(g, q); R.draw(g, q); g.restore();
+}
+const ant = (g, t, x, y, s, st, o = {}) => rig(ANT, g, t, x, y, s, st, o);
+const dove = (g, t, x, y, s, st, o = {}) => rig(DOVE, g, t, x, y, s, st, { shadow: false, ...o });
+const fox = (g, t, x, y, s, st, o = {}) => rig(FOX, g, t, x, y, s, st, o);
+const nestDove = (g, t, N, st) => { if (!SHOW) return; drawNest(g, 'back', N.x, N.y, N.s); dove(g, t, N.x, N.y, N.s, { nest: 1, ...st }); drawNest(g, 'front', N.x, N.y, N.s); };
+// ---------------------------------------------------------------- 1. the stream (wide)
+const St = SC.STREAM;
+const onBranch = (g, t, st = {}) => dove(g, t, St.dove.x, St.dove.y, St.dove.s, { face: St.dove.face, ...st });
+const sneaker = (g, t, x, st = {}) => { const p = { x, y: St.fox.y }; fox(g, t, p.x, p.y, St.fox.s, { holdNet: 1, sneak: 1, walk: t * 0.25, walkAmt: 1, ...st }); };
+seg('morning: Dulcie coos on the low branch', 'stream', 'morning', (g, t) => SC.drawStream(g, t, view(960, 540, 1), 'morning', { actors: (g) => { onBranch(g, t, { coo: 1 }); nestDove(g, t, St.nest, { sleep: 0, coo: 0 }); } }));
+seg('bright: she peeps down, the leaf flutters down to the water', 'stream', 'bright', (g, t) => SC.drawStream(g, t, view(960, 540, 1), 'bright', { actors: (g) => { onBranch(g, t, { peep: 1 });
+  if (SHOW) { const p = leafFall(0.55, { x: St.dove.x + 60, y: St.dove.y - 40, rot: 0 }, St.leafLand); drawLeaf(g, p.x, p.y, p.rot, St.dove.s); } } }));
+seg('golden: Rufus sneaks through the long grass below her', 'stream', 'golden', (g, t) => SC.drawStream(g, t, view(960, 540, 1), 'golden', { actors: (g) => { onBranch(g, t, { coo: 1 }); sneaker(g, t, St.fox.x); } }));
+seg('night: the stream singing under the stars, the nest and the root window', 'stream', 'night', (g, t) => SC.drawStream(g, t, view(960, 540, 1), 'night', { actors: (g) => nestDove(g, t, St.nest, { sleep: 1 }) }));
+seg('hero 3: Dulcie peeps down over her branch', 'stream', 'bright', (g, t) => SC.drawStream(g, t, V(St.view.dove), 'bright', { actors: (g) => onBranch(g, t, { peep: 1, worry: 0.6 }) }), true);
+seg('hero 4: Rufus sneaking in the grass below Dulcie', 'stream', 'golden', (g, t) => SC.drawStream(g, t, V(St.view.meadow), 'golden', { actors: (g) => { onBranch(g, t, { coo: 1 }); sneaker(g, t, 1300, { lookUp: 0.6 }); } }), true);
+seg('hero 7: goodnight', 'stream', 'night', (g, t) => SC.drawStream(g, t, V(St.view.goodnight), 'night', { actors: (g) => nestDove(g, t, St.nest, { sleep: 1 }) }), true);
+// ---------------------------------------------------------------- 2. the water's edge (ant scale)
+const Ed = SC.EDGE;
+const leafOn = (g, t, x) => { if (!SHOW) return; const P = Ed.leafAt(x, t); drawLeaf(g, P.x, P.y, P.rot, P.s, { flat: P.flat }); return P; };
+const swimmer = (g, t, x) => { const p = Ed.swimRoot(x, t, Ed.s); ant(g, t, p.x, p.y, Ed.s, { swim: 1 }, { mirror: -1, shadow: false, rot: p.a }); };
+seg('morning: Pip leans over the pebble', 'edge', 'morning', (g, t) => SC.drawEdge(g, t, view(960, 540, 1), 'morning', { actors: (g) => ant(g, t, Ed.lean.x, Ed.lean.y, Ed.s, { leanOver: 1 }, { mirror: -1 }) }));
+seg('bright: Pip bobbing, the leaf landing beside her', 'edge', 'bright', (g, t) => SC.drawEdge(g, t, view(960, 540, 1), 'bright', { actors: (g) => swimmer(g, t, Ed.swim.x), onWater: (g) => leafOn(g, t, Ed.leafLand.x) }));
+seg('golden: aboard the leaf boat, drifting to the bank', 'edge', 'golden', (g, t) => SC.drawEdge(g, t, view(960, 540, 1), 'golden', { onWater: (g) => { const x = 1240, b = Ed.bob(x, t), P = leafOn(g, t, x); ant(g, t, b.x, P.deck, Ed.s, { happy: 1, sit: 0 }, { mirror: -1, rot: b.a, shadow: false }); } }));
+seg('hero 1: Pip leaning over the edge of the pebble', 'edge', 'bright', (g, t) => SC.drawEdge(g, t, V(Ed.view.lean), 'bright', { actors: (g) => ant(g, t, Ed.lean.x, Ed.lean.y, Ed.s, { leanOver: 1 }, { mirror: -1 }) }), true);
+seg('hero 2: bobbing in the water, the leaf comes down', 'edge', 'bright', (g, t) => SC.drawEdge(g, t, V(Ed.view.swim), 'bright', { actors: (g) => swimmer(g, t, Ed.swim.x), onWater: (g) => leafOn(g, t, Ed.leafLand.x) }), true);
+// ---------------------------------------------------------------- 3. the meadow (ant scale)
+const Me = SC.MEADOW;
+const bigFox = (g, t, st) => { if (!SHOW) return; const pose = () => ({ t, life: 1, ...st }), R = Me.foxRoot(BIGFOX, pose, t, -1); g.save(); g.translate(R.x, R.y); g.scale(-Me.foxS, Me.foxS); BIGFOX.shadow(g, pose()); BIGFOX.draw(g, pose()); g.restore();
+  const P = BIGFOX.pawsAt(pose, t, { x: R.x, y: R.y, scale: Me.foxS, face: -1 }); return P; };
+seg('bright: Pip runs through the clover toward a fox paw', 'meadow', 'bright', (g, t) => SC.drawMeadow(g, t, view(960, 540, 1), 'bright', { actors: (g) => { bigFox(g, t, {}); ant(g, t, 1640, Me.groundY(1180), Me.s, { walk: t * 1.6, walkAmt: 1, run: 1 }); } }));
+seg('golden: Pip pinches the toe', 'meadow', 'golden', (g, t) => SC.drawMeadow(g, t, view(960, 540, 1), 'golden', { actors: (g) => { const P = bigFox(g, t, {}); const toe = P[3]; ant(g, t, toe.x + Me.toeOff.dx, toe.y + Me.toeOff.dy, Me.s, { pinch: 1 }, { shadow: false }); } }));
+seg('hero 5: running through clover toward the paw', 'meadow', 'bright', (g, t) => SC.drawMeadow(g, t, V(Me.view.run), 'bright', { actors: (g) => { bigFox(g, t, {}); ant(g, t, 1560, Me.groundY(1560), Me.s, { walk: t * 1.6, walkAmt: 1, run: 1 }); } }), true);
+// ---------------------------------------------------------------- 4. home
+const Ho = SC.HOME;
+seg('evening: home, the honey cake on the table', 'home', 'evening', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'evening', { actors: (g) => { if (!SHOW) return; drawAntBed(g, 'back', Ho.bed.x, Ho.bed.y, Ho.bed.s); drawAntBed(g, 'front', Ho.bed.x, Ho.bed.y, Ho.bed.s); ant(g, t, Ho.stand.x, Ho.stand.y, Ho.s, { kind: 1 }); } }));
+seg('night: asleep in the walnut bed', 'home', 'night', (g, t) => SC.drawHome(g, t, view(960, 540, 1), 'night', { actors: (g) => { if (!SHOW) return; drawAntBed(g, 'back', Ho.bed.x, Ho.bed.y, Ho.bed.s); ant(g, t, Ho.bed.x, Ho.bed.y, Ho.bed.s, { curl: 1, sleep: 1 }, { shadow: false }); drawAntBed(g, 'front', Ho.bed.x, Ho.bed.y, Ho.bed.s); } }));
+// ---------------------------------------------------------------- 5. the nest
+const Ne = SC.NEST;
+seg('sunset: Dulcie in her nest', 'nest', 'sunset', (g, t) => SC.drawNest(g, t, view(960, 540, 1), 'sunset', { actors: (g) => nestDove(g, t, Ne.nest, { coo: 1 }) }));
+seg('night: asleep under the moon', 'nest', 'night', (g, t) => SC.drawNest(g, t, view(960, 540, 1), 'night', { actors: (g) => nestDove(g, t, Ne.nest, { sleep: 1 }) }));
+seg('hero 6: the sunset nest', 'nest', 'sunset', (g, t) => SC.drawNest(g, t, V(Ne.view.nest), 'sunset', { actors: (g) => nestDove(g, t, Ne.nest, { coo: 1, kind: 0.5 }) }), true);
+// ---------------------------------------------------------------- dispatch
+window.SEGS = SEGS;
+function draw(g, t) {
+  const i = Math.min(SEGS.length - 1, Math.floor(t / LEN)), u = t - i * LEN;
+  S.paperBg(g);
+  SEGS[i][2](g, u + 3);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (BAND) { g.strokeStyle = 'rgba(255,255,255,0.6)'; g.setLineDash([12, 10]); g.lineWidth = 2; g.beginPath(); g.moveTo(0, 842); g.lineTo(1920, 842); g.stroke(); g.setLineDash([]); }
+  if (!CLEAN) { g.font = '24px Georgia'; g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(40, 40, g.measureText(`${i}: ${SEGS[i][0]}`).width + 40, 42); g.fillStyle = 'rgba(255,250,240,0.95)'; g.fillText(`${i}: ${SEGS[i][0]}`, 60, 70); }
+}
+window.FABLE = {
+  async setup(tl) {
+    S = makeStage(tl); await S.setup(document.getElementById('c')); S.captions = false;
+    ANT = makeAnt3(2, 11, { look: PIP }); DOVE = makeDove3(2, 4); FOX = makeFox3(1.5, 5);
+    if (SEGS.some((s) => s[1] === 'meadow')) BIGFOX = makeFox3(4, 5);
+    const t0 = performance.now();
+    for (const [, set, , mood] of SEGS) SC.layersFor(set, mood);
+    console.warn('sets painted in', ((performance.now() - t0) / 1000).toFixed(1), 's', JSON.stringify(Object.fromEntries(Object.entries(SC.TIMING).map(([k, v]) => [k, Math.round(v)]))), 'segments', SEGS.length);
+  },
+  frame(t) { S.frame(t, [[0, draw]], 0.001); },
+};
+</script></body></html>

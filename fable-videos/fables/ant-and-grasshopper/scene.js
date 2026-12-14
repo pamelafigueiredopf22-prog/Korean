@@ -1193,3 +1193,6 @@ export function drawHome(g, t, c, mood = 'hearth', o = {}) {
 }
 const rect = (x0, y0, x1, y1) => LM.rect(x0, y0, x1, y1);
 function addPath(g, pts) { g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); }
+
+// painters shared with fables/dove-and-ant/scene.js (the same ant at her own scale)
+export { blade, bladeLine, ribbonF, cloverBig, barkRound, barkWall, mossPatch, groundIn, seedAt, bigOakLeaf, SEA as AG_SEA };
