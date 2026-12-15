@@ -94,8 +94,8 @@ function setupLook() {
   const rim = new THREE.DirectionalLight('#ffd5aa', 1.1); rim.position.set(5, 3.2, -6.5); scene.add(rim);
   // honed travertine table
   const tv = travertine(12);
-  const tableM = new THREE.MeshStandardMaterial({ map: tv.map, color: '#ffffff', roughness: 1, roughnessMap: tv.rough, bumpMap: tv.bump, bumpScale: 1.2, emissive: '#ffffff', emissiveMap: tv.map, emissiveIntensity: .24, envMapIntensity: .5 });
-  tableM.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', NO_IBL); };
+  // honed (matte) travertine: Lambert keeps the big table cheap on SwiftShader; pits + veins live in a 2K bump map
+  const tableM = new THREE.MeshLambertMaterial({ map: tv.map, color: '#ffffff', bumpMap: tv.bump, bumpScale: 1.2, emissive: '#ffffff', emissiveMap: tv.map, emissiveIntensity: .26 });
   const table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), tableM);
   for (const t of [tv.map, tv.rough, tv.bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(25, 25); }
   table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
@@ -495,7 +495,7 @@ function makeLint() {
     const [u, v] = toUV(f.x, f.z); f.y = hUV(u, v); const e = .01;
     f.n = new THREE.Vector3(-(hXZ(f.x + e, f.z) - hXZ(f.x - e, f.z)) / (2 * e), 1, -(hXZ(f.x, f.z + e) - hXZ(f.x, f.z - e)) / (2 * e)).normalize();
     const rr = rng(1000 + i); f.delay = rr() * .28; f.dx = (rr() - .5) * .5; f.dz = (rr() - .5) * .4; f.spin = (rr() - .5) * 9; f.ax = new THREE.Vector3(rr() - .5, rr() - .5, rr() - .5).normalize();
-    f.g = f.v === 3 ? [3, 5, 6][Math.floor(rr() * 3)] : f.v; f.mac = rr() < .58;   // fluff geometry variant; 58 % of sheet lint hidden in the macro (cost + density)
+    f.g = f.v === 3 ? [3, 5, 6][Math.floor(rr() * 3)] : f.v; f.mac = rr() < .66;   // fluff geometry variant; 66 % of sheet lint hidden in the macro (cost + density)
     f.slot = byV[f.g].length; byV[f.g].push(f); return f; });
   FG = byV.map((list, v) => { const m = new THREE.InstancedMesh(geos[v], mat, Math.max(1, list.length)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
     list.forEach((f, i) => m.setColorAt(i, new THREE.Color(EV.cols[f.c]).multiplyScalar(v === 4 ? .96 : 1))); scene.add(m); return { m, list }; });

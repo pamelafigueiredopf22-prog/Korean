@@ -84,7 +84,7 @@ function setupLook() {
   panel(lum('#ffffff', 3.2), -9, 9, 4, 8, 6);
   panel(lum('#fff1e0', 2.0), 10, 3, -6, 3, 10);
   panel(lum('#ffffff', 1.4), 3, 7, 10, 7, 3);
-  panel(lum('#fff4ea', 1.8), -1, -4.7, 10.5, 14, 2.2);   // low strip behind the camera: clearcoat reflection on the slab's front face
+  panel(lum('#fff4ea', .9), -1, -4.7, 10.5, 14, 1.6);   // low strip behind the camera: clearcoat reflection on the slab's front face
   panel(lum('#1c1714', 1), 9, 5, 4, 7, 9);
   panel(lum('#1c1714', 1), -11, 2.5, -5, 5, 6);
   panel(lum('#2a221d', 1), 6, 6, -12, 6, 5);
@@ -172,7 +172,7 @@ function patch(mat, { gradient = false, mirror = false, rough = .3, ccRough = .2
         float gs = clamp(g - .9 * (uTop - vWP.y) - .12 * vWP.x / uHalf.x, 0.0, 1.0);   // sides: the gradient runs on down the face
         vec3 cs = gs < .5 ? mix(uColA, uColM, smoothstep(0.0, .5, gs)) : mix(uColM, uColB, smoothstep(.5, 1.0, gs));
         cs = mix(cs, vec3(dot(cs, vec3(.299, .587, .114))), .15);
-        diffuseColor.rgb *= mix(cs * .8, c, side); }`);
+        diffuseColor.rgb *= mix(cs * .74, c, side); }`);
     fs = fs.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       float cov = coverAt(vWP);
       material.roughness = mix(material.roughness, ${rough.toFixed(3)}, cov);
@@ -210,7 +210,7 @@ function makeSlab() {
   const rim = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0 + .002, -.004), new THREE.Vector2(r0, 0), new THREE.Vector2(r0 - .001, M.h - .0025), new THREE.Vector2(r0 - .0035, M.h - .0004), new THREE.Vector2(r0 - .0065, M.h)], 128), brass);
   [top, rim].forEach(m => { m.receiveShadow = true; med.add(m); });
   med.position.set(M.x, EV.TOP - .0004, M.z); scene.add(med);
-  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 4 });   // perf: no MSAA on the mirror target (checked: no serration at phone size)
+  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 2 });   // perf: 2x MSAA on the mirror target (0x showed serration under the roll; 4x cost ~1 s/frame)
   refl.rotation.x = -Math.PI / 2; refl.position.set(0, EV.TOP, 0); refl.updateMatrixWorld(); refl.camera.layers.set(1);
   UNI.uMir.value = refl.getRenderTarget().texture;
 }
@@ -350,6 +350,7 @@ function makeRoll() {
       }` });
   const disc = new THREE.CircleGeometry(1, 64); disc.rotateY(Math.PI / 2);
   const capMat2 = capMat.clone(); capMat2.uniforms = { ...CAPU, uClay: { value: 0 } };
+  capMat.forceSinglePass = capMat2.forceSinglePass = true;
   capL = new THREE.Mesh(disc, capMat); capR = new THREE.Mesh(disc, capMat2); capL.renderOrder = capR.renderOrder = 4;
   [rollCore, rollInner, capL, capR].forEach(m => { m.layers.enable(1); m.frustumCulled = false; roll.add(m); });
   // soft analytic AO under the roll (replaces any shadow-map shadow from the film)
@@ -568,10 +569,12 @@ function makeProps() {
   const sprig = (pts, nLeaf, seed, scale = 1) => {
     const r = rng(seed), stemC = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), g = new THREE.Group();
     g.add(new THREE.Mesh(new THREE.TubeGeometry(stemC, 64, .005 * scale, 8), stemM));
+    const leaves = [];
     for (let i = 0; i < nLeaf; i++) { const u = .06 + i / nLeaf * .9, p = stemC.getPoint(u), tg = stemC.getTangent(u), side = i % 2 ? 1 : -1, sz = (.068 + r() * .02 - u * .016) * scale;
       const outv = new THREE.Vector3(-tg.z, 0, tg.x).multiplyScalar(side).normalize().addScaledVector(tg, .55).normalize();
       const lf = new THREE.Mesh(leafG, leafM); lf.scale.setScalar(sz); lf.position.copy(p); lf.position.y += .004 + r() * .006;
-      lf.rotation.set((r() - .5) * .7, Math.atan2(-outv.z, outv.x) + (r() - .5) * .35, side * (.1 + r() * .35)); g.add(lf); }
+      lf.rotation.set((r() - .5) * .7, Math.atan2(-outv.z, outv.x) + (r() - .5) * .35, side * (.1 + r() * .35)); lf.updateMatrix(); leaves.push(leafG.clone().applyMatrix4(lf.matrix)); }
+    g.add(new THREE.Mesh(mergeGeometries(leaves), leafM));   // perf: one draw per sprig
     g.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = false; }); scene.add(g); return g;   // perf: no shadow casting
   };
   sprig([[.98, .012, -1.3], [.8, .02, -1.58], [.62, .03, -1.92], [.42, .03, -2.35]], 16, 12);

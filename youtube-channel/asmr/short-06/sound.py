@@ -107,10 +107,10 @@ def payoff():
     add(x, lp(bp(noise(secs(.3)), 150, 900, 2) * np.exp(-t_axis(secs(.3)) / .08), 1500) * .9, .003)
     add(x, lp(bp(noise(secs(.7)), 250, 2200) * np.exp(-t_axis(secs(.7)) / .14), 4500) * .4, .008)
     return x
-def land(size, surf, kind):
+def land(size, surf, kind, fmax=1e9):
     a = np.clip(size * 1.1, .12, .32) * U(.6, 1.15)
     if surf == 'brass':     # glass on brushed brass: short glassy tick with a faint metal answer (tonal content < 3 kHz)
-        x = modal(U(1100, 1700) * (.22 / size) ** .4, ((1, 1), (1.53, .45), (1.9, .18)), U(.008, .016), a)
+        x = modal(min(fmax, U(1100, 1700) * (.22 / size) ** .4), ((1, 1), (1.53, .45), (1.9, .18)), U(.008, .016), a)
         add(x, click(.0008, 1100, 5000, a * .5)); add(x, lp(modal(U(1900, 2500), ((1, 1),), .012, a * .16), 4000), .001)
         return lp(x, 4500 * vary())
     if surf == 'glitter':   # onto the glitter mound: muffled, with a tiny granular hiss
@@ -152,8 +152,8 @@ def creak(dur):
 def tip_sound(surf):
     """a late shard rolling over in the crater: a short glitter slide and a small glass tick as it lands on its side."""
     n = secs(.3); x = np.zeros(n, np.float32)
-    add(x, lp(grains(.16, 700, lambda u: np.sin(np.pi * u) ** 1.5, .05), 5000))
-    add(x, land(.2, surf, 'mid'), .17)
+    add(x, lp(grains(.16, 700, lambda u: np.sin(np.pi * u) ** 1.5, .05), 3800))
+    add(x, lp(lp(land(.2, surf, 'mid', fmax=1500), 3200), 3200), .17)   # 1.9 x f0 stays < 3 kHz, 24 dB/oct above 3.2 kHz: only the payoff is bright
     return x
 
 # ---------- events ----------
@@ -165,7 +165,7 @@ for e in ev['audio']:
         # the felt compressing under load until the break
         j = e['j']; tb = real_of(e['s'] + (ev['shells'][j]['tb'] - ev['shells'][j]['tc']))
         d = max(.2, tb - t - (.33 if j == 3 else .03))
-        put_wide(lambda: felt_press(d, lambda v: min(1, v / .15) * (.4 + .6 * v) * min(1, (1 - v) / .05)), t, px, 1.0, 0, .16, .25)
+        put_wide(lambda: felt_press(d, lambda v: min(1, v / .15) * (.4 + .6 * v) * min(1, (1 - v) / .05)), t, px, 1.0, 0, .2, .25)   # +2 dB (LRA)
     elif k == 'tick':
         put(craze_tick(e['a']), t, px + U(-.12, .12), 1.0, U(-.12, .12), 1.4 * db(U(-3, 2)))
     elif k == 'creak':
@@ -194,7 +194,7 @@ for e in ev['audio']:
 # the tail (crane, wide, fly-along): a very soft, continuous glitter-settle trickle in the craters, under everything
 t_tail0, t_tail1 = ev['t_c0'] - .3, DUR - .9
 put_wide(lambda: lp(micro(t_tail1 - t_tail0, 26, 1300, 3800, (.0005, .0015), .05,
-                          lambda u: min(1, u / .12) * min(1, (1 - u) / .2) * (.8 + .2 * np.sin(u * 9))), 4800), t_tail0, 2.0, .2, 0, .5, .6)
+                          lambda u: min(1, u / .12) * min(1, (1 - u) / .2) * (.8 + .2 * np.sin(u * 9))), 4800), t_tail0, 2.0, .2, 0, .63, .6)   # +2 dB (LRA)
 
 # ---------- tiny dry room + close-mic warmth, then fold the padded timeline into an exact loop ----------
 mix.reverb(mix=.05, tau=.022, length=.2)

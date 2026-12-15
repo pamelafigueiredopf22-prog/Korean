@@ -71,14 +71,43 @@ HOVY = HOVY0 = TOP + HOVER + RBALL
 LIFT_HI = 1.1
 LIFT_S = [99.0, .7]                # story time the mallet comes back down to hover height (set once the clock exists)
 SQ = [.14, .14, .14, .15]
-FT = [.2, .2, .2, .22]
+FT = [.14, .14, .14, .15]
 def press_y(sb, j):
     sq = SQ[j] * min(1, craze(sb, j) * 1.2) if j != 3 else SQ[j] * craze(sb, j) ** .8
     return TOP - dimple(sb, j) + RBALL * (1 - sq), sq
-def core_top(u):
-    """height of the glitter core's top u story-seconds after the break (same slump curve as moundPos in short.html)."""
-    v = min(1, max(0, (u - .02) / .6)); e = sm(v) * (1 + .06 * math.sin(math.pi * v))
-    return (CY + RC) + (FLOOR0 + HM + .005 - (CY + RC)) * e
+def _bowl(rho): return FLOOR0 + BOWL_D * (rho / BOWL_R) ** 2 if rho <= BOWL_R else (RIM_Y if rho <= RIM_R else 0.0)
+def _mound(rho): return FLOOR0 + HM * max(0.0, 1 - (rho / RM) ** 2) if rho < RM else 0.0
+_fib = [(math.sqrt(1 - (1 - 2 * (i + .5) / 600) ** 2) * math.cos(i * 2.39996), 1 - 2 * (i + .5) / 600, math.sqrt(1 - (1 - 2 * (i + .5) / 600) ** 2) * math.sin(i * 2.39996)) for i in range(600)]
+def core_axial(u):
+    """support distance of the slumping glitter core along the contact axis CA, measured from the ornament centre:
+    max over the core surface of (p - centre) . CA. Same slump as moundPos in short.html (RC at u = 0, then it follows the
+    slump into the mound), so the felt ball (centre on the CA axis) can follow the core down but never sink into it."""
+    best = -9.0
+    for d in _fib:
+        v = min(1, max(0, (u - .02 - .09 * (1 - d[1]) * .5) / .6)); e = sm(v) * (1 + .06 * math.sin(math.pi * v))
+        phi = math.acos(max(-1, min(1, d[1]))); az = math.atan2(d[2], d[0]); rho = RM * min(1, phi / math.pi * 1.06)
+        lump = .012 * (math.sin(az * 7 + phi * 5) * .5 + math.sin(az * 13 - phi * 9) * .5)
+        ey = max(_mound(rho), _bowl(rho)) + .005 + lump * (1 - rho / RM)
+        p = (d[0] * RC + (math.cos(az) * rho - d[0] * RC) * e, d[1] * RC + (ey - CY - d[1] * RC) * e, d[2] * RC + (math.sin(az) * rho - d[2] * RC) * e)
+        best = max(best, p[0] * CA[0] + p[1] * CA[1] + p[2] * CA[2])
+    return best
+FT_T, HOLD_T, RISE_T = .40, .46, .99    # post-break: follow-through (story s), hold until, back at hover by
+_PB = {}
+def post_break(j, u):
+    """axial ball height and squash after the break of ornament j, u story-seconds after it. The felt follows the
+    collapsing shell down (ft over FT_T, slow enough that the ball moves < .01 per frame even at full speed), is clamped
+    against the real core along CA, and is monotone: it never moves up again until the lift starts at HOLD_T."""
+    if j not in _PB:
+        y0, q0 = press_y(SCHED[j]['tb'] - 1e-6, j); ft = FT[j]; us = np.arange(0, RISE_T + .002, .002); ys, qs = [], []
+        ymin = y0
+        for uu in us:
+            e = sm(min(uu, FT_T) / FT_T); q = q0 * (1 - .6 * e)
+            if uu > HOLD_T: q *= 1 - sm((uu - HOLD_T) / (RISE_T - HOLD_T))
+            y = max(y0 - ft * e, CY + core_axial(uu) + RBALL * (1 - q) + .005)
+            ymin = min(ymin, y); ys.append(ymin); qs.append(q)
+        _PB[j] = (us, np.array(ys), np.array(qs))
+    us, ys, qs = _PB[j]
+    return float(np.interp(u, us, ys)), float(np.interp(u, us, qs))
 def mallet_full(s, S):
     """(x, y of the ball centre, felt squash). Stop n = 4 is ornament 1 of the next period."""
     stops = [dict(x=j * SP, tc=SCHED[j]['tc'], tb=SCHED[j]['tb'], j=j, off=0.0) for j in range(NB)]
@@ -92,12 +121,11 @@ def mallet_full(s, S):
         tr0, tr1 = c['tb'] + .85, down0(nx) - .05
         x = c['x'] + (nx['x'] - c['x']) * sm((s - tr0) / (tr1 - tr0))
         HOVY = HOVY0 + (LIFT_HI * (1 - sm((s - LIFT_S[0]) / LIFT_S[1])) if c['j'] == 3 else 0.0)   # clear of the crane shot, back down for the wide
-        y0, q0 = press_y(c['tb'] - 1e-6 - c['off'], c['j']); ft = FT[c['j']]; u = s - c['tb']
-        lim = lambda q: CY + (core_top(u) + RBALL * (1 - q) + .005 - CY) / CA[1]      # never sink into the (still round) glitter core
-        if u < .16: e = sm(u / .16); q = q0 * (1 - .6 * e); return x, max(y0 - ft * e, lim(q)), q
-        if u < .42: q = q0 * .4; return x, max(y0 - ft, lim(q)), q
-        if u < .95:
-            e = sm((u - .42) / .53); q = q0 * .4 * (1 - e); yl = max(y0 - ft, lim(q0 * .4))
+        u = s - c['tb']
+        if u < RISE_T:
+            yb, q = post_break(c['j'], u)
+            if u <= HOLD_T: return x, yb, q
+            yl = post_break(c['j'], HOLD_T)[0]; e = sm((u - HOLD_T) / (RISE_T - HOLD_T))
             return x, yl + (HOVY - yl) * e, q
         if s < down0(nx): return x, HOVY, 0.0
         if s < nx['tc']:
@@ -238,9 +266,11 @@ for j, B in enumerate(BAUBLES):
         size = .16 if dl > .62 else .26
         if dl > .5 and d[1] > .3:
             kind = 'top'; v = hor * U(.08, .35) + np.array([0, -U(1.3, 2.0), 0]); t0 = U(0, .03); spin = U(4, 9)
-        elif d[1] > -.5:
-            kind = 'mid'; v = hor * U(.12, .45) * (1.3 if j == 3 else 1) * (2.2 if U() < .12 else 1) + np.array([0, U(.08, .4), 0]); t0 = U(.02, .09) + max(0, .5 - d[1]) * .06; spin = U(3, 7)
+        elif d[1] > -.22:
+            # side shards fold out and drop into the cup (gentle outward speed: they land inside the bowl, not on the slate)
+            kind = 'mid'; v = hor * U(.05, .24) * (1.2 if j == 3 else 1) * (1.6 if U() < .08 else 1) + np.array([0, U(.08, .35), 0]); t0 = U(.02, .09) + max(0, .5 - d[1]) * .06; spin = U(3, 7)
         else:
+            # the lower shell stays in the cup and opens outward like petals, hinged at their lowest edge
             kind = 'stay'; v = np.zeros(3); t0 = U(.03, .08); spin = 0.0
         if i == capseed and kind == 'top': kind = 'mid'
         ax = unit(np.cross([0, 1, 0], hor)) if kind != 'top' else unit(r_ := rng.normal(size=3))

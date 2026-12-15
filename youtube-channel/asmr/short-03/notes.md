@@ -77,4 +77,8 @@ Visual
 - Slab sides: the gradient runs down the faces, 15% desaturated, less darkened, with a low env strip for a clearcoat reflection.
 - Towels: velvety terry on all faces (sheen roughness .8, stronger terry normal, plush lumpy silhouette, thick-layer spiral caps
   with bump). The flap's flat strip on the table (the glassy sliver) is gone.
-- Perf: no shadow casting from the towels or eucalyptus; towel meshes merged (8 draws to 3); film grid 160 rows (was 230).
+- Perf (in order): no shadow casting from the towels or eucalyptus; towel meshes merged (8 draws to 3), eucalyptus leaves merged
+  (1 draw per sprig); film grid 220 x 120 (was 300 x 230). Mirror MSAA 4x to 2x: 0x showed serration under the roll, 2x shows none.
+  The film is drawn single-pass and skipped in the mirror pass unless it is falling. The shadow map is redrawn only while the dowel
+  is on screen. Interleaved min-of-3 bench under load ~9: short-03 4.17 s vs short-02 4.10 s per frame (1.02x).
+- Remaining: the payoff stands +3.8 dB over the loudest beat (round 3 +5.1; traded for +2 dB tack-tick contrast).

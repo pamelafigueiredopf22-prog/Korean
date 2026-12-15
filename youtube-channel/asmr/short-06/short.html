@@ -53,7 +53,7 @@ function normalFrom(c, k) {
 }
 
 // ---------- studio look (Slow Press: charcoal sweep, honed slate, brushed brass) ----------
-let KEY, RIM, ENV_BRIGHT; const SLATE_U = { uFocusX: { value: 0 } };
+let KEY, RIM, ENV_BRIGHT, ENV_SHARD; const SLATE_U = { uFocusX: { value: 0 }, uCupVig: { value: 0 } };
 function setupLook() {
   // the seamless backdrop: a camera-attached quad (tone-mapped like the fogged slate, so the horizon never shows a seam);
   // flat charcoal where the horizon can fall, a faint warm glow behind the action
@@ -66,27 +66,30 @@ function setupLook() {
   scene.fog = new THREE.Fog('#1d1e21', 11, 21);
   // procedural studio environment: softboxes with readable structure. The mirror ornament gets a brighter copy (more fill
   // around the boxes), so it reads as polished mirror glass rather than a black ball in a dark room.
-  const makeEnv = bright => {
+  const makeEnv = (bright, crisp = false) => {
     const env = new THREE.Scene();
     const sweep = canvasTex(8, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h);
-      const st = bright ? ['#9a9aa2', '#7a7a82', '#5c5a5e', '#6e625a', '#8a7a6e'] : ['#6a6a70', '#4a4a50', '#3e3d42', '#4a4440', '#5a504a'];
+      const st = crisp ? ['#26262a', '#1c1c20', '#141416', '#2a2420', '#3a2e24'] : bright ? ['#9a9aa2', '#7a7a82', '#5c5a5e', '#6e625a', '#8a7a6e'] : ['#6a6a70', '#4a4a50', '#3e3d42', '#4a4440', '#5a504a'];
       gr.addColorStop(0, st[0]); gr.addColorStop(.35, st[1]); gr.addColorStop(.49, st[2]); gr.addColorStop(.52, st[3]); gr.addColorStop(1, st[4]); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
     env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ map: sweep, side: THREE.BackSide })));
     const softT = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.filter = 'blur(5px)'; g.fillStyle = '#fff'; g.fillRect(9, 9, w - 18, h - 18); }, { mip: false });
-    const box = (col, k, x, y, z, sx, sy, soft = true) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide, alphaMap: soft ? softT : null, transparent: true, depthWrite: false })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+    const box = (col, k, x, y, z, sx, sy, soft = !crisp) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide, alphaMap: soft ? softT : null, transparent: true, depthWrite: false })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
     box('#fff6ec', 5.0, -7, 10, 8, 8, 6);       // big key softbox, high camera-left
-    box('#ffffff', 1.6, 0, 14, 0, 14, 10);      // overhead scrim
+    if (crisp) { box('#ffffff', 2.2, 2, 14, -2, 4, 3); box('#fff4e8', 1.8, -3, 13, 3, 2.5, 6); }   // mirror shards: small crisp overhead boxes on black (no wall-to-wall scrim)
+    else box('#ffffff', 1.6, 0, 14, 0, 14, 10);      // overhead scrim
     box('#ffcf9e', 4.6, 9, 5, -9, 3, 9);        // warm rim strip, back-right
     box('#fff1e4', 2.2, -12, 4.5, -4, 3, 8);    // narrow strip, back-left
-    box('#e8ecf4', 1.6, 9, 3, 9, 8, 3.5);       // cool low bounce, front-right
-    box('#f4e6d6', 1.2, -13, 2, 3, 6, 5);       // soft warm side panel, camera-left low
-    box('#fff0e2', 2.4, -5, -.6, 11, 14, 1.4);  // low reflector strip in front: a clean horizontal band low on glossy surfaces
-    box('#e9dccd', 1.0, 6, -1.5, 10, 10, 2.5);  // warm table bounce, front-right
-    box('#d8d2cc', .7, -2, 2.5, 13, 12, 3);     // front fill card behind the camera
+    if (!crisp) {   // the mirror shards see only the crisp boxes on black (a dark studio): reads as mirror, not grey card
+      box('#e8ecf4', 1.6, 9, 3, 9, 8, 3.5);       // cool low bounce, front-right
+      box('#f4e6d6', 1.2, -13, 2, 3, 6, 5);       // soft warm side panel, camera-left low
+      box('#fff0e2', 2.4, -5, -.6, 11, 14, 1.4);  // low reflector strip in front: a clean horizontal band low on glossy surfaces
+      box('#e9dccd', 1.0, 6, -1.5, 10, 10, 2.5);  // warm table bounce, front-right
+      box('#d8d2cc', .7, -2, 2.5, 13, 12, 3);     // front fill card behind the camera
+    } else box('#fff2e6', 3.0, -4, 3, 12, 3, 1.2);   // one small crisp front card (a highlight to catch, not a wash)
     const floorT = canvasTex(256, 256, (g, w, h) => { const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, bright ? '#4a423c' : '#4a413a'); gr.addColorStop(.06, bright ? '#a07a4a' : '#3c3530'); gr.addColorStop(.11, bright ? '#5a4634' : '#3c3530'); gr.addColorStop(.2, bright ? '#3a3330' : '#2e2926'); gr.addColorStop(.55, bright ? '#5e5650' : '#2a2522'); gr.addColorStop(1, bright ? '#7a7068' : '#3c3530'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, { mip: false });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: floorT })); floor.rotation.x = -PI / 2; floor.position.y = -2; env.add(floor);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ map: floorT, color: crisp ? '#2a2a2a' : '#ffffff' })); floor.rotation.x = -PI / 2; floor.position.y = -2; env.add(floor);
     return new THREE.PMREMGenerator(renderer).fromScene(env, .02).texture; };
-  scene.environment = makeEnv(false); ENV_BRIGHT = makeEnv(true);
+  scene.environment = makeEnv(false); ENV_BRIGHT = makeEnv(true); ENV_SHARD = makeEnv(false, true);
   scene.add(new THREE.HemisphereLight('#e6e3ea', '#1e1a17', .25));
   KEY = new THREE.DirectionalLight('#fff7f0', 2.6); KEY.castShadow = true; KEY.shadow.mapSize.set(2048, 2048);
   Object.assign(KEY.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: .5, far: 30 }); KEY.shadow.bias = -.0003; KEY.shadow.normalBias = .012; KEY.shadow.radius = 4;
@@ -138,6 +141,14 @@ function makeMaterials() {
   const brushed = texOf((() => { const c = document.createElement('canvas'); c.width = 64; c.height = 1024; const g = c.getContext('2d'), r = rng(14); g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, 64, 1024);
     for (let i = 0; i < 1400; i++) { const v = 95 + r() * 100 | 0; g.fillStyle = `rgba(${v},${v},${v},.45)`; g.fillRect(0, r() * 1024, 64, .6 + r() * 1.8); } return c; })(), false, [1, 1]);
   MAT.brass = new THREE.MeshStandardMaterial({ color: '#b8935a', metalness: 1, roughness: .4, roughnessMap: brushed, envMapIntensity: 1.4 });
+  // close shots: the neighbouring cups (not the one being pressed) get a rougher, ~45% weaker specular, so their bowls never
+  // blow out to white at the frame edge and pull the eye from the contact (rougher, ~60% weaker specular); uCupVig fades this out for the wide shot
+  MAT.brass.onBeforeCompile = sh => { sh.uniforms.uFocusX = SLATE_U.uFocusX; sh.uniforms.uCupVig = SLATE_U.uCupVig;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform float uFocusX; uniform float uCupVig;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nfloat nbr = uCupVig * smoothstep(.75, 1.0, abs(vWP.x - uFocusX)); roughnessFactor = mix(roughnessFactor, max(roughnessFactor, .58), nbr);')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1. - .62 * nbr; reflectedLight.indirectSpecular *= 1. - .5 * nbr;'); };
+  MAT.brass.customProgramCacheKey = () => 'brassV';
   const brushedL = brushed.clone(); brushedL.repeat.set(1, 1); brushedL.rotation = PI / 2; brushedL.needsUpdate = true;
   MAT.shaft = new THREE.MeshPhysicalMaterial({ color: '#B08D57', metalness: 1, roughness: .3, roughnessMap: brushedL, envMap: ENV_BRIGHT, envMapIntensity: 1.7 });   // brushed brass, lit by the bright studio env
   MAT.cap = new THREE.MeshPhysicalMaterial({ color: '#c9a66b', metalness: 1, roughness: .26, envMap: ENV_BRIGHT, envMapIntensity: 1.6 });
@@ -167,12 +178,12 @@ function makeMaterials() {
 }
 function shellUniforms(B) {
   return { uSeeds: { value: B.seeds.map(s => new THREE.Vector3(...s)).concat(Array(48 - B.seeds.length).fill(0).map(() => new THREE.Vector3(0, -9, 0))) },
-    uNS: { value: B.seeds.length }, uCr: { value: 0 }, uFl: { value: 0 }, uEps: { value: 10 }, uShell: { value: new THREE.Color(B.shell) }, uGl: { value: new THREE.Color(B.core[0]) },
-    uNear: { value: 0 }, uBall: { value: new THREE.Vector4(0, 0, -50, .01) }, uUpV: { value: new THREE.Vector3(0, 1, 0) }, uCupC: { value: new THREE.Vector3() }, ...U_LIGHT };
+    uNS: { value: B.seeds.length }, uCr: { value: 0 }, uFl: { value: 0 }, uEps: { value: 10 }, uOpen: { value: 0 }, uShell: { value: new THREE.Color(B.shell) }, uGl: { value: new THREE.Color(B.core[0]) },
+    uNear: { value: 0 }, uBall: { value: new THREE.Vector4(0, 0, -50, .01) }, uBallA: { value: new THREE.Vector4(0, 1, 0, 0) }, uEnv2: { value: ENV_SHARD }, uEnvMix: { value: 0 }, uUpV: { value: new THREE.Vector3(0, 1, 0) }, uCupC: { value: new THREE.Vector3() }, ...U_LIGHT };
 }
 // back = the inner surface of the shards: a separate BackSide mesh pushed inward by the glass thickness, lit by the same
 // PBR path (silvered inside the mirror, glossy inside the frosted glass), so every shard reads as a thin glass plate
-function shellMaterial(B, u, back, lod = false) {   // lod: far cups (wide shot), one double-sided pass, no crack/crazing detail (sub-pixel there)
+function shellMaterial(B, u, back, lod = false, shard = false) {   // shard: the broken mirror pieces (crisp dark studio, flatter normal)   // lod: far cups (wide shot), one double-sided pass, no crack/crazing detail (sub-pixel there)
   const m = B.mirror
     ? new THREE.MeshPhysicalMaterial({ color: B.shell, metalness: 1, roughness: .05, envMap: ENV_BRIGHT, normalMap: MIRROR_N, normalScale: new THREE.Vector2(.25, .25), envMapIntensity: 1.15, side: back ? THREE.BackSide : THREE.FrontSide, emissive: '#ffffff' })
     : new THREE.MeshPhysicalMaterial({ color: B.shell, roughness: .62, roughnessMap: FROST_R, normalMap: FROST_N, normalScale: new THREE.Vector2(.45, .45), envMapIntensity: 1.0, side: back ? THREE.BackSide : THREE.FrontSide, emissive: '#ffffff',
@@ -184,52 +195,63 @@ function shellMaterial(B, u, back, lod = false) {   // lod: far cups (wide shot)
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aDir; attribute float aSid; attribute vec4 aCand; varying vec3 vDir; varying float vSid; varying vec4 vCand;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvDir = aDir; vSid = aSid; vCand = aCand;${back ? '\ntransformed -= objectNormal * .011;' : ''}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vDir; varying float vSid; varying vec4 vCand; uniform vec3 uSeeds[48]; uniform int uNS; uniform float uCr; uniform float uFl; uniform float uEps; uniform vec3 uShell; uniform vec3 uGl; uniform vec3 uKeyV; uniform vec3 uRimV;
-      uniform float uNear; uniform vec4 uBall; uniform vec3 uUpV; uniform vec3 uCupC;
+      varying vec3 vDir; varying float vSid; varying vec4 vCand; uniform vec3 uSeeds[48]; uniform int uNS; uniform float uCr; uniform float uFl; uniform float uEps; uniform float uOpen; uniform vec3 uShell; uniform vec3 uGl; uniform vec3 uKeyV; uniform vec3 uRimV;
+      uniform float uNear; uniform vec4 uBall; uniform vec4 uBallA; uniform sampler2D uEnv2; uniform float uEnvMix; uniform vec3 uUpV; uniform vec3 uCupC;
       const vec3 uCA = vec3(${CA.x.toFixed(5)}, ${CA.y.toFixed(5)}, ${CA.z.toFixed(5)});
       ${GLSL_NOISE}`)
     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       ${back ? `roughnessFactor = ${mir ? '.08' : '.45'};` : ''}`)
     .replace('#include <map_fragment>', `#include <map_fragment>
-      float crackL = 0., crackH = 0., rimE = 0., flw = 0., glintL = 0., seam = 0.;
+      float crackL = 0., crackH = 0., rimE = 0., flw = 0., glintL = 0., seam = 0., eE = 1.;
       float c1 = -2., c2 = -2.; int i1 = 0;
       for (int k = 0; k < 4; k++) { int i = int(vCand[k] + .5); if (vCand[k] < -.5) break; float c = dot(vDir, uSeeds[i]); if (c > c1) { c2 = c1; c1 = c; i1 = i; } else if (c > c2) c2 = c; }
       if (abs(float(i1) - vSid) > .5 && c1 - dot(vDir, uSeeds[int(vSid + .5)]) > uEps) discard;   // tolerant test closes triple-junction pinholes
       float th = acos(clamp(dot(vDir, uCA), -1., 1.));
       if (${lod ? 'false' : 'uCr > 0.'}) {
-        float e = sqrt(max(0., 2. - 2. * c2)) - sqrt(max(0., 2. - 2. * c1));
+        float e = sqrt(max(0., 2. - 2. * c2)) - sqrt(max(0., 2. - 2. * c1)); eE = e;
         float jit = (vnoise(vDir * 7.) - .5) * .5;
-        float front = uCr * 2.7;
+        float front = uCr * 2.25;   // the web spreads from the felt and stops above the cup: the far side stays clean
         float vis = 1. - smoothstep(front - .3, front, th + jit);
         float w = .0022 + .0068 * (1. - smoothstep(.15, 1.5, th)), line = 0.;
-        if (uEps > 1.) {   // intact: the visible crack wanders (2-octave warp) and breaks up; after the break the gap between pieces is the crack
-          float hi = vnoise(vDir * 19.) - .5;
-          vec3 wd = normalize(vDir + (vec3(vnoise(vDir * 4.), vnoise(vDir * 4. + 7.1), vnoise(vDir * 4. + 13.7)) - .5) * .11 + vec3(hi, -hi * .6, hi * .8) * .035);
+        {   // the visible crack: the real shard edge plus a SMALL wander (.03), so the precursor lines are where the shell
+            // later splits. The same shading runs on both sides of the swap to shards; after the break the wander relaxes
+            // onto the exact great-circle edge over uOpen (~.12 story-s), so the swap frame is invisible.
+          float hi = vnoise(vDir * 19.) - .5, wk = 1. - uOpen;
+          vec3 wd = normalize(vDir + ((vec3(vnoise(vDir * 4.), vnoise(vDir * 4. + 7.1), vnoise(vDir * 4. + 13.7)) - .5) * .03 + vec3(hi, -hi * .6, hi * .8) * .01) * wk);
           float d1 = -2., d2 = -2.; for (int k = 0; k < 4; k++) { if (vCand[k] < -.5) break; float c = dot(wd, uSeeds[int(vCand[k] + .5)]); if (c > d1) { d2 = d1; d1 = c; } else if (c > d2) d2 = c; }
-          e = sqrt(max(0., 2. - 2. * d2)) - sqrt(max(0., 2. - 2. * d1));
-          float wn = .35 + 1.3 * vnoise(vDir * 38. + 2.), op = (.15 + .85 * smoothstep(.28, .62, vnoise(vDir * 13. + 9.))) * mix(1., .35, smoothstep(.7, 2.3, th));   // width and opacity break up along each edge
-          w = w * wn + fwidth(e) * 1.1;   // wider near the contact, hairline towards the equator
-          line = (1. - smoothstep(0., w, e)) * vis * op;
-          glintL = (1. - smoothstep(0., fwidth(e) * 1.6 + .0006, abs(e - w * 1.15))) * step(.5, h31(vec3(float(i1) * 3.7, 1., 2.))) * vis * op;   // a 1-px bright lip on one side only
-        } else w += fwidth(e) * 1.1;
+          float ew = sqrt(max(0., 2. - 2. * d2)) - sqrt(max(0., 2. - 2. * d1));
+          float wn = .35 + 1.3 * vnoise(vDir * 38. + 2.), op = (.15 + .85 * smoothstep(.28, .62, vnoise(vDir * 13. + 9.))) * mix(1., .14, smoothstep(.55, 1.9, th)) * mix(1., smoothstep(.35, .7, vnoise(vDir * 6. + 3.)), smoothstep(.8, 1.8, th));   // width and opacity break up along each edge; far from the felt: faint, broken, patchy
+          w = w * wn + fwidth(ew) * 1.1;   // wider near the contact, hairline towards the equator
+          line = (1. - smoothstep(0., w, ew)) * vis * op * (1. - .45 * uOpen);
+          glintL = (1. - smoothstep(0., fwidth(ew) * 1.6 + .0006, abs(ew - w * 1.15))) * step(.5, h31(vec3(float(i1) * 3.7, 1., 2.))) * vis * op * (1. - uOpen);   // a 1-px bright lip on one side only
+        }
         seam = line;
         float craz = 0.;
         if (th < min(front, 1.35)) { float wq = vnoise(vDir * 9.) - .5; float ce = cellEdge((vDir + vec3(wq, -wq * .7, wq * .5) * .07) * mix(26., 10., smoothstep(0., 1.3, th))); float fc = min(front, 1.35); craz = (1. - smoothstep(0., .014 + fwidth(ce) * 1.1, ce)) * (1. - smoothstep(fc * .4, fc * .9, th + jit)) * ${mir ? '.35' : '.6'} * smoothstep(.0, .25, uCr); }
-        crackL = max(line, craz); crackH = (1. - smoothstep(0., w * 6., e)) * vis;
+        crackL = max(line, craz); crackH = (1. - smoothstep(0., w * 6., e)) * vis * mix(1., .2, smoothstep(.6, 1.6, th));
         flw = 1. - smoothstep(.45, 1.75, th + jit);   // the crack flash lights the lines near the felt, not the whole sphere
-        if (uEps < 1.) rimE = 1. - smoothstep(0., .0075 + fwidth(e) * 1.4, e);   // broken: a polished glass edge band round every shard (its thickness)
+        if (uEps < 1.) {   // broken: the glass thickness at the shard edge, <= 1 px, fading in over ~.12 story-s, strongest where the piece is seen edge-on
+          float gz = 1. - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+          rimE = (1. - smoothstep(0., fwidth(e) * .9, e)) * uOpen * (.15 + .85 * smoothstep(.35, .9, gz)) * mix(1., .4, smoothstep(1.2, 2.4, th)); }
       }
       float aoC = uNear * .55 * (1. - smoothstep(.0, .1, th * ${RB.toFixed(3)})) * ${back ? '0.' : '1.'};   // contact darkening under the felt
       ${mir ? `
       diffuseColor.rgb *= (1. - .85 * crackL * (1. - rimE)) * (1. - aoC);   // the seam is dark: the silvering is gone there
       ${back ? 'diffuseColor.rgb *= .85;' : ''}` : `
       float dust = smoothstep(.5, .85, vnoise(vDir * 5.) * .6 + vnoise(vDir * 19.) * .4) * .16 + step(.94, h31(floor(vDir * 240.))) * .35;
+      if (uEps < 1.) {   // broken: every piece its own tone (it faces the light differently in reality too), plus the fine frost grain
+        diffuseColor.rgb *= mix(1., (.86 + .2 * h31(vec3(vSid * 1.7, 3., 5.))) * (.93 + .14 * h31(floor(vDir * 700.))), uOpen);
+        dust = max(dust, (1. - smoothstep(0., fwidth(eE) * 3.5, eE)) * .35 * uOpen); }   // ground glass edge: a soft pale thickness band
       ${back ? 'diffuseColor.rgb *= .85;' : `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.96, .95, .93), dust);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.), crackL * .75 * (1. - rimE)) * (1. - .12 * crackH * (1. - crackL));`}
       diffuseColor.rgb *= 1. - aoC;`}
       `)
     .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
-      ${mir ? `{   // the mirror also shows what sits on it and under it: the felt ball (analytic sphere) and its own brass cup
+      ${mir ? `if (uEnvMix > 0.) {   // once broken, the pieces cross-fade into a dark studio with crisp boxes (mirror, not grey card)
+        vec3 rv = reflect(-geometryViewDir, geometryNormal); rv = normalize(mix(rv, geometryNormal, material.roughness * material.roughness));
+        rv = inverseTransformDirection(rv, viewMatrix);
+        radiance = mix(radiance, textureCubeUV(uEnv2, envMapRotation * rv, material.roughness).rgb * 1.5, uEnvMix); }
+      {   // the mirror also shows what sits on it and under it: the felt ball (analytic sphere) and its own brass cup
         vec3 ro = -vViewPosition, rd = reflect(-geometryViewDir, geometryNormal);
         float dn = dot(rd, uUpV);
         if (dn < -.02) { float tt = dot(uCupC - ro, uUpV) / dn; vec3 hp = ro + rd * tt, rl = hp - uCupC; float rho = length(rl - dot(rl, uUpV) * uUpV);
@@ -237,11 +259,21 @@ function shellMaterial(B, u, back, lod = false) {   // lod: far cups (wide shot)
           vec3 brass = vec3(.055, .032, .013) * (.6 + .8 * vnoise(vec3(rho * 90., 0., 0.))) + vec3(.9, .62, .32) * smoothstep(.6, .65, rho) * (1. - smoothstep(.665, .695, rho)) * .4;
           vec3 slate = mix(vec3(.03, .026, .023) * (.8 + .4 * vnoise(hp * 6.)), radiance * .25, smoothstep(1.5, 7., tt));
           radiance = mix(radiance, mix(slate, brass, inC), w8 * .9); }
-        vec3 oc = ro - uBall.xyz; float bb = dot(oc, rd), cc = dot(oc, oc) - uBall.w * uBall.w, hh = bb * bb - cc;
-        if (hh > 0. && -bb > 0.) { float tb = -bb - sqrt(hh); vec3 nb = normalize(ro + rd * tb - uBall.xyz);
-          float fzz = pow(1. - abs(dot(nb, rd)), 1.8);
-          vec3 felt = vec3(.34, .3, .25) * (.75 + 1.5 * max(dot(nb, uKeyV), 0.) + .7 * max(dot(nb, uRimV), 0.)) * (.85 + .3 * vnoise(nb * 38.)) * (1. + .9 * fzz) + vec3(.5, .4, .3) * pow(max(dot(nb, uRimV), 0.), 3.) * .6;
-          radiance = mix(radiance, felt, .9 * smoothstep(0., uBall.w * uBall.w * .03, hh)); }
+        // the felt ball as the SAME squashed ellipsoid as the mesh (axis uBallA.xyz, squash uBallA.w): ray into its unit-sphere space
+        vec3 ax = uBallA.xyz; float rl = uBall.w * (1. + .55 * uBallA.w), ra = uBall.w * (1. - uBallA.w);
+        vec3 oc = ro - uBall.xyz; float oa = dot(oc, ax), da = dot(rd, ax);
+        vec3 o1 = (oc - oa * ax) / rl + ax * (oa / ra), d1 = (rd - da * ax) / rl + ax * (da / ra);
+        float A2 = dot(d1, d1), bb = dot(o1, d1) / A2, hh = bb * bb - (dot(o1, o1) - 1.) / A2;
+        if (hh > 0. && -bb > 0.) { float tb = -bb - sqrt(hh); vec3 pb = oc + rd * tb, pa = dot(pb, ax) * ax;
+          vec3 nb = normalize((pb - pa) / (rl * rl) + pa / (ra * ra));
+          float ndv = abs(dot(nb, rd)), fzz = pow(1. - ndv, 1.8);
+          vec3 fp = (pb - pa) / rl + pa / ra;   // felt texture in the ball's own space (does not swim)
+          float fib = .82 + .3 * vnoise(fp * 46.) + .12 * vnoise(fp * 140.);
+          float kd = max(dot(nb, uKeyV) * .7 + .3, 0.), rm = max(dot(nb, uRimV), 0.);
+          vec3 felt = vec3(.30, .275, .245) * fib * (.22 + 1.05 * kd + .35 * rm) * (1. + .55 * fzz) + vec3(.42, .36, .29) * pow(rm, 3.) * .35;
+          // soft wool silhouette: a wide feather (fuzz), then fade the whole term off the shards once they separate
+          float cov = smoothstep(0., .32, hh * A2) * (.78 + .22 * vnoise(fp * 90.)) * (1. - uOpen);
+          radiance = mix(radiance, felt, .92 * cov); }
       }` : ''}`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec3 Vv = normalize(vViewPosition);
@@ -252,7 +284,7 @@ function shellMaterial(B, u, back, lod = false) {   // lod: far cups (wide shot)
       ${back ? `{ vec3 hc; float g = glit(vDir * ${(RB).toFixed(3)}, 110., normal, Vv, uKeyV, uRimV, hc) * step(.6, hc.z); totalEmissiveRadiance = totalEmissiveRadiance * .7 + uGl * g * 2.2; }` : ''}
       `);
   };
-  m.customProgramCacheKey = () => 'shell' + mir + (back ? 'b' : 'f') + (lod ? 'L' : '');
+  m.customProgramCacheKey = () => 'shell' + mir + (back ? 'b' : 'f') + (lod ? 'L' : '') + (shard ? 'S' : '');
   return m;
 }
 function moundMaterial(B) {
@@ -337,6 +369,9 @@ function buildTemplate(B, j) {
   const slope = (x, z) => { const e = .05, gx = (floorAt(x + e, z) - floorAt(x - e, z)) / (2 * e), gz = (floorAt(x, z + e) - floorAt(x, z - e)) / (2 * e); return new THREE.Vector3(-gx, 1, -gz).normalize(); };
   const rr2 = rng(900 + j), placed = [], RR = EV.bowl[3];
   const order = T.sh.map((o, i) => i).sort((p_, q_) => { const A = T.sh[p_], B_ = T.sh[q_]; const ta = A.k === 'stay' ? -1 : A.t0 + A.t1, tb_ = B_.k === 'stay' ? -1 : B_.t0 + B_.t1; return ta - tb_; });
+  // at most two pieces may end up resting on the brass rim (the ones that flew furthest); every other piece stays inside the bowl
+  const rimSet = new Set(T.sh.map((o, i) => [i, o.k === 'stay' ? 0 : Math.hypot(o.piv.x + o.v[0] * o.t1, o.piv.z + o.v[2] * o.t1)]).filter(a => a[1] > .6).sort((a, b) => b[1] - a[1]).slice(0, 2).map(a => a[0]));
+  const BRr = EV.bowl[0];
   for (const i of order) { const o = T.sh[i], q = o;
     if (q.k !== 'stay') {
       const q1 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...q.ax).normalize(), q.w * q.t1);
@@ -345,10 +380,12 @@ function buildTemplate(B, j) {
       o.p1 = o.piv.clone().add(new THREE.Vector3(q.v[0] * q.t1, q.v[1] * q.t1 - G * q.t1 * q.t1 / 2, q.v[2] * q.t1));
       let rx = o.p1.x + q.v[0] * .03, rz = o.p1.z + q.v[2] * .03; const ri = o.rad * .7;
       for (let it = 0; it < 5; it++) {   // push away from the pieces already resting here (they stay put)
-        for (const p_ of placed) { const dx = rx - p_[0], dz = rz - p_[1], d = Math.hypot(dx, dz) + 1e-6, m = (ri + p_[2]) * .75; if (d < m) { rx += dx / d * (m - d) * .5; rz += dz / d * (m - d) * .5; } }
-        const rho = Math.hypot(rx, rz), lim = RR - ri * .55; if (rho < RR + .08 && rho > lim) { rx *= lim / rho; rz *= lim / rho; } }
-      // tilt: follow the slope under it, plus a small rock onto its convex side
-      const nT = slope(rx, rz), ta = (.07 + .13 * rr2()), tb = rr2() * PI * 2; nT.add(new THREE.Vector3(Math.cos(tb) * ta, 0, Math.sin(tb) * ta)).normalize();
+        for (const p_ of placed) { const dx = rx - p_[0], dz = rz - p_[1], d = Math.hypot(dx, dz) + 1e-6, m = (ri + p_[2]) * .5; if (d < m) { rx += dx / d * (m - d) * .5; rz += dz / d * (m - d) * .5; } }
+        // clamp to the cup: inside the bowl (the piece's far edge stays inside the rim); a rim piece overhangs <= ~30%
+        const rho = Math.hypot(rx, rz) + 1e-6, lim = rimSet.has(i) ? RR - ri * .45 : BRr - ri * .85; if (rho > lim) { rx *= lim / rho; rz *= lim / rho; } }
+      // tilt: follow the slope under it, plus a small rock onto its convex side; a rim piece slumps outward-down over the lip
+      const nT = slope(rx, rz), ta = (.07 + .13 * rr2()), tb = rr2() * PI * 2; nT.add(new THREE.Vector3(Math.cos(tb) * ta, 0, Math.sin(tb) * ta));
+      if (rimSet.has(i)) { const rh = Math.hypot(rx, rz) + 1e-6; nT.add(new THREE.Vector3(rx / rh * .32, 0, rz / rh * .32)); } nT.normalize();
       o.qr = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), nT).multiply(flat);
       if (q.tip) {   // a late tip: the piece rolls outward off the glitter slope onto its side (resting on what is already there)
         const od = new THREE.Vector3(q.tip.dir[0], 0, q.tip.dir[1]).normalize();
@@ -356,13 +393,20 @@ function buildTemplate(B, j) {
         const x2 = rx + od.x * .07, z2 = rz + od.z * .07; o.pr2 = new THREE.Vector3(x2, Math.min(rest(o, o.qr2, x2, z2), rest0(o, o.qr2, x2, z2) + .09), z2);
       }
       const yf = rest0(o, o.qr, rx, rz), ys = rest(o, o.qr, rx, rz);
-      o.pr = new THREE.Vector3(rx, Math.min(ys, yf + .09), rz); stamp(o, o.qr, o.pr); placed.push([rx, rz, ri]);
+      o.pr = new THREE.Vector3(rx, Math.min(ys, yf + .05), rz); stamp(o, o.qr, o.pr); placed.push([rx, rz, ri]);   // the pile stays low (cap +.05)
     } else {
-      const hor = new THREE.Vector3(q.d[0], 0, q.d[2]).normalize();
-      o.qr = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).cross(hor).normalize(), .05 + (i % 5) * .03);
-      o.pr = o.piv.clone().add(new THREE.Vector3(hor.x * .012, -.008, hor.z * .012)); stamp(o, o.qr, o.pr);
+      // the lower shell opens like a flower: each petal tilts outward about its lowest point (higher petals open more)
+      const hor = new THREE.Vector3(q.d[0], 0, q.d[2]); if (hor.length() < 1e-3) hor.set(1, 0, 0); hor.normalize();
+      const ang = .06 + .5 * sm((q.d[1] + .95) / .7) * (.8 + .4 * rr2());
+      o.qr = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0).cross(hor).normalize(), ang);
+      let lo = o.a; for (let v = o.a; v < o.b; v++) if (T.bp[v * 3 + 1] < T.bp[lo * 3 + 1]) lo = v;
+      const hp = new THREE.Vector3(T.bp[lo * 3], T.bp[lo * 3 + 1], T.bp[lo * 3 + 2]);
+      o.pr = o.piv.clone().sub(hp).applyQuaternion(o.qr).add(hp); o.pr.y -= .006; stamp(o, o.qr, o.pr);
     } }
-  T.tEnd = Math.max(...T.sh.map(o => o.t0 + Math.max(o.t1 + .2, o.tip ? o.tip.dt + .3 : 0)));
+  // far LOD (the wide shot): drop the lowest ~30% of the settled pieces (buried under the pile and the glitter mound)
+  { const ids = T.sh.map((o, i) => i).sort((p_, q_) => T.sh[p_].pr.y - T.sh[q_].pr.y), drop = new Set(ids.slice(0, Math.round(ids.length * .3))), idx = [];
+    T.sh.forEach((o, i) => { if (!drop.has(i)) for (let v = o.a; v < o.b; v++) idx.push(v); }); T.idxFar = new THREE.BufferAttribute(new Uint32Array(idx), 1); }
+  T.tEnd = Math.max(...T.sh.map(o => o.t0 + Math.max(o.t1 + .2, o.k === 'stay' ? .32 : 0, o.tip ? o.tip.dt + .3 : 0)));
   // glitter riders: flakes on the core surface that ride its slump into a mound
   const r = rng(500 + j), nr = j === 3 ? 1700 : 950; T.riders = [];
   for (let i = 0; i < nr; i++) { let x, y, z; do { x = r() * 2 - 1; y = r() * 2 - 1; z = r() * 2 - 1; } while (x * x + y * y + z * z > 1 || x * x + y * y + z * z < .01); const l = Math.hypot(x, y, z);
@@ -398,6 +442,9 @@ function makeStatic() {
   capGeo = new THREE.LatheGeometry([V(0, .1), V(.06, .1), V(.072, .094), V(.078, .08), V(.078, .02), V(.086, .012), V(.09, 0), V(.07, -.02), V(0, -.02)].reverse(), 48);
   loopGeo = new THREE.TorusGeometry(.04, .008, 10, 32);
   const sphere = new THREE.SphereGeometry(1, 72, 54); moundTpl = { pos: sphere.attributes.position.array.slice(), index: sphere.index, n: sphere.attributes.position.count };
+  { const g = (iy, ix) => iy * 73 + ix, ci = [];   // far LOD: every 2nd vertex of the same grid (4x fewer triangles, same vertices and normals)
+    for (let iy = 0; iy < 54; iy += 2) for (let ix = 0; ix < 72; ix += 2) { const a = g(iy, ix + 2), b = g(iy, ix), c = g(iy + 2, ix), d = g(iy + 2, ix + 2); if (iy !== 0) ci.push(a, b, d); if (iy + 2 !== 54) ci.push(b, c, d); }
+    moundTpl.indexFar = new THREE.BufferAttribute(new Uint32Array(ci), 1); }
   // mallet: felt ball on a brushed brass shaft with a collar
   const mal = new THREE.Group();
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), MAT.felt); ballMesh.castShadow = ballMesh.receiveShadow = true; mal.add(ballMesh);
@@ -423,7 +470,9 @@ function getCup(k) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(T.rp.slice(), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(T.rn.slice(), 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(T.uv, 2)); geo.setAttribute('aDir', new THREE.BufferAttribute(T.dir, 3)); geo.setAttribute('aSid', new THREE.BufferAttribute(T.sid, 1)); geo.setAttribute('aCand', new THREE.BufferAttribute(T.cand, 4));
   const geoI = new THREE.BufferGeometry(); for (const n in geo.attributes) geoI.setAttribute(n, geo.attributes[n]); geoI.setIndex(T.idxI);
+  const geoF = new THREE.BufferGeometry(); for (const n in geo.attributes) geoF.setAttribute(n, geo.attributes[n]); geoF.setIndex(T.idxFar);
   const u = shellUniforms(B), mF = shellMaterial(B, u, false), mB = shellMaterial(B, u, true), mFD = shellMaterial(B, u, false, true); mFD.side = THREE.DoubleSide;
+  const mS = B.mirror ? shellMaterial(B, u, false, false, true) : mF;
   const shellI = new THREE.Mesh(geoI, mF), shell = new THREE.Mesh(geo, mF), shellB = new THREE.Mesh(geo, mB);
   for (const o of [shellI, shell, shellB]) { o.castShadow = o !== shellB; o.receiveShadow = true; o.frustumCulled = false; grp.add(o); }
   shellB.renderOrder = 1;
@@ -436,15 +485,18 @@ function getCup(k) {
   const mg = new THREE.BufferGeometry(); const mp = new Float32Array(moundTpl.pos.length), rest = new Float32Array(moundTpl.pos.length);
   for (let i = 0; i < moundTpl.pos.length; i++) rest[i] = moundTpl.pos[i] * RC;
   mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aRest', new THREE.BufferAttribute(rest, 3)); mg.setIndex(moundTpl.index);
+  mg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(mp.length), 3));
+  const mgF = new THREE.BufferGeometry(); for (const n in mg.attributes) mgF.setAttribute(n, mg.attributes[n]); mgF.setIndex(moundTpl.indexFar);
   const mound = new THREE.Mesh(mg, moundMaterial(B)); mound.castShadow = false; mound.receiveShadow = true; mound.frustumCulled = false; mound.visible = false; grp.add(mound);
-  return CUPS[k] = { k, j, T, B, grp, shell, shellI, shellB, u, capG, mound, mF, mFD, mode: '', mmode: '', sk: new Int8Array(T.sh.length).fill(-9) };
+  return CUPS[k] = { k, j, T, B, grp, shell, shellI, shellB, u, capG, mound, mg, mgF, mF, mFD, mS, geo, geoF, mode: '', mmode: '', sk: new Int8Array(T.sh.length).fill(-9) };
 }
 function craze(sb, j) { const c = EV.shells[j]; if (sb <= c.tc) return 0; if (sb >= c.tb) return 1; const u = (sb - c.tc) / (c.tb - c.tc); return Math.pow(u, j === 3 ? 1.25 : .85); }
 function dimple(sb, j) { const c = EV.shells[j], dm = j === 3 ? .08 : .034; if (sb >= c.tb) return dm; return dm * Math.pow(craze(sb, j), 1.4); }
+const STAY_T = .3;   // story seconds for a petal of the lower shell to open
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _ax = new THREE.Vector3(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
 function shardPose(o, tau, outQ, outP) {
   if (tau <= 0) { outQ.identity(); outP.copy(o.piv); return; }
-  if (o.k === 'stay') { const u = sm(tau / .14); outQ.identity().slerp(o.qr, u); outP.copy(o.piv).lerp(o.pr, u); return; }
+  if (o.k === 'stay') { const u = sm(tau / STAY_T); outQ.identity().slerp(o.qr, u); outP.copy(o.piv).lerp(o.pr, u); return; }
   if (tau < o.t1) { _ax.set(...o.ax).normalize(); outQ.setFromAxisAngle(_ax, o.w * tau); outP.set(o.piv.x + o.v[0] * tau, o.piv.y + o.v[1] * tau - G * tau * tau / 2, o.piv.z + o.v[2] * tau); return; }
   if (o.tip && tau > o.tip.dt) { const v = sm((tau - o.tip.dt) / .2); outQ.copy(o.qr).slerp(o.qr2, v); outP.copy(o.pr).lerp(o.pr2, v); outP.y += .012 * Math.sin(PI * v); return; }
   const u = sm((tau - o.t1) / .16); outQ.copy(o.q1).slerp(o.qr, u); outP.copy(o.p1).lerp(o.pr, u); outP.y += .014 * Math.sin(PI * clamp((tau - o.t1) / .16)) * (1 - u) * (o.size > .2 ? 1 : .6);
@@ -458,7 +510,8 @@ function moundPos(d, sb, tb, outV) {
 }
 function updateCup(C, sb) {
   const { T, j, shell, u } = C, B = EV.shells[j], P = shell.geometry.attributes.position.array, N = shell.geometry.attributes.normal.array;
-  u.uCr.value = craze(sb, j); const dfl = (sb - B.tb + .035) / .03; u.uFl.value = Math.exp(-dfl * dfl) * (j === 3 ? 1 : .6);
+  u.uCr.value = craze(sb, j); u.uOpen.value = sm((sb - B.tb) / .12); u.uEnvMix.value = sm((sb - B.tb) / .45);
+  if (C.mS !== C.mF) C.mS.normalScale.setScalar(.25 - .2 * u.uEnvMix.value);   // mirror shards: the silvering ripple calms as they settle const dfl = (sb - B.tb + .035) / .03; u.uFl.value = Math.exp(-dfl * dfl) * (j === 3 ? 1 : .6);
   let mode = sb < B.tc ? 'rest' : sb < B.tb ? 'press' : sb < B.tb + T.tEnd ? 'fly' : 'final';
   if (mode === 'rest' && C.mode !== 'rest') { P.set(T.rp); N.set(T.rn); C.capG.matrix.copy(C.capG.userData.base); }
   if (mode === 'press') { dimpleInto(T, dimple(sb, j), P, N); C.capG.matrix.copy(C.capG.userData.base); }
@@ -467,7 +520,7 @@ function updateCup(C, sb) {
     const tb = B.tb;
     T.sh.forEach((o, i) => { const tau = sb - tb - o.t0;
       // pose key: a shard at rest (not yet released, landed, or tipped) keeps the pose last written for that same key
-      const key = tau <= 0 ? 0 : (o.k === 'stay' ? tau >= .14 : tau >= o.t1 + .16) ? (!o.tip || tau < o.tip.dt ? 1 : tau >= o.tip.dt + .2 ? 2 : -1) : -1;
+      const key = tau <= 0 ? 0 : (o.k === 'stay' ? tau >= STAY_T : tau >= o.t1 + .16) ? (!o.tip || tau < o.tip.dt ? 1 : tau >= o.tip.dt + .2 ? 2 : -1) : -1;
       if (key >= 0 && C.sk[i] === key) return; C.sk[i] = key;
       shardPose(o, tau, _q, _v); _m.makeRotationFromQuaternion(_q); const R = _m.elements;
       for (let v = o.a; v < o.b; v++) { const x = T.bp[v * 3] - o.piv.x, y = T.bp[v * 3 + 1] - o.piv.y, z = T.bp[v * 3 + 2] - o.piv.z, nx = T.bn[v * 3], ny = T.bn[v * 3 + 1], nz = T.bn[v * 3 + 2];
@@ -482,9 +535,9 @@ function updateCup(C, sb) {
   // glitter core
   const broke = sb >= B.tb; C.mound.visible = broke;
   if (broke) { const mm = sb < B.tb + 1.0 ? 'move' : 'final';
-    if (mm === 'move' || C.mmode !== 'final') { const mp = C.mound.geometry.attributes.position.array, tp = moundTpl.pos, d = [0, 0, 0];
+    if (mm === 'move' || C.mmode !== 'final') { const mp = C.mg.attributes.position.array, tp = moundTpl.pos, d = [0, 0, 0];
       for (let i = 0; i < moundTpl.n; i++) { d[0] = tp[i * 3]; d[1] = tp[i * 3 + 1]; d[2] = tp[i * 3 + 2]; moundPos(d, sb, B.tb, _v); mp[i * 3] = _v.x; mp[i * 3 + 1] = _v.y; mp[i * 3 + 2] = _v.z; }
-      C.mound.geometry.attributes.position.needsUpdate = true; C.mound.geometry.computeVertexNormals(); }
+      C.mg.attributes.position.needsUpdate = true; C.mg.computeVertexNormals(); }   // always on the full mesh (the far LOD shares its vertices)
     C.mmode = mm; } else C.mmode = '';
 }
 
@@ -512,16 +565,24 @@ function updatePoints(cups, s) {
   const g = flakes.geometry, P = g.attributes.position.array, C = g.attributes.aC.array, Sz = g.attributes.aS.array, Nn = g.attributes.aN.array; let n = 0;
   const put = (x, y, z, c, sz, nx, ny, nz) => { if (n >= MAXP) return; P[n * 3] = x; P[n * 3 + 1] = y; P[n * 3 + 2] = z; C[n * 3] = c.r; C[n * 3 + 1] = c.g; C[n * 3 + 2] = c.b; Sz[n] = sz; Nn[n * 3] = nx; Nn[n * 3 + 1] = ny; Nn[n * 3 + 2] = nz; n++; };
   for (const [Cp, sb] of cups) { const B = EV.shells[Cp.j], T = Cp.T, x0 = Cp.k * SP; if (sb < B.tb) continue;
-    for (const rd of T.riders) { const e = moundPos(rd.d, sb, B.tb, _v); if (e < .02 && rd.d[1] < .3) continue; put(_v.x + x0, _v.y + .005, _v.z, rd.c, .009 * rd.s, rd.n[0], rd.n[1], rd.n[2]); }
+    const keep = 1 - .45 * sm(((Cp.dist || 0) - 11) / 3);   // far craters: fewer flakes (sub-pixel there), thinned smoothly with distance
+    for (let ri = 0; ri < T.riders.length; ri++) { const rd = T.riders[ri]; if (((ri * 0.6180339) % 1) > keep) continue; const e = moundPos(rd.d, sb, B.tb, _v); if (e < .02 && rd.d[1] < .3) continue; put(_v.x + x0, _v.y + .005, _v.z, rd.c, .009 * rd.s, rd.n[0], rd.n[1], rd.n[2]); }
     B.flyers.forEach((f, i) => { const tau = sb - B.tb - f.t0; if (tau < 0) return; let x, y, z, nx = .3 * Math.sin(i * 7.1), ny = 1, nz = .3 * Math.cos(i * 3.3);
       if (tau < f.t1) { x = f.p[0] + f.v[0] * tau; y = f.p[1] + f.v[1] * tau - G * tau * tau / 2; z = f.p[2] + f.v[2] * tau; nx = Math.sin(tau * 23 + i); ny = Math.cos(tau * 19 + i * 1.7); nz = Math.sin(tau * 29 + i * 2.3); }
       else { x = f.p[0] + f.v[0] * f.t1; z = f.p[2] + f.v[2] * f.t1; y = floorAt(x, z) + .004; }
-      put(x + x0, y, z, T.flyC[i], .01 * f.s, nx, ny, nz); }); }
+      if (((i * 0.7548776) % 1) <= keep) put(x + x0, y, z, T.flyC[i], .01 * f.s, nx, ny, nz); }); }
   g.setDrawRange(0, n); for (const k of ['position', 'aC', 'aS', 'aN']) g.attributes[k].needsUpdate = true;
 }
 
 // ---------- frame ----------
-const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
+const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere(), _pv = new THREE.Vector3();
+// wide shot: a cup is skipped when its content (rim ring up to the crater / ornament height) and its shadow on the slate
+// (the ring pushed along the key light by about its height) all project outside one side of the frame
+function offScreen(k, ht) { let l = 1, r = 1, b = 1, t = 1;
+  for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI; for (const [rr, y, ox, oz] of [[.75, ht, 0, 0], [.75, .05, 0, 0], [.75, 0, .4 * ht, -.5 * ht]]) { _pv.set(k * SP + ox + Math.cos(a) * rr, y, oz + Math.sin(a) * rr).project(camera);
+    if (_pv.x > -1.02) l = 0; if (_pv.x < 1.02) r = 0; if (_pv.y > -1.02) b = 0; if (_pv.y < 1.02) t = 0; } }
+  if (ht > 1) { _pv.set(k * SP, 1.12, 0).project(camera); if (_pv.y > -1.02) b = 0; if (_pv.y < 1.02) t = 0; }
+  return l || r || b || t; }
 function render(t) {
   const fr = t * EV.fps, kk = Math.floor(fr / NF + 1e-9), fb = fr - kk * NF, i0 = Math.min(NF - 1, Math.floor(fb)), u = fb - i0;
   const nxt = (arr, j) => i0 + 1 < NF ? arr[i0 + 1][j] : arr[0][j] + (j === 0 || j === 3 ? PER : 0);
@@ -536,7 +597,7 @@ function render(t) {
   const mal = makeStatic.mal; mal.position.set(mx, my, mz); ballMesh.scale.set(RBALL * (1 + .55 * mq), RBALL * (1 - mq), RBALL * (1 + .55 * mq));
   // lights: key high camera-left, warm rim back-right; they follow the shot, the env stays fixed
   const tx = cv(3), dist = Math.hypot(cv(0) - cv(3), cv(2) - cv(5)), half = Math.max(2.4, dist * Math.tan(cv(6) * PI / 360) * 1.3);
-  SLATE_U.uFocusX.value = tx; KEY.position.set(tx - 4.2, 7.5, 5.5); KEY.target.position.set(tx + .3, .3, 0);
+  SLATE_U.uFocusX.value = tx; SLATE_U.uCupVig.value = 1 - sm((Math.hypot(cv(0) - cv(3), cv(1) - cv(4), cv(2) - cv(5)) - 10) / 3); KEY.position.set(tx - 4.2, 7.5, 5.5); KEY.target.position.set(tx + .3, .3, 0);
   Object.assign(KEY.shadow.camera, { left: -half, right: half, top: half, bottom: -half }); KEY.shadow.camera.updateProjectionMatrix();
   RIM.position.set(tx + 4.5, 2.6, -5.5); RIM.target.position.set(tx, .5, 0);
   const vm = camera.matrixWorldInverse, kd = KEY.position.clone().sub(KEY.target.position).normalize(), rd = RIM.position.clone().sub(RIM.target.position).normalize();
@@ -546,15 +607,17 @@ function render(t) {
   const kmin = Math.floor((tx - 3.6 - dist * .18) / SP), kmax = Math.ceil((tx + 3.2 + dist * .35) / SP), live = [];
   _fr.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const k in CUPS) CUPS[k].grp.visible = false;
-  for (let k = kmin; k <= kmax; k++) { _sp.center.set(k * SP + .3, .5, 0); _sp.radius = 1.9; if (!_fr.intersectsSphere(_sp)) continue;   // off screen (shadow margin included)
+  for (let k = kmin; k <= kmax; k++) { if (dist > 12) { if (offScreen(k, s - Math.floor(k / 4) * S >= EV.shells[((k % 4) + 4) % 4].tb ? .62 : 1.12)) continue; }
+    else { _sp.center.set(k * SP + .3, .5, 0); _sp.radius = 1.9; if (!_fr.intersectsSphere(_sp)) continue; }   // off screen (shadow margin included; the wide only needs a small one: its off-screen cups are below the frame and shadow away from it)
     const C = getCup(k), p = Math.floor(k / 4), sb = s - p * S; C.grp.visible = true; updateCup(C, sb); live.push([C, sb]);
     const u = C.u, B = EV.shells[C.j], rx_ = mx - k * SP, ry_ = my - CY, ax_ = rx_ * CA.x + ry_ * CA.y + mz * CA.z, lat = Math.hypot(rx_ - CA.x * ax_, ry_ - CA.y * ax_, mz - CA.z * ax_);
     const gap = lat < .25 && sb < B.tb ? (ax_ - RBALL * (1 - mq)) - (RB - dimple(sb, C.j)) : 1;
     u.uNear.value = 1 - sm(gap / .05);
     // far cups (the wide shot): no inner-surface pass and no shard shadows (both sub-pixel at that distance)
     const far = camera.position.distanceTo(_v.set(k * SP, .4, 0)) > 12.5; C.shell.castShadow = C.shellI.castShadow = !far;
-    if (far) C.shellB.visible = false; C.shell.material = far ? C.mFD : C.mF;   // far: one double-sided pass (flipped shards still show)
-    u.uBall.value.set(mx, my, mz, 1).applyMatrix4(vm); u.uBall.value.w = RBALL * (1 + .25 * mq);
+    if (far) C.shellB.visible = false; C.shell.material = far ? C.mFD : C.mS;   // far: one double-sided pass (flipped shards still show)
+    C.shell.geometry = far && C.mode === 'final' ? C.geoF : C.geo; C.mound.geometry = far ? C.mgF : C.mg; C.dist = camera.position.distanceTo(_v.set(k * SP, .3, 0));   // far craters: 30% fewer pieces
+    u.uBall.value.set(mx, my, mz, 1).applyMatrix4(vm); u.uBall.value.w = RBALL; u.uBallA.value.set(CA.x, CA.y, CA.z, 0).applyMatrix4(vm); u.uBallA.value.w = mq;
     u.uCupC.value.set(k * SP, .1, 0).applyMatrix4(vm); u.uUpV.value.set(0, 1, 0).transformDirection(vm); }
   updatePoints(live, s);
   renderer.render(scene, camera);
