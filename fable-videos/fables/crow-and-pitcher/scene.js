@@ -1856,3 +1856,301 @@ export function drawFieldsParallax(g, P, c, scroll = 0, o = {}) {
     }
   }
 }
+
+// ================================================================ the re-staged film's extra pieces
+// dryLayers(mood)                  the dry places out in the fields (n03): a cracked pond with dry reeds, a dried-up
+//                                  ditch and a stone trough with an old pump, left to right along one 2x page;
+//                                  DRY holds where each is and where the crow stands to look in
+// drawHeron(g, st)                 a gentle grey heron (live, local units, facing left, feet at 0,0, ~210 tall)
+// drawSparrow(g, st)               a little house sparrow (live, facing left, feet at 0,0, ~40 long)
+// thoughtCloud(g, x, y, k)         a soft cream thought-cloud vignette (rx 300, ry 200), k = opacity
+// elmSprigs(g, t, mood, k)         leafy elm sprigs round the nest that rock in the evening breeze (k: how much)
+export const DRY = {
+  pond: { x: 470, y: 826, rx: 250, ry: 56 }, heron: { x: 560, y: 836 },
+  ditch: { x: 836, y0: 650, k: 0.16, w0: 14, kw: 0.13 },   // centre x(y) = x + (y - y0) k, half-width w0 + (y - y0) kw
+  trough: { x0: 1300, x1: 1566, top: 694, front: 722, bot: 806 },
+  pump: { x: 1622, y: 806 },
+  stand: { pond: { x: 196, y: 808 }, ditch: { x: 784, y: 800 }, trough: { x: 1330, y: 716 } },
+};
+const ditchAt = (y) => { const d = DRY.ditch; return { x: d.x + (y - d.y0) * d.k, w: d.w0 + (y - d.y0) * d.kw }; };
+function cracks(g, cx, cy, rx, ry, n, seed, col, alpha = 0.55) {
+  const r = rng(seed);
+  for (let i = 0; i < n; i++) {
+    const a = r() * TAU, d = Math.sqrt(r()) * 0.92; let x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d, ang = r() * TAU;
+    const pts = [[x, y]];
+    for (let k = 0; k < 4; k++) { ang += r.gauss(0, 0.9); const L = r.range(10, 26) * (rx / 200 + 0.4); x += Math.cos(ang) * L; y += Math.sin(ang) * L * (ry / rx) * 1.6; pts.push([x, y]); }
+    ink(g, pts, { color: col, width: r.range(0.6, 1.3), alpha, wobble: 0.4, seed: seed + i });
+  }
+}
+function paintDryPlaces(g, m, seed = 1200) {
+  const r = rng(seed);
+  paintSky(g, m, { hz: 470, seed: seed + 1 });
+  paintDistance(g, m, seed + 2);
+  // the near meadow: parched stubble and tired grass
+  const ground = smooth([[-M - 40, 648], [300, 642], [700, 652], [1100, 644], [1500, 654], [W + M + 40, 648], [W + M + 40, LH], [-M - 40, LH]]);
+  brushWash(g, ground, m.lawn, { seed: seed + 3, count: 240, width: [14, 40], len: [80, 320], angle: () => 0.02, alpha: [0.18, 0.36], base: 0.6, under: true, lifts: 0.2 });
+  g.save(); path(g, ground); g.clip();
+  for (let i = 0; i < 40; i++) { const y = 660 + Math.pow(i / 40, 1.5) * 460, x0 = r.range(-140, 1800), l = r.range(160, 600);
+    ink(g, [[x0, y], [x0 + l / 2, y + r.gauss(0, 2)], [x0 + l, y + r.gauss(0, 3)]], { color: shade(m.lawn[3], 0.35), width: 0.6 + i * 0.02, alpha: 0.25, gaps: 1.3, seed: seed + 10 + i }); }
+  g.restore();
+  // the pond: a bowl of cracked mud, dry reeds along its far side
+  { const P = DRY.pond, bed = smooth(ellipse(P.x, P.y, P.rx, P.ry, 26).map(([x, y]) => [x + r.gauss(0, 5), y + r.gauss(0, 2)]));
+    wash(g, ellipse(P.x + 8, P.y + 4, P.rx + 18, P.ry + 10, 30), { color: shade(m.lawn[3], 0.2), opacity: 0.5, seed: seed + 20, layers: 12, edge: 0 });
+    wash(g, bed, { color: m.earth[1], opacity: 0.95, seed: seed + 21, under: true, bleed: 0.02 });
+    wash(g, ellipse(P.x + 12, P.y + 6, P.rx * 0.8, P.ry * 0.66, 26), { color: tint(m.earth[2], 0.3), opacity: 0.85, seed: seed + 22, layers: 16, edge: 0.4 });
+    shadeEdge(g, bed, { color: shade(m.earth[1], 0.45), alpha: 0.6, width: 22, dx: 0, dy: 8 });
+    g.save(); path(g, bed); g.clip(); cracks(g, P.x, P.y + 4, P.rx, P.ry, 70, seed + 30, shade(m.earth[1], 0.55)); g.restore();
+    // a dried, curled lily pad and two stones
+    g.save(); g.translate(P.x - 70, P.y + 14); g.rotate(-0.2); g.fillStyle = rgba('#8a8048', 0.9); g.beginPath(); g.ellipse(0, 0, 22, 7, 0, 0.3, TAU - 0.3); g.lineTo(0, 0); g.fill(); g.restore();
+    ink(g, ellipse(P.x - 70, P.y + 14, 22, 7, 16, -0.2).slice(1, 15), { width: 0.9, alpha: 0.6 });
+    for (const [sx, sy, sr] of [[P.x - P.rx + 30, P.y + 30, 9], [P.x + P.rx - 40, P.y + 34, 11], [P.x + 120, P.y - 44, 7]]) {
+      const st = ellipse(sx, sy - sr * 0.5, sr * 1.3, sr * 0.75, 14); wash(g, st, { color: m.stone[2], opacity: 0.97, seed: seed + sx | 0, under: true, layers: 8 }); penLine(g, st, { closed: true, w: 0.9, alpha: 0.7 }); }
+    penLine(g, bed.filter(([, y]) => y > P.y - 6), { w: 1.4, alpha: 0.75, seed: seed + 23 });
+    sketch(g, bed.filter(([, y]) => y <= P.y), { alpha: 0.4, width: 1, seed: seed + 24 });
+    // reeds and bulrushes, dry and leaning, behind the far edge
+    for (let k = 0; k < 46; k++) {
+      const u = r.range(-0.95, 0.75), x = P.x + u * P.rx, y = P.y - Math.sqrt(1 - u * u) * P.ry + r.range(-4, 4), h = r.range(40, 104), lean = r.gauss(0.08, 0.12);
+      const col = [m.lawn[3], '#a89058', '#8a7048', '#b8a060'][k % 4];
+      g.strokeStyle = rgba(col, 0.9); g.lineWidth = r.range(1.4, 2.6); g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + lean * h * 0.3, y - h * 0.6, x + lean * h, y - h); g.stroke();
+      ink(g, [[x + 1, y], [x + lean * h * 0.3 + 1, y - h * 0.6], [x + lean * h + 1, y - h]], { width: 0.6, alpha: 0.35, seed: seed + 40 + k });
+      if (k % 5 === 0) { g.fillStyle = rgba('#6a4a30', 0.92); g.beginPath(); g.ellipse(x + lean * h * 0.92, y - h * 0.9, 3.2, 9, lean, 0, TAU); g.fill(); }
+    }
+    for (let i = 0; i < 10; i++) grassFlicks(g, P.x + r.range(-P.rx, P.rx), P.y + P.ry * r.range(0.8, 1.2), 16, { seed: seed + 90 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
+  }
+  // the ditch: a dry trench running toward us, cracked along its bottom
+  { const Ls = [], Rs = [], Bl = [], Br = [];
+    for (let y = DRY.ditch.y0; y <= H + MY + 20; y += 12) { const { x, w } = ditchAt(y), wob = noise1(y * 0.02, seed) * 6; Ls.push([x - w + wob, y]); Rs.push([x + w + wob, y]); Bl.push([x - w * 0.5 + wob, y]); Br.push([x + w * 0.45 + wob, y]); }
+    const trench = Ls.concat(Rs.slice().reverse()), bottom = Bl.concat(Br.slice().reverse());
+    wash(g, trench, { color: shade(m.earth[1], 0.2), opacity: 0.95, seed: seed + 100, under: true, bleed: 0.02 });
+    shadeEdge(g, trench, { color: shade(m.earth[1], 0.5), alpha: 0.55, width: 16, dx: 6, dy: 0 });
+    wash(g, bottom, { color: tint(m.earth[2], 0.15), opacity: 0.9, seed: seed + 101, layers: 12 });
+    g.save(); path(g, bottom); g.clip(); for (let y = 670; y < 1120; y += 26) { const { x, w } = ditchAt(y); cracks(g, x, y, w * 0.5, 10, 3, seed + 110 + y, shade(m.earth[1], 0.5)); } g.restore();
+    penLine(g, Ls, { w: 1.4, alpha: 0.75, seed: seed + 102 }); penLine(g, Rs, { w: 1.2, alpha: 0.6, seed: seed + 103 });
+    for (let y = 660; y < 1100; y += 22) { const { x, w } = ditchAt(y); for (const sd of [-1, 1]) grassFlicks(g, x + sd * (w + 4), y + 2, 10 + (y - 650) * 0.03, { seed: seed + 120 + y + sd, n: 4, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35, lean: sd * 0.2 }); }
+  }
+  // the trough: an old stone trough, bone dry, and its pump
+  { const T = DRY.trough, d = 16;
+    castShadow(g, (T.x0 + T.x1) / 2 + 10, T.bot + 2, (T.x1 - T.x0) * 0.55, 60, m, { seed: seed + 200, len: 1.2 });
+    const front = [[T.x0, T.front], [T.x1, T.front], [T.x1, T.bot], [T.x0, T.bot]], end = [[T.x1, T.front], [T.x1 + d, T.top], [T.x1 + d, T.bot - 26], [T.x1, T.bot]];
+    const top = [[T.x0, T.front], [T.x0 + d, T.top], [T.x1 + d, T.top], [T.x1, T.front]], inside = [[T.x0 + 13, T.front - 4], [T.x0 + d + 9, T.top + 5], [T.x1 + d - 12, T.top + 5], [T.x1 - 13, T.front - 4]];
+    wash(g, front, { color: m.stone[1], opacity: 0.97, seed: seed + 201, under: true, bleed: 0.006 });
+    shadeEdge(g, front, { color: shade(m.stone[2], 0.35), alpha: 0.5, width: 20, dx: 0, dy: 6 });
+    wash(g, end, { color: shade(m.stone[2], 0.2), opacity: 0.97, seed: seed + 202, under: true, bleed: 0.006 });
+    wash(g, top, { color: tint(m.stone[0], 0.25), opacity: 0.97, seed: seed + 203, under: true, bleed: 0.004, layers: 10 });
+    wash(g, inside, { color: shade(m.earth[0], 0.25), opacity: 0.95, seed: seed + 204, under: true, layers: 10 });
+    g.save(); path(g, inside); g.clip(); cracks(g, (T.x0 + T.x1) / 2 + 8, T.top + 12, (T.x1 - T.x0) * 0.45, 8, 14, seed + 205, shade(m.earth[0], 0.6), 0.5);
+      g.fillStyle = rgba(shade(m.stone[2], 0.5), 0.45); g.fillRect(T.x0, T.top, T.x1 - T.x0 + d, 7); g.restore();
+    for (let k = 0; k < 18; k++) { g.fillStyle = rgba(r() < 0.5 ? '#c8c070' : '#a8b080', 0.45); g.beginPath(); g.arc(r.range(T.x0 + 6, T.x1 - 6), r.range(T.front + 6, T.bot - 6), r.range(1.5, 4), 0, TAU); g.fill(); } // lichen
+    for (let k = 1; k < 4; k++) ink(g, [[T.x0 + k * (T.x1 - T.x0) / 4 + r.gauss(0, 6), T.front + 4], [T.x0 + k * (T.x1 - T.x0) / 4 + r.gauss(0, 8), T.bot - 4]], { width: 0.8, alpha: 0.3, gaps: 1, seed: seed + 210 + k });
+    penLine(g, front, { closed: true, w: 1.5, alpha: 0.8, seed: seed + 206 }); penLine(g, end, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 207 });
+    penLine(g, top, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 208 }); penLine(g, inside, { closed: true, w: 1, alpha: 0.6, seed: seed + 209 });
+    for (let i = 0; i < 8; i++) grassFlicks(g, r.range(T.x0 - 20, T.x1 + 30), T.bot + 2, 16, { seed: seed + 220 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
+    // the pump: a dark iron post, a spout over the trough's end (not a drip) and its handle up
+    const Pm = DRY.pump, iron = '#4e5a58';
+    const post = smooth([[Pm.x - 11, Pm.y], [Pm.x - 9, Pm.y - 130], [Pm.x - 13, Pm.y - 150], [Pm.x - 6, Pm.y - 166], [Pm.x + 6, Pm.y - 166], [Pm.x + 13, Pm.y - 150], [Pm.x + 9, Pm.y - 130], [Pm.x + 11, Pm.y]]);
+    wash(g, post, { color: iron, opacity: 0.97, seed: seed + 230, under: true }); glaze(g, post, Pm.x - 4, Pm.y - 90, 3, 60, '#ffffff', 0.3); penLine(g, post, { closed: true, w: 1.3, alpha: 0.8 });
+    const spout = ribbon([[Pm.x - 8, Pm.y - 120], [Pm.x - 30, Pm.y - 118], [Pm.x - 44, Pm.y - 106]], 7, 5, 6);
+    wash(g, spout, { color: iron, opacity: 0.97, seed: seed + 231, under: true }); penLine(g, spout, { closed: true, w: 1.1, alpha: 0.8 });
+    g.save(); g.strokeStyle = iron; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(Pm.x + 4, Pm.y - 160); g.quadraticCurveTo(Pm.x + 40, Pm.y - 200, Pm.x + 76, Pm.y - 176); g.stroke(); g.restore();
+    ink(g, [[Pm.x + 4, Pm.y - 160], [Pm.x + 40, Pm.y - 198], [Pm.x + 76, Pm.y - 176]], { width: 1, alpha: 0.7 });
+    for (let i = 0; i < 4; i++) grassFlicks(g, Pm.x + r.range(-20, 20), Pm.y + 2, 18, { seed: seed + 240 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
+  }
+  // a few thistles and seed heads, and dry tufts across the near ground
+  for (let i = 0; i < 26; i++) grassFlicks(g, r.range(-80, 2000), r.range(880, 1110), r.range(18, 30), { seed: seed + 300 + i, n: 7, colors: [m.lawn[3], m.lawn[0], '#b8a060'], inkA: 0.35 });
+}
+const DRYL = {};
+export function dryLayers(mood = 'hot') {
+  const m = MD(mood);
+  if (DRYL[m.name]) return DRYL[m.name];
+  const back = hlayer((g) => paintDryPlaces(g, m), 2);
+  moodGlaze(back, m, 2, 21);
+  { const bg = back.getContext('2d'); bg.save(); bg.setTransform(1, 0, 0, 1, 0, 0); granulate(bg, back.width, back.height, 0.2, 5); bg.restore(); }
+  return (DRYL[m.name] = { back: to8(back) });
+}
+// the dry places for one frame: o.actors (after the set: the heron, the crow), o.after
+export function drawDry(g, t, c, o = {}) {
+  const L = dryLayers('hot');
+  drawH(g, c, L.back);
+  heatShimmer(g, L.back, c, t, { x0: -M, x1: W + M, y0: 420, y1: 600 }, 1.1);
+  cam(g, c, 1);
+  if (o.actors) o.actors(g);
+  butterflies(g, t, 1, { x0: 200, x1: 1700, y0: 560, y1: 860 }, 6);
+  dustMotes(g, t, 22, { x0: -60, x1: 1980, y0: 300, y1: 900 }, 8);
+  if (o.after) o.after(g);
+}
+
+// ---------------------------------------------------------------- a gentle heron
+// Local units, facing LEFT, feet at (0, 0), about 210 tall. st: { t, headX, headY (offset of the head from rest),
+// beakAng (radians, 0 = level, + = pointing down), shrug 0..1 (wings lift a little), blink (auto), happy 0..1
+// (eye smiles), neck 0..1 (how far the neck is drawn up into an S; 0 = stretched along to the head) }
+const HER = {};
+function heronSprites() {
+  if (HER.body) return HER;
+  const grey = '#9aa6b4', dark = '#5e6a7e', white = '#f4f0e6';
+  HER.body = sprite({ x0: -40, y0: -150, x1: 90, y1: -66, w: 130, h: 84 }, 3, (g) => {
+    const body = smooth([[-36, -118], [-18, -138], [20, -140], [56, -126], [86, -98], [70, -90], [30, -84], [-6, -88], [-30, -100]]);
+    wash(g, body, { color: grey, opacity: 0.97, seed: 1501, under: '#e8e4dc', bleed: 0.02 });
+    const belly = smooth([[-34, -112], [-20, -96], [6, -88], [30, -88], [10, -100], [-14, -108]]);
+    wash(g, belly, { color: white, opacity: 0.9, seed: 1502, layers: 10 });
+    const wing = smooth([[-14, -132], [24, -136], [62, -120], [84, -100], [56, -104], [20, -110], [-6, -118]]);
+    wash(g, wing, { color: dark, opacity: 0.8, seed: 1503, layers: 14 });
+    for (let k = 0; k < 6; k++) ink(g, [[10 + k * 10, -128 + k * 3], [30 + k * 10, -112 + k * 2]], { width: 0.7, alpha: 0.35, seed: 1504 + k });
+    for (let k = 0; k < 4; k++) ink(g, [[60 + k * 4, -112], [92 + k * 2, -94 + k * 3]], { width: 0.9, alpha: 0.5, seed: 1510 + k }); // trailing plumes
+    shadeEdge(g, body, { color: shade(grey, 0.4), alpha: 0.4, width: 14, dx: 0, dy: 5 });
+    penLine(g, body, { closed: true, w: 1.3, alpha: 0.75, seed: 1505 });
+  }, { grain: 0.2, seed: 1506 });
+  HER.head = sprite({ x0: -18, y0: -16, x1: 40, y1: 14, w: 58, h: 30 }, 3, (g) => {
+    const hd = smooth([[-14, 2], [-10, -9], [2, -13], [14, -10], [20, -2], [14, 8], [0, 11], [-12, 8]]);
+    wash(g, hd, { color: white, opacity: 0.97, seed: 1520, under: '#e8e4dc', layers: 12 });
+    const crest = smooth([[-6, -10], [8, -13], [20, -7], [38, -4], [22, -2], [6, -6]]);
+    wash(g, crest, { color: '#2a2a34', opacity: 0.95, seed: 1521, layers: 10 });
+    ink(g, [[18, -5], [36, -1], [42, 3]], { width: 1.2, alpha: 0.8, seed: 1522 });     // the long black plume
+    penLine(g, hd, { closed: true, w: 1.1, alpha: 0.7, seed: 1523 });
+  }, { grain: 0.15, seed: 1524 });
+  return HER;
+}
+export function drawHeron(g, st = {}) {
+  const t = st.t || 0, S = heronSprites();
+  const breathe = Math.sin(t * 1.3) * 1.2, shrug = st.shrug || 0;
+  // legs
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [fx, kx, c] of [[12, 18, '#a89868'], [-4, 2, '#c4b07a']]) {
+    g.strokeStyle = c; g.lineWidth = 3.4; g.beginPath(); g.moveTo(8 + fx * 0.3, -90); g.lineTo(kx, -46); g.lineTo(fx, 0); g.stroke();
+    g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 0.9; g.stroke();
+    g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(fx - 12, 1); g.lineTo(fx + 8, 0); g.moveTo(fx, 0); g.lineTo(fx + 4, 3); g.stroke();
+  }
+  g.restore();
+  // body (breathing, shrugging)
+  g.save(); g.translate(0, breathe * 0.4 - shrug * 4); g.translate(14, -92); g.rotate(-0.32); g.translate(-14, 92); drawSprite(g, S.body);
+  if (shrug > 0.01) { g.save(); g.translate(20, -126); g.rotate(-0.25 * shrug); g.fillStyle = rgba('#5e6a7e', 0.6 * shrug); g.beginPath(); g.ellipse(18, 0, 30, 8, 0, 0, TAU); g.fill(); g.restore(); }
+  g.restore();
+  // the neck: an S from the shoulder to the head
+  const nb = [-16, -138 + breathe * 0.4 - shrug * 4], up = st.neck ?? 1;
+  const hx = -36 + (st.headX || 0) + Math.sin(t * 0.7) * 1.5, hy = -214 + (st.headY || 0) + breathe * 0.6;
+  const c1 = [nb[0] + 30 * up, nb[1] - 22], c2 = [hx + 34 * up, hy + 44];
+  g.save(); g.lineCap = 'round';
+  const neck = () => { g.beginPath(); g.moveTo(nb[0], nb[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], hx + 6, hy + 4); };
+  g.strokeStyle = rgba(INKC, 0.7); g.lineWidth = 16; neck(); g.stroke();
+  g.strokeStyle = '#f0ece2'; g.lineWidth = 13.5; neck(); g.stroke();
+  g.strokeStyle = rgba('#3a3a48', 0.55); g.lineWidth = 1.4; g.setLineDash([3, 5]); g.save(); g.translate(-2, 2); neck(); g.stroke(); g.restore(); g.setLineDash([]); // the dark streaks down the front
+  g.restore();
+  // the head and the long beak
+  const a = st.beakAng || 0;
+  g.save(); g.translate(hx, hy); g.rotate(-a * 0.35);
+  const bA = a * 0.65, bx = -12, by = 1;
+  g.save(); g.translate(bx, by); g.rotate(-bA);
+  g.fillStyle = '#e0aa48'; g.beginPath(); g.moveTo(2, -3.6); g.lineTo(-60, -0.3); g.lineTo(-62, 0.6); g.lineTo(2, 3.4); g.closePath(); g.fill();
+  g.strokeStyle = rgba(INKC, 0.75); g.lineWidth = 0.9; g.stroke();
+  g.strokeStyle = rgba(INKC, 0.4); g.beginPath(); g.moveTo(0, 0.4); g.lineTo(-56, 0.3); g.stroke();
+  g.restore();
+  g.scale(-1, 1); g.translate(0, 0); g.scale(-1, 1);
+  drawSprite(g, S.head);
+  // a kind eye: yellow ring, dark pupil, a highlight; blinks, or smiles when happy
+  const per = 4.3, ph = (t + 1.7) % per, blink = ph < 0.18 ? Math.sin(ph / 0.18 * Math.PI) : 0, happy = st.happy || 0;
+  if (happy > 0.5) { g.strokeStyle = rgba(INKC, 0.9); g.lineWidth = 1.4; g.beginPath(); g.arc(-3, -1, 3, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+  else {
+    g.fillStyle = '#f2d060'; g.beginPath(); g.ellipse(-3, -2, 3.4, 3.4 * (1 - blink), 0, 0, TAU); g.fill();
+    g.fillStyle = '#1a1a22'; g.beginPath(); g.ellipse(-3.4, -2, 1.9, 1.9 * (1 - blink), 0, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(-4, -3, 0.7, 0, TAU); g.fill();
+  }
+  g.restore();
+}
+// where the heron's beak tip is (local), for a given state: to put it exactly into the pitcher's mouth
+export function heronBeakTip(st = {}) {
+  const t = st.t || 0, a = st.beakAng || 0, breathe = Math.sin(t * 1.3) * 1.2;
+  const hx = -36 + (st.headX || 0) + Math.sin(t * 0.7) * 1.5, hy = -214 + (st.headY || 0) + breathe * 0.6;
+  const r1 = -a * 0.35, bx = -12 * Math.cos(r1) - 1 * Math.sin(r1), by = -12 * Math.sin(r1) + 1 * Math.cos(r1), ang = r1 - a * 0.65;
+  return { x: hx + bx - 61 * Math.cos(ang), y: hy + by - 61 * Math.sin(ang) };
+}
+
+// ---------------------------------------------------------------- house sparrows
+// Local units, facing LEFT, feet at (0, 0), ~40 long. st: { t, seed, fly 0..1, beat (cycles), dip 0..1 (head down to
+// drink at aimY below the feet), look -1..1 (head up / down), puff 0..1, sip (beak open) }
+const SPR = {};
+function sparrowSprites(seed) {
+  const k = seed % 3; if (SPR[k]) return SPR[k];
+  const brown = ['#9a6a40', '#a8744a', '#8e6440'][k], buff = '#e4d4b4';
+  const body = sprite({ x0: -16, y0: -30, x1: 34, y1: -4, w: 50, h: 26 }, 4, (g) => {
+    const b = smooth([[-14, -20], [-6, -28], [10, -28], [24, -20], [34, -14], [20, -8], [2, -5], [-12, -10]]);
+    wash(g, b, { color: buff, opacity: 0.97, seed: 1600 + k, under: '#efe6d4', layers: 12 });
+    const back = smooth([[-8, -27], [10, -29], [26, -21], [34, -15], [20, -15], [4, -18], [-8, -20]]);
+    wash(g, back, { color: brown, opacity: 0.95, seed: 1601 + k, layers: 12 });
+    for (let i = 0; i < 6; i++) ink(g, [[0 + i * 4, -25 + i * 0.6], [6 + i * 4, -20 + i * 0.6]], { color: '#3a2618', width: 0.9, alpha: 0.6, seed: 1602 + i });
+    g.fillStyle = 'rgba(255,255,250,0.85)'; g.fillRect(8, -19, 12, 1.4); // the white wing bar
+    const tail = smooth([[26, -17], [40, -20], [44, -16], [30, -11]]); wash(g, tail, { color: shade(brown, 0.25), opacity: 0.95, seed: 1605 + k, layers: 8 });
+    penLine(g, b, { closed: true, w: 0.9, alpha: 0.7, seed: 1606 + k }); penLine(g, tail, { closed: true, w: 0.7, alpha: 0.6 });
+  }, { grain: 0.15, seed: 1607 + k });
+  const head = sprite({ x0: -14, y0: -10, x1: 10, y1: 10, w: 24, h: 20 }, 5, (g) => {
+    const hd = ellipse(0, 0, 9.5, 8.5, 20);
+    wash(g, hd, { color: '#e8dcc4', opacity: 0.97, seed: 1610 + k, under: '#efe6d4', layers: 10 });
+    wash(g, smooth([[-6, -7], [2, -9], [9, -4], [8, 2], [2, -2], [-5, -3]]), { color: k === 1 ? '#8a8a90' : '#a0603a', opacity: 0.9, seed: 1611 + k, layers: 8 }); // cap and nape
+    wash(g, smooth([[-8, 3], [-4, 2], [-2, 7], [-6, 9]]), { color: k === 1 ? '#c8b8a0' : '#2a2422', opacity: 0.85, seed: 1612 + k, layers: 6 }); // the little bib
+    penLine(g, hd, { closed: true, w: 0.8, alpha: 0.7, seed: 1613 + k });
+  }, { grain: 0.12, seed: 1614 + k });
+  return (SPR[k] = { body, head, brown });
+}
+export function drawSparrow(g, st = {}) {
+  const t = st.t || 0, seed = st.seed || 0, S = sparrowSprites(seed), fly = st.fly || 0, dip = st.dip || 0;
+  const bob = Math.sin(t * 2.4 + seed) * 0.5 * (1 - fly), puff = 1 + 0.06 * (st.puff || 0);
+  g.save(); g.lineCap = 'round';
+  if (fly < 0.5) { g.strokeStyle = '#8a6a50'; g.lineWidth = 1.4; for (const fx of [-2, 4]) { g.beginPath(); g.moveTo(fx + 2, -7); g.lineTo(fx, 0); g.lineTo(fx - 4, 0.5); g.stroke(); } }
+  // tail flick now and then
+  const flick = Math.max(0, Math.sin(t * 1.7 + seed * 2)) ** 12;
+  g.save(); g.translate(0, bob); g.translate(8, -16); g.rotate(dip * 0.5 - flick * 0.25); g.scale(puff, puff); g.translate(-8, 16);
+  drawSprite(g, S.body);
+  // flying: two wings beating
+  if (fly > 0.02) {
+    const b = Math.sin((st.beat || 0) * TAU);
+    for (const [sd, a] of [[-1, 0.55], [1, 0.95]]) {
+      g.save(); g.translate(8, -24); g.scale(1, b * sd > 0 ? 1 : -1); g.globalAlpha = a * fly;
+      g.fillStyle = shade(S.brown, sd < 0 ? 0.25 : 0); g.beginPath(); g.moveTo(-6, 0); g.quadraticCurveTo(0, -22 * Math.abs(b) - 4, 18, -18 * Math.abs(b) - 3); g.quadraticCurveTo(12, -2, 8, 0); g.closePath(); g.fill();
+      g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 0.7; g.stroke(); g.restore();
+    }
+  }
+  // the head: dips forward and down to drink, glances
+  const look = st.look || 0, hx = -14 - dip * 5, hy = -26 + dip * 14 + (fly ? 2 : 0);
+  g.save(); g.translate(hx, hy); g.rotate(dip * 0.9 - look * 0.4 + Math.sin(t * 3.1 + seed) * 0.05);
+  // the beak: short, conical; opens a crack to sip or chirp
+  const open = (st.sip || 0) * 0.35;
+  g.fillStyle = '#4a3e36';
+  g.beginPath(); g.moveTo(-6, -2); g.lineTo(-14, 0 - open * 4); g.lineTo(-6, 1); g.fill();
+  g.beginPath(); g.moveTo(-6, 1.2); g.lineTo(-13, 1.6 + open * 6); g.lineTo(-6, 3); g.fill();
+  drawSprite(g, S.head);
+  const per = 3.1 + (seed % 3) * 0.7, ph = (t + seed * 1.3) % per, bl = ph < 0.14 ? Math.sin(ph / 0.14 * Math.PI) : 0;
+  g.fillStyle = '#16121a'; g.beginPath(); g.ellipse(-3, -2, 1.7, 1.7 * (1 - bl), 0, 0, TAU); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(-3.5, -2.7, 0.55, 0, TAU); g.fill();
+  g.restore();
+  g.restore();
+  g.restore();
+}
+
+// ---------------------------------------------------------------- a thought cloud (screen space)
+let THOUGHT = null;
+export function thoughtCloud(g, x, y, k = 1) {
+  if (k <= 0) return;
+  if (!THOUGHT) THOUGHT = sprite({ x0: -310, y0: -210, x1: 310, y1: 210, w: 620, h: 420 }, 1, (h) => {
+    const sh = fluffy(0, 0, 290, 190, 14, 0.1, 1701);
+    h.fillStyle = 'rgba(248,240,222,0.9)'; path(h, sh); h.fill();
+    wash(h, sh, { color: '#f8eed8', opacity: 0.95, seed: 1702, bleed: 0.05, layers: 26, edge: 0.3 });
+    wash(h, ellipse(0, 0, 230, 140, 30), { color: '#fdf8ec', opacity: 0.6, seed: 1703, layers: 14, edge: 0 });
+    sketch(h, sh, { closed: true, alpha: 0.45, width: 1.4, seed: 1704 });
+  }, { grain: 0.15, seed: 1705 });
+  g.save(); g.translate(x, y); g.scale(0.9 + 0.1 * k, 0.9 + 0.1 * k); drawSprite(g, THOUGHT, k); g.restore();
+}
+
+// ---------------------------------------------------------------- elm sprigs round the nest, rocking in the breeze
+const SPRIG = {};
+const SPRIGS = [[-118, -24, 30, -1], [104, -46, 34, 1], [96, 34, 26, 1], [-96, 40, 24, -1]];   // offset from the nest, size, side
+export function elmSprigs(g, t, mood = 'hot', k = 1) {
+  const m = MD(mood), [nx, ny] = NEST;
+  if (!SPRIG[m.name]) SPRIG[m.name] = SPRIGS.map(([dx, dy, rr], i) => {
+    const s = sprite({ x0: -rr * 2, y0: -rr * 1.6, x1: rr * 2, y1: rr * 1.6, w: rr * 4, h: rr * 3.2 }, 3, (h) => { leafClump(h, 0, 0, rr, 1800 + i * 7, m.elm); twigs(h, 0, 0, rr * 1.2, 1810 + i, m.elm); }, { grain: 0.2, seed: 1820 + i });
+    if (m.name !== 'hot') moodGlaze(s.c, m, 3, 1830 + i);
+    return s;
+  });
+  SPRIGS.forEach(([dx, dy, rr, side], i) => {
+    const px = nx + dx + side * rr * 1.1, py = ny + dy, sw = k * (0.07 * Math.sin(t * 0.9 + i * 1.3) + 0.035 * Math.sin(t * 2.1 + i));
+    g.save(); g.translate(px, py); g.rotate(sw * side); g.translate(-side * rr * 1.1, 0); drawSprite(g, SPRIG[m.name][i]); g.restore();
+  });
+}
