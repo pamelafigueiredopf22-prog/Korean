@@ -1183,6 +1183,7 @@ export function drawFarm(g, t, c, mood = 'dawn', o = {}) {
   chimneySmoke(g, t, FREF.chim1, o.smoke ?? (m.name === 'night' ? 0.4 : 1), m.name === 'dusk' ? 6 : 12, m.name === 'night' ? { color: '160,170,200' } : {});
   if (amb && m.name === 'dawn') birds(g, t, 5, undefined, 3, 1);
   if (amb && m.name === 'dusk') swallows(g, t, 6, undefined, 7, 1);
+  if (o.beforeGate) o.beforeGate(g);                                   // someone standing behind the gate (it covers their legs)
   drawGate(g, o.gateOpen || 0, m);
   if (o.behind) o.behind(g);
   if (m.name === 'night' && o.lantern !== false) { ink(g, [[BYRE.lantern[0], BYRE.lantern[1] - 62], [BYRE.lantern[0], BYRE.lantern[1] - 44]], { width: 1.2, alpha: 0.8 }); drawLantern(g, t, BYRE.lantern[0], BYRE.lantern[1], o.lantern ?? 1); }

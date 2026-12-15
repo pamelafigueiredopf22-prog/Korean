@@ -38,7 +38,8 @@
 //   headTurn -1..1 (+ = the face turns toward us; - = more profile), lookBack 0..1 (the head comes round toward her own
 //                  flank: toward someone milking her), nod (rad, + = nose up), headDown 0..1 (nose down: grazing,
 //                  sniffing, or a nose lowered to be stroked)
-//   earsBack 0..1, earFlick automatic;  tailSwish 0..1 (a bigger swish)
+//   earsBack 0..1, earFlick automatic;  tailSwish 0..1 (a bigger swish); tailPh (cycles): its rhythm, if you want it in time
+//                  with something (default 1.3 swishes a second)
 //   walk (cycles) + walkAmt 0..1   four-beat walk (near hind, near fore, far hind, far fore), distance-driven
 //   lie 0..1       lie down in the straw: front knees fold first, then the hind end goes down (legs folded under, the
 //                  near hock out behind, belly bulging on the straw); sleep 0..1 (eyes closed, chin down on the straw)
@@ -98,7 +99,8 @@ function solve(st, dl = 0) {
   if (eN >= 0) P.flN += Math.sin(Math.PI * eN) * Math.sin(eN * TAU * 2);
   if (eF >= 0) P.flF += Math.sin(Math.PI * eF) * Math.sin(eF * TAU * 2);
   const sw = event(t + 0.5, 6.3, 1.4, 29); if (sw >= 0) P.tSwish = Math.max(P.tSwish, Math.sin(Math.PI * sw));
-  P.tSw = Math.sin(t * TAU * 0.21) * 0.5 + P.tSwish * Math.sin(t * TAU * 1.3) * 1.6;
+  // tailPh (cycles, optional): drive the big swish's rhythm yourself, e.g. in time with the milking
+  P.tSw = Math.sin(t * TAU * 0.21) * 0.5 + P.tSwish * Math.sin(st.tailPh !== undefined ? TAU * st.tailPh : t * TAU * 1.3) * 1.6;
   // chewing the cud: the jaw grinds round (sideways and a little down)
   if (P.chew > 0) { const c = t * TAU * 1.25; P.jaw = P.chew * Math.sin(c); P.mouth = Math.max(P.mouth, P.chew * 0.1 * (0.5 + 0.5 * Math.cos(c))); P.hy += P.chew * 1.2 * Math.cos(c); }
   if (wa > 0) { // hips rise over each hind leg, the withers over each fore leg; the head bobs as a fore hoof lands
