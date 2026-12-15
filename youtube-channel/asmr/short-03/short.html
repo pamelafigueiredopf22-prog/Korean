@@ -99,7 +99,7 @@ function setupLook() {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .006).texture;
   scene.add(new THREE.HemisphereLight('#fff8ef', '#bfae99', .5));
   const key = new THREE.DirectionalLight('#fff4e6', 2.3); key.position.set(-3.4, 5.6, 2.6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -1.45, right: 1.45, top: 1.45, bottom: -1.45, near: 4, far: 10 }); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 5;
+  Object.assign(key.shadow.camera, { left: -1.75, right: 1.75, top: 1.75, bottom: -1.75, near: 4, far: 10 }); key.target.position.set(.15, 0, -.45); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 5;
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#ffd6ad', 1.25); rim.position.set(3, 2.2, -4.5); scene.add(rim);
   const fill = new THREE.DirectionalLight('#f2ecff', .35); fill.position.set(2.5, 2, 5); scene.add(fill);
@@ -205,7 +205,7 @@ function makeSlab() {
   const rim = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0 + .002, -.004), new THREE.Vector2(r0, 0), new THREE.Vector2(r0 - .001, M.h - .0025), new THREE.Vector2(r0 - .0035, M.h - .0004), new THREE.Vector2(r0 - .0065, M.h)], 128), brass);
   [top, rim].forEach(m => { m.receiveShadow = true; med.add(m); });
   med.position.set(M.x, EV.TOP - .0004, M.z); scene.add(med);
-  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 0 });
+  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 4 });
   refl.rotation.x = -Math.PI / 2; refl.position.set(0, EV.TOP, 0); refl.updateMatrixWorld(); refl.camera.layers.set(1);
   UNI.uMir.value = refl.getRenderTarget().texture;
 }
@@ -256,13 +256,12 @@ function makeFilm() {
     .replace('#include <color_fragment>', `#include <color_fragment>
       vec2 rp = vRest; vec2 nr = vec2(-uDir.y, uDir.x); float sR = dot(rp - uCorner, uDir), lR = dot(rp - uCorner, nr);
       if (sR < uInner) discard;                                   // inner wraps: drawn as the roll's milky volume + end caps instead
-      if (uMirPass > .5 && sR >= uGeoFront && uMirFlat > .5) discard;   // the flat film is not reflected (it lies on the mirror plane)
+      if (uMirPass > .5 && uMirFlat > .5) discard;   // the film grid is not reflected (flat: on the mirror plane; roll: its solid parts reflect instead)
       vec2 cp = rp; if (sR < uWebEnd) cp = uCorner + uDir * uClipF + nr * lR;   // wound film is trimmed to the chord under the roll: flat roll ends
       vec2 dd = uHalf - ${INSET.toFixed(3)} - abs(cp); float edg = min(dd.x, dd.y), aaw = min(fwidth(edg), .003) + 1e-5, inside = smoothstep(-aaw, aaw, edg);
       if (inside <= 0.0) discard;
       gRolled = 1.0 - smoothstep(uWebEnd - .004, uWebEnd + .002, sR);
       gWeb = smoothstep(uGeoFront, uGeoFront - .022, sR) * (1.0 - gRolled);   // eased in over 2 cm: no hard line at the fold
-      if (uMirPass > .5 && sR < uGeoFront && gRolled < .5) discard;                    // the low web would clip against the mirror plane
       float bub = 0.0, rim = 0.0; vec2 tilt = vec2(0.0);
       for (int i = 0; i < ${NB}; i++) { vec4 b = uBub[i]; vec4 bx = uBubX[i]; vec2 dv = rp - b.xy; float q = length(dv) / b.z;
         if (q < 1.1 && (b.w > 0.0 || bx.y > 0.0)) { float w = clamp(b.w, 0.0, 1.0); bub = max(bub, w * smoothstep(1.0, .8, q)); rim = max(rim, (w * (.28 + bx.z) + bx.y) * exp(-pow((q - .95) / .05, 2.0)));
@@ -361,7 +360,7 @@ function filmState(t) {
   st.cov = st.f;
   if (t < TR) st.hold = t > EV.t_hold ? sm((t - EV.t_hold) / .12) : 0;
   else if (t < TF) { st.web = 1 - sm((t - TR) / EV.t_rush); st.mode = t >= TR + EV.t_rush ? 'fly' : 'peel'; st.tau = t - TR - EV.t_rush;
-    st.f = at(EV.front, Math.min(t, TR + EV.t_rush)); st.cov = t < TR + EV.t_rush ? st.f : 99; st.visible = st.tau < .34; }
+    st.f = at(EV.front, Math.min(t, TR + EV.t_rush)); st.cov = t < TR + EV.t_rush ? st.f : 99; st.visible = st.tau < .26; }
   else if (t < TL1) { st.f = 0; st.cov = 0;
     if (t < TL) { const u = (t - TF) / (TL - TF); st.h = .33 * Math.pow(1 - u, 1.45); st.e = .05; st.landR = 0; st.sway = .025 * Math.sin(u * 5.2) * (1 - u); st.drift = .03 * (1 - u) ** 2; }
     else { const u = (t - TL) / (TL1 - TL); st.e = .05 * (1 - sm(u)); st.landR = landR(t); } }
@@ -410,7 +409,7 @@ function updateFilm(t) {
   let px = cx, py = TOP + vc, pz = cz;
   _F.identity();
   if (fly) { const tau = Math.max(0, st.tau);
-    px += 2.6 * tau + 14 * tau * tau; py += 1.5 * tau - 6.5 * tau * tau; pz += .9 * tau;
+    px += 3.4 * tau + 20 * tau * tau; py += 1.5 * tau - 6.5 * tau * tau; pz += .9 * tau;
     _e.set(18 * tau + 30 * tau * tau, 2.2 * tau + 7 * tau * tau, .4 * tau); _F.makeRotationFromEuler(_e); }
   _M.makeTranslation(px, py, pz).multiply(_B).multiply(_F);
   roll.matrix.copy(_M); roll.matrixWorldNeedsUpdate = true;
@@ -525,8 +524,8 @@ function makeProps() {
       fp.setXYZ(k, px, py + wav + edge * .3, pz + edge); }
     fg.computeVertexNormals(); g.add(new THREE.Mesh(fg, fm));
     g.scale.set(1, sy, 1); g.rotation.y = ry; g.position.set(x, r0 * sy, z);
-    g.traverse(o => { if (o.isMesh) { o.receiveShadow = true; o.layers.enable(1); } }); scene.add(g);
-    const ao = decal(aoT, '#2b2118', .55); ao.position.set(x, .0012, z); ao.rotation.y = ry; ao.scale.set(len + .12, 1, r0 * 2.6); return g;
+    g.traverse(o => { if (o.isMesh) { o.receiveShadow = o.castShadow = true; o.layers.enable(1); } }); scene.add(g);
+    const ao = decal(aoT, '#2b2118', .75); ao.position.set(x, .0012, z); ao.rotation.y = ry; ao.scale.set(len + .12, 1, r0 * 2.6); return g;
   };
   towel(.15, .6, -.48, -1.76, 1.18); towel(.12, .5, -.08, -2.16, 1.34);
   // eucalyptus (baby blue / gunnii-style): elongated lanceolate leaves, glaucous waxy bloom, alternating, varied tilt
@@ -544,7 +543,7 @@ function makeProps() {
       const outv = new THREE.Vector3(-tg.z, 0, tg.x).multiplyScalar(side).normalize().addScaledVector(tg, .55).normalize();
       const lf = new THREE.Mesh(leafG, leafM); lf.scale.setScalar(sz); lf.position.copy(p); lf.position.y += .004 + r() * .006;
       lf.rotation.set((r() - .5) * .7, Math.atan2(-outv.z, outv.x) + (r() - .5) * .35, side * (.1 + r() * .35)); g.add(lf); }
-    g.traverse(o => o.layers.enable(1)); scene.add(g); return g;
+    g.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = true; }); scene.add(g); return g;
   };
   sprig([[.98, .012, -1.3], [.8, .02, -1.58], [.62, .03, -1.92], [.42, .03, -2.35]], 16, 12);
   sprig([[.86, .01, -1.36], [.94, .016, -1.66], [1.08, .02, -1.96]], 9, 31, .85);

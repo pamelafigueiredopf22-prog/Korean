@@ -14,8 +14,8 @@ Beats
    2.15- 4.75  stroke 2 (x=+0.48, away)                    nap flips: light stripe next to a dark one
    5.3 - 7.9   stroke 3 (x=+1.44, toward camera)
    8.1 -10.3   macro: the full sticky sheet is peeled off in one slow tacky tear (mid payoff, release 10.0)
-  10.3 -12.3   stroke 4 (x=-1.44, away), the last patch; breath 11.45-11.8, last fluff clump picked, lift-off 12.3 (PAYOFF)
-  12.3 -14.6   'just right': the whole cushion clean, camera slowly pushes in
+  10.3 -12.45  stroke 4 (x=-1.44, away), the last patch; breath 11.3-11.7, last fluff clump picked, lift-off 12.45 (PAYOFF)
+  12.45-14.6   'just right': the whole cushion clean, camera slowly pushes in
   14.6 -18.0   one slow brush stroke along an arc swirls the sheen
   18.2 -19.0   reset: a puff of lint settles, the nap relaxes, the roller swoops back to the start
 """
@@ -34,7 +34,7 @@ CUT1, CUT2 = 8.1, 10.3                      # macro shot
 PEEL_TAB, PEEL_T0, PEEL_T1 = 8.3, 8.65, 10.0
 GAMMA_P = math.pi - .12                     # peel line: just behind the top of the roller
 SEAM1, SEAM2 = .7, 2.9                      # roller-frame angle of each sheet's leading edge
-OUT_T0, OUT_T1 = 12.3, 13.4                 # roller leaves after the last stroke
+OUT_T0, OUT_T1 = 12.45, 13.5                 # roller leaves after the last stroke
 SWOOP_T0 = 18.5                             # roller swoops back in for the loop
 RESET_T0, RESET_T1 = 18.2, 19.0
 BR_IN, BR_T0, BR_T1, BR_OUT = 14.6, 14.95, 17.5, 18.0
@@ -73,8 +73,8 @@ def trap(u, a=.12, b=.14):
 STROKES = [dict(x=-.48, z0=-2.45, z1=2.45, t0=-1.0, t1=1.6),
            dict(x=.48, z0=2.45, z1=-2.45, t0=2.15, t1=4.75),
            dict(x=1.44, z0=-2.45, z1=2.45, t0=5.3, t1=7.9),
-           dict(x=-1.44, z0=2.45, z1=-2.45, t0=9.0, t1=12.3, final=True)]   # starts (virtually) during the macro shot
-S4_STOP, S4_T_STOP, S4_T_GO = -1.72, 11.45, 11.8
+           dict(x=-1.44, z0=2.45, z1=-2.45, t0=9.0, t1=12.45, final=True)]   # starts (virtually) during the macro shot
+S4_STOP, S4_T_STOP, S4_T_GO = -1.3, 11.3, 11.7
 
 def stroke_z(i, t):
     s = STROKES[i]
@@ -105,7 +105,7 @@ def pose(t):
         return 0, STROKES[3]['x'], STROKES[3]['z1'] - 2.6 * float(ease(u)) ** 1.4, float(2.2 * ease(u) ** 1.2)
     if SWOOP_T0 <= t < TEND:                           # swoop back in, decelerating to a gentle touchdown
         u = (t - SWOOP_T0) / (TEND - SWOOP_T0); k = (1 - u) ** 2.2
-        return 0, STROKES[0]['x'], STROKES[0]['z0'] - 2.6 * k, float(1.7 * k)
+        return 0, STROKES[0]['x'], STROKES[0]['z0'] - 4.2 * k, float(2.6 * k)
     if t >= TEND: return 0, STROKES[0]['x'], STROKES[0]['z0'], 0.0
     return 2, STROKES[3]['x'], -5.0, 2.2
 
@@ -159,7 +159,7 @@ for _ in range(18):
     cx, cz = U(-1.8, 1.8), U(-2.2, 2.2)
     for _ in range(int(U(8, 18))): add(int(rng.choice([0, 1, 3], p=[.5, .3, .2])), cx + rng.normal(0, .05), cz + rng.normal(0, .05), U(.8, 1.2))
 # THE LAST PATCH: a fluffy clump and two threads at the far end of stripe 4 (the payoff)
-LP = (-1.42, -2.08)
+LP = (-1.42, -2.02)
 for _ in range(26): add(3, LP[0] + rng.normal(0, .07), LP[1] + rng.normal(0, .06), U(1.1, 1.6))
 for _ in range(80): add(int(rng.choice([0, 1, 2])), LP[0] + rng.normal(0, .1), LP[1] + rng.normal(0, .08), U(.9, 1.3))
 add(4, LP[0] + .05, LP[1] + .02, 1.25, .35); add(4, LP[0] - .12, LP[1] - .04, 1.05, 2.4)
@@ -236,13 +236,13 @@ for i, s in enumerate(STROKES):
     m = (tg >= a) & (tg <= s['t1']); ang = (seam + track[m]) / (2 * math.pi)   # contact at world angle 0 when seam + theta = 2 pi k
     c = np.nonzero(np.diff(np.floor(ang)) != 0)[0]
     snd['seam'] += [[round(vid(float(tg[m][j])), 4), s['x']] for j in c]
-snd['down'] = [[round(vid(-1.0), 4), STROKES[0]['x'], 1.0], [2.15, .48, .8], [5.3, 1.44, .8], [CUT2, -1.44, .0]]
-snd['lift'] = [[1.6, -.48, .8], [4.75, .48, .8], [7.9, 1.44, .8], [12.3, -1.44, 1.6]]
+snd['down'] = [[round(vid(-1.0), 4), STROKES[0]['x'], .5], [2.15, .48, .8], [5.3, 1.44, .8], [CUT2, -1.44, .0]]
+snd['lift'] = [[1.6, -.48, .8], [4.75, .48, .8], [7.9, 1.44, .8], [12.45, -1.44, 1.6]]
 
 ev = dict(title='Velvet lint roller', fps=FPS, duration=D, T0=T0, TEND=TEND, CU=CU, RR=RR, RW=RW, LS=LS,
           CUT1=CUT1, CUT2=CUT2, PEEL=[PEEL_TAB, PEEL_T0, PEEL_T1], GAMMA_P=GAMMA_P, SEAM=[SEAM1, SEAM2],
           OUT=[OUT_T0, OUT_T1], RESET=[RESET_T0, RESET_T1], SWOOP_T0=SWOOP_T0, BRUSH=dict(C=BC, R=BR, hw=BHW, a0=BA0, a1=BA1, t=[BR_IN, BR_T0, BR_T1, BR_OUT]),
-          strokes=STROKES, S4=dict(stop=S4_STOP, t_stop=S4_T_STOP, t_go=S4_T_GO), payoff=12.3, last_patch=LP,
+          strokes=STROKES, S4=dict(stop=S4_STOP, t_stop=S4_T_STOP, t_go=S4_T_GO), payoff=12.45, last_patch=LP,
           track=dict(mode=mode_f, x=fr(rx), z=fr(rz), lift=fr(rl), th=fr(th_disp), prog=prog,
                      peel=[round(peel_P(t), 4) for t in tf],
                      bv=[b[0] for b in bp], bx=[round(b[1], 4) for b in bp], bz=[round(b[2], 4) for b in bp], byaw=[round(b[3], 4) for b in bp], bl=[round(b[4], 4) for b in bp],

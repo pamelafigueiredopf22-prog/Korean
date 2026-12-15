@@ -67,6 +67,7 @@ const xzUV = (u, v) => [CU.A * u * (1 - CU.bow * (1 - v * v)), CU.B * v * (1 - C
 const KEYDIR = new THREE.Vector3(-7.0, 5.2, 2.6);
 function setupLook() {
   scene.background = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#cfc5b8'); gr.addColorStop(.45, '#e3dbcf'); gr.addColorStop(1, '#d8cec0'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  BG.over = scene.background; BG.macro = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#6f665c'); gr.addColorStop(.55, '#a3978a'); gr.addColorStop(1, '#bfb3a4'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   scene.fog = new THREE.Fog('#ddd4c7', 40, 90);
   const env = new THREE.Scene();
   const sky = canvasTex(8, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8d8378'); gr.addColorStop(.3, '#6a6057'); gr.addColorStop(.47, '#3d342e'); gr.addColorStop(.5, '#231d19'); gr.addColorStop(.54, '#6f6255'); gr.addColorStop(.8, '#9a8b78'); gr.addColorStop(1, '#8a7c6a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
@@ -158,7 +159,7 @@ void groom(vec2 p) {
   vec2 nap = messy; float w = 0.0, clean = 0.0, streak = 0.0;
   for (int i = 0; i < 4; i++) {
     vec4 s = uS[i]; float dir = sign(s.z - s.y);
-    float across = abs(p.x - s.x), along = (p.y - s.y) * dir, len = abs(s.z - s.y) * uP[i];
+    float across = abs(p.x - s.x), along = (p.y - s.y) * dir, len = abs(s.z - s.y) * uP[i] + .4 * step(.999, uP[i]);
     float m = (1.0 - smoothstep(.462, .494, across)) * smoothstep(-.5, -.3, along) * (1.0 - smoothstep(len - .02, len + .02, along)) * step(.0005, uP[i]);
     nap = normalize(mix(nap, vec2(0.0, dir), m) + 1e-5); w = mix(w, 1.0, m); clean = max(clean, m);
     streak = mix(streak, texture2D(uStreak, vec2((p.x - s.x) * .37 + float(i) * .21, .5)).r - .5, m);
@@ -171,7 +172,7 @@ void groom(vec2 p) {
   nap = normalize(mix(nap, messy, uReset) + 1e-5); w *= 1.0 - uReset; clean *= 1.0 - uReset;
   gNap = nap; gCoh = mix(coh, 1.0, w);
   vec2 V = normalize(cameraPosition.xz - p);
-  gK = clamp(.5 - .5 * dot(nap, V) * gCoh + streak * .2 * w + (coh - .6) * .14 + (nt.x - .5) * .08 * w, 0.0, 1.0);
+  gK = clamp(.5 - .5 * dot(nap, V) * gCoh + streak * .1 * w + (coh - .6) * .14 + (nt.x - .5) * .08 * w, 0.0, 1.0);
   gDust = (1.0 - clean) * (.65 + .35 * texture2D(uDustT, tuv * 1.0).r);
   // analytic contact AO: roller line and brush pad
   float ar = exp(-pow((p.y - uRC.y) / .15, 2.0)) * (1.0 - smoothstep(uRC.z - .05, uRC.z + .12, abs(p.x - uRC.x)));
@@ -404,25 +405,25 @@ function makeBrush() {
 function setCamera(t) {
   const fogN = scene.fog;
   if (t >= EV.CUT1 && t < EV.CUT2) {   // macro: low (10 deg), in front of the held roller
-    const u = (t - EV.CUT1) / (EV.CUT2 - EV.CUT1), c = MAC.c, d = 6.2 - .3 * sm(u), az = -.13 + .06 * u, el = .175;
-    const tgt = new THREE.Vector3(c.x, c.y + .2, c.z);
+    const u = (t - EV.CUT1) / (EV.CUT2 - EV.CUT1), c = MAC.c, d = 8.0 - .4 * sm(u), az = -.17 + .08 * u, el = .40;
+    const tgt = new THREE.Vector3(c.x, c.y + .42, c.z);
     camera.position.set(tgt.x + d * Math.sin(az) * Math.cos(el), tgt.y + d * Math.sin(el), tgt.z + d * Math.cos(az) * Math.cos(el)); camera.lookAt(tgt);
-    fogN.near = 6.5; fogN.far = 17; return 'macro';
+    fogN.near = 8; fogN.far = 17; fogN.color.set('#b3a798'); scene.background = BG.macro; return 'macro';
   }
   let s;
   if (t < EV.CUT1) s = 1 - .03 * (t - EV.T0) / (EV.CUT1 - EV.T0);
   else s = lerp(1.065, 1, sm((t - EV.CUT2) / (EV.RESET[0] - EV.CUT2)));
   const el = 62 * Math.PI / 180, dist = 20.2 * s, tgt = new THREE.Vector3(.33, .35, .35);
   camera.position.set(tgt.x, tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el)); camera.lookAt(tgt);
-  fogN.near = 40; fogN.far = 90; return 'over';
+  fogN.near = 40; fogN.far = 90; fogN.color.set('#ddd4c7'); scene.background = BG.over; return 'over';
 }
-const MAC = { c: new THREE.Vector3() };
+const MAC = { c: new THREE.Vector3() }, BG = {};
 
 // ---------- frame ----------
 function rollerPose(t) {
   const mode = atI(TR.mode, t);
   if (mode === 2) return null;
-  if (mode === 1) { const x = .42, z = .55; return { mode, x, z, yc: hXZ(x, z) + .62, slope: 0, th: at(TR.th, t), on: false }; }
+  if (mode === 1) { const x = .42, z = .55; return { mode, x, z, yc: hXZ(x, z) + .5, slope: 0, th: at(TR.th, t), on: false }; }
   const x = at(TR.x, t), z = at(TR.z, t), lift = at(TR.lift, t), th = at(TR.th, t);
   const xs = [-.45, -.22, 0, .22, .45].map(o => x + o), hs = xs.map(xx => hXZ(xx, z));
   const slope = (hs[4] - hs[0]) / .9 * .85;

@@ -1,6 +1,7 @@
 # short-03 — Peeling the factory film off a glossy slab (S03, Object Spa)
 
-Length 15.0 s, 60 fps (900 frames), 1080x1920. Loops: the new film settles centre-first, the tab curls up and the peel restarts at the frame-1 speed, so the last frame matches frame 1.
+Length 15.0 s, 60 fps (900 frames), 1080x1920. Loops: the new film settles centre-first, its far-left corner curls into a
+new roll and the peel eases back to the frame-1 speed, so the last frame matches frame 1 (audio edges -17.1 / -17.0 dB).
 
 ## Title options (rotate patterns, < 60 chars)
 1. The slowest, cleanest film peel you'll ever hear
@@ -20,21 +21,29 @@ Hashtags: #asmr #oddlysatisfying #satisfying #asmrcleaning #shorts
 Do you peel the film off right away, or leave it on for months? Be honest.
 
 ## Payoff
-9.60 s: the film roll lets go of the last corner (the last ~15% of the slab snaps from milky to mirror on that frame, one-frame lacquer bloom at the corner). The roll springs up ~0.2, flicks part-way open and tumbles off frame-right (visible ~0.4 s), landing off-frame at 10.1 s. Near-silent breath 9.28-9.60 s. Gleam bar sweeps the bare lacquer 9.72-11.2 s.
+9.60 s: the roll lets go. It rips across the last 15% (the near strip, closest to the lens) in 4 frames: milky -> mirror,
+a soft bloom lying ON the lacquer over the last strip, a specular streak that follows the roll, and a 0.15 s gleam that
+sweeps the whole slab during the loudest audio. The roll springs off frame-right (gone by ~9.85 s, below y≈1150) and lands
+off-frame at 9.95 s. Near-silent breath 9.28-9.60 s (-58 dBFS). A slower mirror gleam follows (9.9-11.3 s).
 
 ## Beat timings (s)
-- 0.0 frame 1: small curl of film already rolling at the near-left corner, clay tab standing out of the roll's core
-- 0-9.28 the film winds onto a cylindrical roll (R = sqrt(0.026^2 + A*0.0032/pi)) that rides just behind the peel front; crisp mirror appears behind it
-- small bubbles deflate just ahead of the roll (while still in view): 1.93, 3.10, 3.60, 4.38, 5.23, 5.75, 7.50, 8.07
-- 4.92 / 6.12 roll climbs onto / off the brass medallion (double tack click)
-- 6.35-6.80 big bubble swells (radius x1.25, dome 0.045); 6.80 pops (expanding ring, rim flash, radiating wrinkles)
-- 9.28-9.60 breath; 9.60 PAYOFF; 10.1 roll lands off-frame right
-- 10.15 dowel glides in; taps 10.9 and 11.8 (with a soft air/handling texture 0.33 s before each)
-- 12.55 fresh film floats down; 13.4-14.0 settles centre-first (cover wipe + staggered bubble inflation); 14.05-14.3 tab curls up; 14.2-15.0 peel restarts
+- 0.0 frame 1: the roll is already turning at the far edge, on the frame's centre line (peel line at ~x 450-540, y ~680)
+- 0-9.28 the film (18 deg tilted peel line, far-left -> near-right) winds onto a roll riding just behind the peel line:
+  flat film -> short curved web -> roll (outer wrap + milky inner wraps + spiral end caps + the wound clay pull tab as a short
+  clay core at the left end). R = sqrt(R0^2 + A*THK/pi).
+- bubbles flatten as the peel line reaches them: 1.98, 2.50, 3.22, 4.28, 5.22, 7.43, 8.28, 8.75
+- 3.58 / 5.75 the peel line climbs onto / off the brass medallion (double tack click)
+- 6.35-6.80 big bubble swells; 6.80 it collapses in 3.5 frames right at the peel line (a thin fresnel ring spreads to 1.2r
+  over 6 frames, then fine wrinkle creases)
+- 9.0-9.28 fast run; 9.28-9.60 breath (roll clings, trembles); 9.60 PAYOFF; 9.95 roll lands off-frame right
+- 10.0 dowel glides in; taps 10.7 and 11.5 on bare lacquer (reflected in the mirror, contact AO dot)
+- 12.35 fresh film floats down from 0.33 above; 13.05-13.55 settles centre-first; 13.55-15.0 the corner curls up and the peel restarts
 
 ## Variation log
 - pillar: Object Spa; object: lacquer slab (coral to magenta to violet) with brass medallion
-- camera: 22 deg FOV, 19.5 deg elevation, 2.5% push-in then back, -2 deg yaw after the payoff
-- palette: limestone table, travertine tray, clay tab, sage eucalyptus, linen towels
-- sound signature: sparse tack crackle (ducked around events), soft bubble tiks, rip and whip release, off-frame roll landing, dowel taps
-- master: -15.9 LUFS, TP -2.8, LRA 6.5, centroid 1295 Hz, lr_corr 0.59
+- camera: 22 deg FOV, 24 deg elevation, -4 deg yaw (+2.5 deg drift after the payoff), 2.5% push-in then back
+- palette: limestone table, travertine tray, clay pull-tab core, sage eucalyptus, terry towels
+- sound signature: tack crackle + low rustle (density follows peel speed, gentle -4.5 dB sidechain duck), soft bubble tiks with
+  a 500-900 Hz body, rip-and-rush release with a long dark body, off-frame roll landing, two soft dowel taps
+- master: -15.0 LUFS, TP -2.8, LRA ~7, centroid ~1170 Hz, lr_corr ~0.77; payoff 100 ms RMS -10.9 dBFS vs loudest beat
+  event -15.9 (+5.0 dB), payoff is the only sample peak at the limiter

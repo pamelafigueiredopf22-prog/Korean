@@ -61,17 +61,18 @@ for i, s in enumerate(ev['strokes']):
     rot = 1 + .18 * np.cos(curve(th, a, n) + ev['SEAM'][1 if i == 3 else 0])     # a gentle pulse once per turn
     fin = (i == 3)
     boost = np.ones(n, np.float32)
-    if fin: boost = 1 + .45 * np.clip((a + np.arange(n) / SR - ev['S4']['t_go']) / .2, 0, 1)   # the last pass is the loudest
+    boost *= .5
+    if fin: boost = boost * (1 + 1.9 * np.clip((a + np.arange(n) / SR - ev['S4']['t_go']) / .2, 0, 1))   # the last pass is the loudest
     p = pan_x(s['x'])
     def crackle():
         return stream(n, 30 + 430 * sp, 700, 3400, (.0003, .0011), .2 * sp ** .8 * boost) + grainy(n, 380, 2300) * .055 * sp * rot * boost
-    place_wide(mix, crackle, vid(a), p, 1.0, .28)
-    place_wide(mix, lambda: lp(noise(n, 'pink'), 1100) * .1 * sp, vid(a), p, 1.0, .4)
-    place(mix, lp(noise(n), 200) * .32 * sp * boost, vid(a), 0.0)          # close-mic pressure: low, centred
+    place_wide(mix, crackle, vid(a), p, 1.0, .16)
+    place_wide(mix, lambda: lp(noise(n, 'pink'), 1100) * .06 * sp * boost, vid(a), p, 1.0, .22)
+    place(mix, lp(noise(n), 200) * .22 * sp * boost, vid(a), 0.0)          # close-mic pressure: low, centred
 
 # ---------- 2. every piece of lint the sheet grabs: its own tiny tack tick, placed where it is ----------
 for t, x, v, sc in ev['snd']['picks']:
-    p = pan_x(x) + U(-.05, .05); g = U(.8, 1.2) * (1.5 if ev['S4']['t_go'] - .01 <= t <= ev['payoff'] + .05 else 1.0)
+    p = pan_x(x) + U(-.05, .05); g = .6 * U(.8, 1.2) * (3.2 if ev['S4']['t_go'] - .01 <= t <= ev['payoff'] + .05 else 1.0)
     if v in (0, 1, 2):
         s = ring(U(1100, 3200), U(.0004, .0011), .085 * sc * g); c = click(.0005, 900, 5000, .04 * g); m = min(len(s), len(c)); s[:m] += c[:m]
     elif v == 3: s = micro(.022, 1400, 600, 2600, (.0003, .001), .12 * g * sc, lambda u: 1 - u)       # a little fluff: soft crunchy rustle
@@ -99,10 +100,10 @@ def release(a=1.0, dur=.12):
     x += grainy(n, 400, 2200) * .12 * a * np.clip(1 - u, 0, 1)
     return lp(x, 8000)
 for t, x, a in ev['snd']['down']:
-    if a > 0: place(mix, fwump(a), t, 0.0); place(mix, bp(noise(secs(.08)), 900, 3000) * np.exp(-t_axis(secs(.08)) / .012) * .08 * a, t, pan_x(x))
+    if a > 0: place(mix, fwump(a * .4), t, 0.0); place(mix, bp(noise(secs(.08)), 900, 3000) * np.exp(-t_axis(secs(.08)) / .012) * .08 * a, t, pan_x(x))
 for t, x, a in ev['snd']['lift']:
     payoff = abs(t - ev['payoff']) < .01
-    place_wide(mix, lambda: release(a, .26 if payoff else .12), t, pan_x(x), 1.0, .2)
+    place_wide(mix, lambda: release(a * (2.4 if payoff else .65), .3 if payoff else .12), t, pan_x(x), 1.0, .2)
     if payoff:
         place(mix, fwump(.9), t + .03, 0.0)                     # the cushion springs back
         place(mix, click(.002, 1800, 6000, .35), t + .002, pan_x(x))
@@ -114,10 +115,10 @@ tab = np.clip((tt - pt) / (p0 - pt), 0, 1) * (tt < p0)
 def tear():
     return (stream(n, 25 + 1500 * sp + 80 * tab, 650, 3600, (.0003, .0012), .19 * (.35 + sp) + .1 * tab)
             + grainy(n, 450, 2600, 90) * .11 * sp + lp(noise(n, 'pink'), 600) * .12 * sp)
-place_wide(mix, tear, pt, 0.0, 1.0, .3)
+place_wide(mix, tear, pt, 0.0, .5, .3)
 for k in range(5): place(mix, ring(U(900, 1600), .0012, .12), pt + .05 + k * .06 + U(0, .02), U(-.1, .1))   # first tacky separations
 n = secs(.45); t = t_axis(n)
-flut = bp(noise(n), 300, 1900) * (.6 + .4 * np.sin(2 * np.pi * 23 * t)) * np.exp(-t / .12) * .2
+flut = bp(noise(n), 300, 1900) * (.6 + .4 * np.sin(2 * np.pi * 23 * t)) * np.exp(-t / .12) * .1
 snapx = click(.0015, 900, 5000, .4); flut[:len(snapx)] += snapx
 place_wide(mix, lambda: flut, p1, 0.0, 1.0, .2)
 place(mix, lp(noise(secs(.35)), 900) * np.exp(-t_axis(secs(.35)) / .1) * .12, p1 + .05, .1)     # the sheet whisked away
@@ -128,7 +129,7 @@ n = secs(b - a); sp = np.clip(curve(bspeed, a, n) / 1.6, 0, 1.2)
 def brush_tex():
     body = bp(noise(n, 'pink'), 220, 1900) * .5 + lp(noise(n), 300) * .25
     comb = body + .55 * np.concatenate([np.zeros(secs(.0013), np.float32), body[:-secs(.0013)]])
-    return (comb * sp + stream(n, 70 * sp + 1, 1200, 3200, (.0003, .0008), .05 * sp)) * .55
+    return (comb * sp + stream(n, 70 * sp + 1, 1200, 3200, (.0003, .0008), .05 * sp)) * .33
 bpan = lambda s: pan_x(float(np.interp(a + s, tf, bx)))
 place_moving(mix, brush_tex(), a, bpan, 1.0)
 place_moving(mix, brush_tex(), a, lambda s: bpan(s) + .25, .6)
@@ -152,9 +153,10 @@ for ch in ('L', 'R'):
 mix.n = N
 # bed: about 44 dB under the content's loudness, so it lands near -58 dBFS after mastering to -15 LUFS
 act = np.sqrt(np.mean(((mix.L + mix.R) / 2) ** 2)) + 1e-9
-bl_, br_ = loop_bed(D, level=float(act) * 10 ** (-41 / 20))
+bl_, br_ = loop_bed(D, level=float(act) * 10 ** (-36 / 20))
 mix.L += bl_[:N]; mix.R += br_[:N]
 warmth(mix, .3)
+M_, S_ = (mix.L + mix.R) / 2, (mix.L - mix.R) / 2; mix.L, mix.R = (M_ + .72 * S_).astype(np.float32), (M_ - .72 * S_).astype(np.float32)   # keep it mono-safe
 os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
 mix.write(os.path.join(HERE, 'build', 'raw.wav'))
 print('wrote build/raw.wav')
