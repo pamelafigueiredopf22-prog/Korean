@@ -34,7 +34,7 @@ B_HALT = .135
 S_PAY1 = S_PAY + .17
 S_LIFT0, S_LIFT1 = 12.15, 14.0
 S_RISE0, S_RISE1 = 12.35, 14.05
-S_DESCAM0 = 15.25                       # the camera starts its slow crane back down (>2.8 s, eased)
+S_DESCAM0 = 14.95                       # the camera starts its slow crane back down (>2.8 s, eased)
 S_SLIDE0, S_SLIDE1 = 14.90, 16.75       # the tray slides as the camera starts down: both rings share the frame mid-slide
 S_LOWER0 = 15.45                        # the stamp starts its slow return (peak < 2 units/s, long ease-out)
 S_END = 18.85                           # story length (adjusted below so the real length is whole frames)
@@ -106,7 +106,7 @@ def b_hist(s):  # the lowest the stamp has been in this cycle (the powder keeps 
     if s >= S_WRAP or s < S_DESC0: return stamp_b(s) if s < S_WRAP else BOT
     return stamp_b(min(s, S_LIFT0))
 
-def tray(s): return -PER * smr(S_SLIDE0, S_SLIDE1, s) ** 1.0 if s >= S_SLIDE0 else 0.0
+def tray(s): return -PER * sm(smr(S_SLIDE0, S_SLIDE1, s)) if s >= S_SLIDE0 else 0.0   # soft start and stop, quick middle: the half-empty mid-slide frame passes fast
 
 # ---------------- sticks, cut planes, pieces ----------------
 COLS = ['#F28C7A', '#F6B48A', '#F6D776', '#A8D5A2', '#8FD3C3', '#8EC9E8', '#B9A6E0', '#E8A6C4']   # a pastel wheel, clockwise
@@ -124,7 +124,8 @@ for i in range(8):
     p1 = plane(yc, math.radians(U(30, 40)), az)
     planes = [p1]
     if i % 2 == 1 or i == 0:                            # 2- or 3-piece snaps (stick 0, the hook, gets three)
-        y2 = yc + (SH - yc) * U(.45, .58); planes.append(plane(y2, math.radians(U(24, 34)), th + U(-.9, .9)))
+        y2 = yc + (SH - yc) * U(.45, .58); p2 = plane(y2, math.radians(U(24, 34)), th + U(-.9, .9))
+        if i != 7: planes.append(p2)                    # stick 8 (front-right) splits in two: no room for a third piece clear of shot C's lens side
     stub_top = yc + math.tan(p1['al']) * SR_
     sticks.append(dict(i=i, th=round(th, 4), x=round(cx, 4), z=round(cz, 4), col=COLS[i], planes=planes,
                        snap=round(SNAP[i], 4), crack=round(SNAP[i] - CRACK_LEAD, 4), ca=round(math.radians(79) + U(-.45, .45), 3), stub_top=round(stub_top, 4)))
@@ -156,12 +157,12 @@ def seg_dist(p0, p1, q0, q1):   # closest points of two 2D segments (sampled; pl
             qb = q0 + (q1 - q0) * bq; dd = float(np.linalg.norm(pa - qb))
             if dd < best[0]: best = (dd, pa, qb)
     return best
-def rest_ok(c, ax, hh, rmin):
+def rest_ok(c, ax, hh, rmin, strict=False):
     for p in seg_pts(c, ax, hh):
         r = float(np.hypot(*p))
         if r < rmin: return False
-        if r < RST + .25 + SR_ and abs(az_rel(*p)) < 44: return False
-    for cv in FRAME_CAMS:                       # the rest pose stays inside the frame (clear of the right-hand Shorts UI)
+        if (strict or r < RST + .25 + SR_) and abs(az_rel(*p)) < 44: return False   # strict: nothing at all in front of shot C
+    for cv in FRAME_CAMS + C_CAMS:              # the rest pose stays inside the frame (clear of the right-hand Shorts UI), in A and in C
         for p in (seg_pts(c, ax, hh, 3)[0], seg_pts(c, ax, hh, 3)[-1]):
             for side in (-1, 1):
                 q = np.array(p) + side * SR_ * np.array([ax[1], -ax[0]])
@@ -171,14 +172,16 @@ def rest_ok(c, ax, hh, rmin):
 def cam_A(s):  # s may be negative (end of the loop); the camera tilts down with the stamp, keeping the contact high in frame
     b = (min(SH, max(B_HALT, stamp_b(s))) if s <= S_PAY else B_HALT) if s >= S_CONTACT else SH
     d = 8.1 - .5 * smr(S_CONTACT, S_PAY + .5, s)
-    return dict(d=d, el=8.0 + 2.0 * smr(S_DESC0, S_PAY, s), az=11.0 - 3.0 * smr(S_CONTACT, S_PAY + .5, s), ty=.10 + .30 * (b - B_HALT) / (SH - B_HALT), tx=.03, tz=0.0, fov=21.5)
+    return dict(d=d, el=8.0 + 2.0 * smr(S_DESC0, S_PAY, s), az=11.0 - 3.0 * smr(S_CONTACT, S_PAY + .5, s), ty=.29 + .30 * (b - B_HALT) / (SH - B_HALT), tx=.03, tz=0.0, fov=21.5)
 S_CUTC = S_HALT - .9
+C_FOV, C_TX = 14.2, .03            # shot C: wide enough that every piece rests inside x .07-.85
 def cam_C(s):  # low macro on the stamp rim for the breath and the payoff: the contact line in the upper-middle third
     u = smr(S_CUTC, S_LIFT0, s)
-    return dict(d=8.8 - .3 * u, el=12.5 + 1.0 * u, az=CAM_AZ + 1.5 - 2.0 * u, ty=.10, tx=.0, tz=.0, fov=12.5)
+    return dict(d=8.8 - .3 * u, el=12.5 + 1.0 * u, az=CAM_AZ + 1.5 - 2.0 * u, ty=.22, tx=C_TX, tz=.0, fov=C_FOV)
 def cam_B(s):  # overhead on the rosette, with a slow ~5% push-in through the hold
     u = smr(S_RISE1 - .4, S_DESCAM0 + .6, s)
     return dict(d=8.7 - .45 * u, el=62.0, az=4.0 - 6.0 * u, ty=0.0, tx=-.07, tz=.05, fov=22.0)
+SLIDE_PULL = .3
 def mixc(a, b, u): return {k: a[k] + (b[k] - a[k]) * u for k in a}
 def cam(s):
     if s < S_CUTC: return cam_A(s)
@@ -187,9 +190,13 @@ def cam(s):
         u = smr(S_RISE0, S_RISE1, s); c = mixc(cam_C(s), cam_B(s), u)
         c['el'] = cam_C(s)['el'] + (62.0 - cam_C(s)['el']) * smr(S_RISE0 + .1, S_RISE1, s) ** 1.2
         return c
-    if s < S_DESCAM0: return cam_B(s)
-    u = smr(S_DESCAM0, S_LOWER1, s)       # one long eased crane back to A while the tray slides and the stamp returns
-    return mixc(cam_B(s), cam_A(s - S_END), u) if u < 1 else cam_A(s - S_END)
+    if s < S_DESCAM0: c = cam_B(s)
+    else:
+        u = smr(S_DESCAM0, S_LOWER1, s)       # one long eased crane back to A while the tray slides and the stamp returns
+        c = mixc(cam_B(s), cam_A(s - S_END), u) if u < 1 else cam_A(s - S_END)
+    if S_SLIDE0 < s < S_SLIDE1:             # a soft pull-back through the slide: both stations share the frame mid-slide
+        c = dict(c); c['d'] *= 1 + SLIDE_PULL * math.sin(math.pi * smr(S_SLIDE0, S_SLIDE1, s)) ** 2
+    return c
 def cam_vec(s):
     c = cam(s); el, az = math.radians(c['el']), math.radians(c['az'])
     tx, ty, tz = c['tx'], c['ty'], c['tz']
@@ -201,6 +208,7 @@ def proj(c, P):
     r = np.array(P) - pos; z = r @ fw; th = math.tan(math.radians(c[6]) / 2)
     return .5 - (r @ up) / z / th / 2, .5 + (r @ rt) / z / th / 2 * 16 / 9
 FRAME_CAMS = None
+C_CAMS = [cam_vec(S_CUTC + .02), cam_vec(S_HALT), cam_vec(S_LIFT0)]
 FRONT_MIN = 62.0                                 # fall directions keep at least this angle to the camera axis
 for st in sticks:
     ts, th = st['snap'], st['th']; FRAME_CAMS = [cam_vec(ts + .6), cam_vec(S_CUTC - .05)]; out = np.array([math.cos(th), math.sin(th)])
@@ -266,16 +274,18 @@ def collides(pc, n_):
     return False
 def set_dir(pc, d, L):    # re-solve the flight for a new fall direction / throw length
     pc['d'] = [round(float(d[0]), 4), round(float(d[1]), 4)]; hv = L / pc['t1']; pc['v'][0] = round(hv * d[0], 4); pc['v'][2] = round(hv * d[1], 4)
-for n_, pc in enumerate(order):     # a later piece that would land on an earlier one is thrown further or turned a little (in frame)
-    if not collides(pc, n_): continue
+def in_front(pc):
+    c, ax = rest_of(pc); return any(abs(az_rel(*p)) < 44 for p in seg_pts(c, ax, pc['hh']))
+for n_, pc in enumerate(order):     # a later piece that would land on an earlier one (or in front of shot C) is thrown further or turned (in frame)
+    if not collides(pc, n_) and not in_front(pc): continue
     st = sticks[pc['st']]; FRAME_CAMS = [cam_vec(pc['t0'] + .6), cam_vec(S_CUTC - .05)]
     d0 = np.array(pc['d']); L0 = pc['v'][0] * pc['t1'] / d0[0] if abs(d0[0]) > .3 else pc['v'][2] * pc['t1'] / d0[1]
     done = False
-    for dang in [0] + [sg * k * 7 for k in range(1, 14) for sg in (1, -1)]:
+    for dang in [0] + [sg * k * 6 for k in range(1, 30) for sg in (1, -1)]:
         r_ = math.radians(dang); d = np.array([d0[0] * math.cos(r_) - d0[1] * math.sin(r_), d0[0] * math.sin(r_) + d0[1] * math.cos(r_)])
-        for L in np.arange(L0, L0 + .5, .008):
+        for L in np.arange(.06, max(L0 + .9, 1.45), .008):
             set_dir(pc, d, L); c, ax = rest_of(pc)
-            if rest_ok(c, ax, pc['hh'], pc['rmin']) and not collides(pc, n_): done = True; break
+            if rest_ok(c, ax, pc['hh'], pc['rmin'], True) and not collides(pc, n_): done = True; break
         if done: break
     if not done: set_dir(pc, d0, L0); print('could not separate piece', pc['st'], pc['k'])
 for pc in pieces:
@@ -318,7 +328,7 @@ camd = np.array([math.sin(math.radians(CAM_AZ)), math.cos(math.radians(CAM_AZ))]
 for st in sticks:
     out = np.array([math.cos(st['th']), math.sin(st['th'])]); vis = .5 + .5 * float(out @ camd)
     px, pz = out * (RST + .014)
-    bursts.append(dict(t0=round(S_PAY + .006, 4), p=[round(px, 4), .045, round(pz, 4)], d=[round(out[0], 3), round(out[1], 3)], n=int(60 + 215 * vis), c=st['col'], spd=3.2, up=.1, spread=.6, life=2.6, big=1))
+    bursts.append(dict(t0=round(S_PAY + .006, 4), p=[round(px, 4), .045, round(pz, 4)], d=[round(out[0], 3), round(out[1], 3)], n=int(100 + 340 * vis), c=st['col'], spd=2.6, up=.04, spread=.6, life=2.6, big=1))
     for q in range(int(6 + 10 * vis)):
         a = st['th'] + U(-.35, .35); spd = U(.6, 1.5)
         crumbs.append(dict(t0=round(S_PAY + U(.01, .08), 4), p=[round(math.cos(a) * (RST + .01), 4), .02, round(math.sin(a) * (RST + .01), 4)],
@@ -387,3 +397,10 @@ for pc in pieces:
     c0, ax = rest_of(pc); f = int(min(real_of(S_CUTC) - .05, real_of(pc['t0'] + pc['t1'] + .5)) * FPS)
     for q in (c0 - ax * pc['hh'], c0 + ax * pc['hh']): _xs.append(proj(cams[f], [q[0], SR_, q[1]])[1])
 print('piece rest x range in shot A:', round(min(_xs), 3), round(max(_xs), 3))
+_xc = []
+for pc in pieces:
+    c0, ax = rest_of(pc)
+    for cv in C_CAMS:
+        for q in (c0 - ax * pc['hh'], c0 + ax * pc['hh']):
+            for sd in (-1, 1): _xc.append(proj(cv, [q[0] + sd * SR_ * ax[1], SR_, q[1] - sd * SR_ * ax[0]])[1])
+print('piece rest x range in shot C:', round(min(_xc), 3), round(max(_xc), 3))

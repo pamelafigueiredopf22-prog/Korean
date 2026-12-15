@@ -17,7 +17,7 @@ const W = 1080, H = 1920, PI = Math.PI, TAU = 2 * PI;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = u => { u = clamp(u); return u * u * (3 - 2 * u); }, lerp = (a, b, u) => a + (b - a) * u;
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const out = document.getElementById('c'), octx = out.getContext('2d');
-let EV, G, SH, SR, RST, PER, BOT, HAIR_S = 99;
+let EV, G, SH, SR, RST, PER, BOT, HAIR_S = 99, SPLIT = 1 / 60, T_PAY = 99;
 const frameVal = (arr, t) => { const f = clamp(t * EV.fps, 0, arr.length - 1), i = Math.floor(f), u = f - i; return lerp(arr[i], arr[Math.min(i + 1, arr.length - 1)], u); };
 
 // ---------- renderer, Slow Press studio look: charcoal sweep, honed slate, satin steel + brass ----------
@@ -38,7 +38,7 @@ function blobs(g, w, h, r, n, rmin, rmax, colFn) {
     wrapDraw(g, w, h, x, y, rad, (X, Y) => { const gr = g.createRadialGradient(X, Y, 0, X, Y, rad); gr.addColorStop(0, col); gr.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.fillRect(X - rad, Y - rad, rad * 2, rad * 2); }); } }
 function grain(g, w, h, r, amp) { const img = g.getImageData(0, 0, w, h), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - .5) * amp; d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n, 0, 255); } g.putImageData(img, 0, 0); }
 
-const SLATE_TILE = 1.0;
+const SLATE_TILE = 2.0;   // = PER: the slide moves the texture by exactly one tile (loop-safe)
 let slateMaps = [], KEY;
 function setupLook() {
   scene.background = new THREE.Color('#242428');
@@ -56,6 +56,7 @@ function setupLook() {
   box('#fff3ea', 3.2, -12, 6.0, -4, 2.0, 10, true); // back-left sheen card: the stamp edge always carries a highlight
   box('#f2ece6', 1.4, 2, 3.0, 13, 12, 3.0);      // low front bounce: lifts the stamp's lower edge
   box('#c8d2e0', .8, 13, 4, 2, 4, 10);           // cool right side card
+  box('#efe6dc', 1.25, 0, 1.6, -15, 24, 3.2, true); // low back sheen card: a soft specular gradient on the honed slate
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#2a2622' })); floor.rotation.x = -PI / 2; floor.position.y = -2.5; env.add(floor);
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
   scene.add(new THREE.HemisphereLight('#e6e4ee', '#2a221c', .25));
@@ -68,19 +69,29 @@ function setupLook() {
   const fill = new THREE.DirectionalLight('#ebe8ee', .7); fill.position.set(1.6, .45, 6); scene.add(fill);
   KEY = key;
 
-  // honed slate tray (#3A3A3C): soft cleft banding, mineral speckle, faint honing swirls; periodic tile of SLATE_TILE units
-  const TS = 2048;
+  // honed slate tray (#3A3A3C): cloudy tone, mineral speckle big enough to read on a phone (1.5-4 px), faint quartz veining;
+  // periodic tile of SLATE_TILE units (veins and speckle are drawn wrapped, so the tiles have no seams)
+  const TS = 2048, RP = [60 / SLATE_TILE, 60 / SLATE_TILE];
+  const veins = (() => { const r = rng(44), V = []; for (let v = 0; v < 6; v++) { let x = r() * TS, y = r() * TS, a = r() * TAU; const pts = [[x, y]], n = 260 + r() * 420 | 0;
+      for (let i = 0; i < n; i++) { a += (r() - .5) * .35; x += Math.cos(a) * 4; y += Math.sin(a) * 4; pts.push([x, y]); } V.push({ pts, w: 1.2 + r() * 2.6, a: .05 + r() * .06 }); } return V; })();
+  const drawVeins = (g, w, h, col, k) => { for (const v of veins) for (const dx of [-w, 0, w, 2 * w, -2 * w]) for (const dy of [-h, 0, h, 2 * h, -2 * h]) {
+      g.beginPath(); v.pts.forEach(([x, y], i) => i ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy)); g.strokeStyle = col(v.a); g.lineWidth = v.w * k; g.stroke(); } };
   const alb = canvasTex(TS, TS, (g, w, h) => { const r = rng(41); g.fillStyle = '#3a3a3d'; g.fillRect(0, 0, w, h);
-    blobs(g, w, h, r, 1400, 4, 22, r => r() < .5 ? 'rgba(52,52,56,.22)' : 'rgba(66,66,70,.18)');
-    for (let i = 0; i < 9000; i++) { const x = r() * w, y = r() * h, v = r(); g.fillStyle = v < .5 ? `rgba(92,92,98,${.25 + r() * .3})` : `rgba(28,28,30,${.2 + r() * .3})`; g.fillRect(x, y, 1 + r() * 1.6, 1 + r() * 1.6); }
-    grain(g, w, h, r, 10);
-  }, { repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
-  const rough = canvasTex(1024, 1024, (g, w, h) => { const r = rng(42); g.fillStyle = 'rgb(140,140,140)'; g.fillRect(0, 0, w, h);
-    blobs(g, w, h, r, 1200, 3, 12, r => { const v = 100 + r() * 90 | 0; return `rgba(${v},${v},${v},.15)`; });
-    grain(g, w, h, r, 30); }, { srgb: false, repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
-  const bump = canvasTex(1024, 1024, (g, w, h) => { const r = rng(43); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 500, 3, 18, r => r() < .5 ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.08)'); grain(g, w, h, r, 40); }, { srgb: false, repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
-  alb.anisotropy = 4;
-  const slate = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: alb, roughnessMap: rough, roughness: 1.0, bumpMap: bump, bumpScale: .25, envMapIntensity: .55, metalness: 0 }));
+    blobs(g, w, h, r, 220, 60, 300, r => r() < .5 ? 'rgba(46,46,50,.16)' : 'rgba(72,71,74,.13)');             // cloudy tone (+-3%)
+    drawVeins(g, w, h, a => `rgba(128,127,132,${a})`, 1); drawVeins(g, w, h, a => `rgba(160,159,164,${a * 1.4})`, .3);  // veining + its bright core
+    for (let i = 0; i < 42000; i++) { const x = r() * w, y = r() * h, rad = 1.1 + r() ** 2.5 * 3.2, v = r();      // speckle (+-4-6%)
+      g.fillStyle = v < .45 ? `rgba(78,78,84,${.35 + r() * .35})` : v < .9 ? `rgba(40,40,44,${.35 + r() * .35})` : `rgba(112,110,112,${.3 + r() * .3})`;
+      wrapDraw(g, w, h, x, y, rad, (X, Y) => { g.beginPath(); g.arc(X, Y, rad, 0, TAU); g.fill(); }); }
+    grain(g, w, h, r, 8);
+  }, { repeat: RP });
+  // roughness 0.55-0.75: honed patches and glossier veins, so the lights lay a soft, broken specular gradient on the stone
+  const rough = canvasTex(1024, 1024, (g, w, h) => { const r = rng(42); g.fillStyle = 'rgb(166,166,166)'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 260, 20, 120, r => { const v = 140 + r() * 52 | 0; return `rgba(${v},${v},${v},.35)`; });
+    g.save(); g.scale(.5, .5); drawVeins(g, 2 * w, 2 * h, a => `rgba(140,140,140,${a * 3})`, 1.5); g.restore();
+    grain(g, w, h, r, 14); }, { srgb: false, repeat: RP });
+  const bump = canvasTex(1024, 1024, (g, w, h) => { const r = rng(43); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 700, 2, 9, r => r() < .5 ? 'rgba(255,255,255,.10)' : 'rgba(0,0,0,.10)'); grain(g, w, h, r, 34); }, { srgb: false, repeat: RP });
+  alb.anisotropy = 8; rough.anisotropy = 8;
+  const slate = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: alb, roughnessMap: rough, roughness: 1.0, bumpMap: bump, bumpScale: .18, envMapIntensity: .95, metalness: 0 }));
   slate.rotation.x = -PI / 2; slate.receiveShadow = true; scene.add(slate);
   slateMaps = [alb, rough, bump];
 }
@@ -171,7 +182,7 @@ function hairMat(col, seed) {   // the stub's side: vertical hairline cracks run
   return m;
 }
 function capMat(col) {
-  const c = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), .25);   // a solid chalk cross-section in the stick's colour
+  const c = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), .1);   // a solid chalk cross-section in the stick's colour
   return new THREE.MeshStandardMaterial({ color: c, map: CAP_MAP, bumpMap: CAP_BUMP, bumpScale: .9, roughness: 1, envMapIntensity: .45, emissive: new THREE.Color(col).multiplyScalar(.04) });
 }
 // plane y = yc + a x + c z, plus a seeded fracture roughness shared by both sides of the cut
@@ -206,6 +217,13 @@ function cutCylinder(lo, hi) {
 
 // ---------- groups: the current station (debris, powder) and the intact sticks ----------
 const station = new THREE.Group(); scene.add(station);
+function makeTray() {   // slab joints between stations (periodic in PER, so the loop still matches)
+  const gapM = new THREE.MeshStandardMaterial({ color: '#0b0b0c', roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const bevM = new THREE.MeshStandardMaterial({ color: '#4a4a4f', roughness: .5, envMapIntensity: 1.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (let k = -3; k <= 2; k++) { const x0 = PER * (k + .5);
+    const gap = new THREE.Mesh(new THREE.PlaneGeometry(.009, 14), gapM); gap.rotation.x = -PI / 2; gap.position.set(x0, .0005, -2); gap.receiveShadow = true; station.add(gap);
+    for (const sd of [-1, 1]) { const g = new THREE.PlaneGeometry(.0035, 14); g.rotateX(-PI / 2); g.rotateZ(sd * .6);   // 2-3 mm chamfer, each side
+      const m = new THREE.Mesh(g, bevM); m.position.set(x0 + sd * .0062, .0006, -2); m.receiveShadow = true; station.add(m); } } }
 const STICKS = [];
 let AOTEX;
 function aoDisc(size, opacity) { const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: AOTEX, transparent: true, opacity, depthWrite: false })); m.rotation.x = -PI / 2; m.position.y = .0008; m.renderOrder = 1; return m; }
@@ -222,7 +240,8 @@ function makeSticks() {
     const ao = aoDisc(2 * SR * 1.4, .45); scene.add(ao);
     const stubG = cutCylinder({ flat: 0 }, { plane: P[0] }), stubBase = stubG.attributes.position.array.slice();
     const hair = hairMat(st.col, st.i);
-    const stub = new THREE.Mesh(stubG, [hair, cap]); stub.castShadow = stub.receiveShadow = true; stub.position.set(st.x, 0, st.z); station.add(stub);
+    const stubCap = new THREE.MeshStandardMaterial({ color: new THREE.Color(st.col).multiplyScalar(.9), map: CAP_MAP, bumpMap: CAP_BUMP, bumpScale: .9, roughness: 1, envMapIntensity: .35 });
+    const stub = new THREE.Mesh(stubG, [hair, stubCap]); stub.castShadow = stub.receiveShadow = true; stub.position.set(st.x, 0, st.z); station.add(stub);
     const stubAO = aoDisc(2 * SR * 1.4, .45); stubAO.position.set(st.x, .0008, st.z); station.add(stubAO);
     const pcs = EV.pieces.filter(p => p.st === st.i).map(p => {
       const lo = { plane: P[p.k] }, hi = p.k + 1 < P.length ? { plane: P[p.k + 1] } : { flat: SH };
@@ -245,13 +264,13 @@ function updateSticks(s, wrap, trayX, b) {
   for (const S of STICKS) {
     const st = S.st;
     // intact stick: this ring before its snap, or the next ring arriving on the tray
-    let tau = s, ox = 0, vis = s < st.snap && !wrap;
+    let tau = s, ox = 0, vis = s < st.snap + SPLIT && !wrap;
     if (wrap) { tau = s - EV.S; ox = trayX + PER; vis = true; }
     S.intact.visible = S.ao.visible = vis;
     if (vis) { S.intact.position.set(st.x + ox, 0, st.z); S.ao.position.set(st.x + ox, .0008, st.z);
       S.side.userData.u.uCrack.value = clamp((tau - st.crack) / 1.6) ** .75; }
     // stub: crushed under the stamp
-    const snapped = s >= st.snap, stubVis = snapped && s < EV.s_pay1 + .02;
+    const snapped = s >= st.snap + SPLIT, stubVis = snapped && s < EV.s_pay1 + .02;
     S.stub.visible = stubVis; S.stubAO.visible = snapped;
     S.stubAO.material.opacity = .45 * (1 - sm((s - EV.s_pay) / .2));
     if (stubVis) {
@@ -260,16 +279,16 @@ function updateSticks(s, wrap, trayX, b) {
       const grow = 1 + .05 * press + .2 * sm(payE), bulge = (.05 + .08 * payE) * Math.min(1, press * 3), ch = .018 + .03 * press, cw = .06 + .16 * press;
       for (let i = 0; i < P.length; i += 3) { let x = B[i], y = B[i + 1], z = B[i + 2]; const an = Math.atan2(z, x), n = .5 + .5 * Math.sin(an * 5 + st.i) * Math.cos(an * 11 + 2 * st.i) ;   // angle-only: stacked rings never fold
         let k = grow;
-        if (y > lim) { const over = (y - lim) / Math.max(.05, st.stub_top); y = lim - (.002 + n * .005) * clamp(over * 8); k *= 1 + (cw + .08) * (.55 + .45 * n); }
+        if (y > lim) { const over = (y - lim) / Math.max(.05, st.stub_top); y = lim - (.002 + n * .003) * clamp(over * 8); k *= 1 + Math.min(.1, (cw + .08) * (.55 + .45 * n)); }
         else { const yl = clamp(y / Math.max(.02, lim)); k *= 1 + bulge * Math.sin(PI * yl);
-          const w = clamp((y - (lim - ch)) / ch); if (w > 0 && press > 0) k *= 1 + cw * w ** 1.5 * (.55 + .45 * n); }
+          const w = clamp((y - (lim - ch)) / ch); if (w > 0 && press > 0) k *= 1 + Math.min(.1, cw * w ** 1.5 * (.55 + .45 * n)); }
         P[i] = x * k; P[i + 1] = y; P[i + 2] = z * k; }
       S.hair.userData.u.uTop.value = lim; S.hair.userData.u.uHair.value = clamp((s - HAIR_S) / .5);
       S.stubG.attributes.position.needsUpdate = true; S.stubG.computeVertexNormals();
     }
     for (const { p, m, ao } of S.pcs) {
-      const t = s - p.t0; m.visible = ao.visible = t >= 0; ao.visible = false;
-      if (t < 0) continue;
+      const t = s - p.t0, on = s >= p.t0 + SPLIT; m.visible = on; ao.visible = false;   // same test as the intact stick: one or the other, never both
+      if (!on) continue;
       const q = pieceState(p, t);
       _ax.set(p.d[1], 0, -p.d[0]).normalize(); _q.setFromAxisAngle(_ax, q.a); _q2.setFromAxisAngle(UP, p.roll * clamp((t - p.t1) / (p.fl + .2)) * .3); _q.premultiply(_q2);
       m.position.set(q.x, q.y, q.z); m.quaternion.copy(_q);
@@ -311,9 +330,12 @@ function updateCrumbs(s, b) {
 // ---------- chalk dust: motes (points) + a few big soft puffs ----------
 let MOTES = [], moteGeo, puffGeo, PUFFS = [];
 function pointsMat(soft) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 1 }, fogColor: { value: new THREE.Color('#26272b') } },
-    vertexShader: `attribute float aS; attribute float aA; attribute vec3 aC; varying float vA; varying vec3 vC; uniform float uScale;
-      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, aS * uScale / -mv.z); vA = aA * min(1.0, aS * uScale / -mv.z / 1.5); vC = aC; }`,
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 1 }, uMax: { value: soft ? 60 : 6 }, uCut: { value: 0 }, fogColor: { value: new THREE.Color('#26272b') } },
+    vertexShader: `attribute float aS; attribute float aA; attribute vec3 aC; varying float vA; varying vec3 vC; uniform float uScale, uMax, uCut;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; float ps = aS * uScale / -mv.z;
+        gl_PointSize = clamp(ps, 1.5, uMax); vA = aA * min(1.0, ps / 1.5);
+        float sy = gl_Position.y / gl_Position.w; vA *= 1.0 - uCut * (1.0 - smoothstep(-0.56, -0.50, sy));   // clear of the bottom 22% (Shorts UI)
+        vC = aC; }`,
     fragmentShader: `varying float vA; varying vec3 vC;
       void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = vA * ${soft ? '(1.0 - smoothstep(0.0, 1.0, d)) * (1.0 - smoothstep(0.0, 1.0, d))' : 'smoothstep(1.0, 0.45, d)'}; if (a < 0.003) discard; gl_FragColor = vec4(vC, a);
       #include <tonemapping_fragment>
@@ -325,27 +347,32 @@ function makeDust() {
   for (const b of EV.bursts) { const r = rng(seed++ * 977), base = Math.atan2(b.d[1], b.d[0]), col = new THREE.Color(b.c);
     for (let j = 0; j < b.n; j++) { const a = base + (r() - .5) * 2 * b.spread * (.3 + .7 * r()), sp = b.spd * (.25 + .95 * r() ** 1.4), k = 2.2 + 2.5 * r();
       MOTES.push({ t0: b.t0 + r() * (b.big ? .025 : .06), x: b.p[0] + (r() - .5) * .02, y: b.p[1] + (r() - .5) * .02, z: b.p[2] + (r() - .5) * .02, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: b.up * (r() - .2) * 2,
-        k, g: .55 + r() * .5, s: (b.big ? .0075 : .0035) + r() ** 2 * (b.big ? .016 : .009), life: b.life * (.6 + .6 * r()), ph: r() * TAU, wa: .015 + r() * .03, c: col.clone().lerp(new THREE.Color('#ffffff'), (b.big ? .02 : .05) + .12 * r()).multiplyScalar(b.big ? .95 : .85), big: !!b.big }); }
-    if (b.big) for (let j = 0; j < 2; j++) PUFFS.push({ t0: b.t0 + j * .04, x: b.p[0], z: b.p[2], dx: b.d[0], dz: b.d[1], c: col.clone().lerp(new THREE.Color('#fff'), .15).multiplyScalar(.8), sz: .22 + j * .12 + r() * .08, far: .12 + j * .14 }); }
+        k, g: .55 + r() * .5, s: (b.big ? .0075 : .0035) + r() ** 2 * (b.big ? .016 : .009), life: b.life * (.6 + .6 * r()), ph: r() * TAU, wa: .015 + r() * .03, c: col.clone().lerp(new THREE.Color('#ffffff'), .03 + .06 * r()).multiplyScalar(.8), ca: col.clone().lerp(new THREE.Color('#ffffff'), .3 + .16 * r()), big: !!b.big }); }
+    if (b.big) for (let j = 0; j < 2; j++) PUFFS.push({ t0: b.t0 + j * .04, x: b.p[0], z: b.p[2], dx: b.d[0], dz: b.d[1], c: col.clone().lerp(new THREE.Color('#fff'), .06).multiplyScalar(.75), sz: .14 + j * .07 + r() * .05, far: .08 + j * .08 }); }
   const mk = (n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); return g; };
   moteGeo = mk(MOTES.length); puffGeo = mk(PUFFS.length);
   MOTES.forEach((m, i) => moteGeo.attributes.aC.array.set([m.c.r, m.c.g, m.c.b], i * 3)); PUFFS.forEach((m, i) => puffGeo.attributes.aC.array.set([m.c.r, m.c.g, m.c.b], i * 3));
   const pm = new THREE.Points(moteGeo, pointsMat(false)), pp = new THREE.Points(puffGeo, pointsMat(true)); pm.frustumCulled = pp.frustumCulled = false; pm.renderOrder = 3; pp.renderOrder = 4;
   station.add(pm, pp); scene.userData.pts = [pm, pp];
 }
-function updateDust(s, b) {
-  const P = moteGeo.attributes.position.array, S = moteGeo.attributes.aS.array, A = moteGeo.attributes.aA.array;
+function updateDust(s, b, t) {
+  const cut = t >= 11.6 ? 1 : sm((t - 11.45) / .15), settle = sm((t - T_PAY) / .8);
+  scene.userData.pts.forEach(p => p.material.uniforms.uCut.value = cut);
+  const P = moteGeo.attributes.position.array, S = moteGeo.attributes.aS.array, A = moteGeo.attributes.aA.array, CC = moteGeo.attributes.aC.array;
   MOTES.forEach((m, i) => { const tau = s - m.t0; if (tau < 0 || tau > m.life) { A[i] = 0; return; }
     const e = (1 - Math.exp(-m.k * tau)) / m.k, wob = m.wa * (1 - Math.exp(-tau * 1.5));
     let x = m.x + m.vx * e + wob * Math.sin(tau * 2.1 + m.ph), z = m.z + m.vz * e + wob * Math.cos(tau * 1.7 + m.ph * 1.3);
-    let y = m.y + (m.vy + m.g / m.k) * e - m.g * tau / m.k; const fl = m.s * .4 + .002; const landed = y <= fl; y = Math.max(fl, y);
+    let y = m.y + (m.vy + m.g / m.k) * e - m.g * tau / m.k; const fl = m.s * .4 + .002;
+    if (m.big) y = lerp(y, fl, settle);                      // heavy payoff dust: down on the slate within 0.8 s
+    const landed = y <= fl + .001; y = Math.max(fl, y);
+    const cc = landed ? m.c : m.ca; CC[i * 3] = cc.r; CC[i * 3 + 1] = cc.g; CC[i * 3 + 2] = cc.b;   // airborne powder reads lighter, settled powder takes the stick tint
     const r = Math.hypot(x, z); if (r < RST + .004 && s < EV.s_lift0 + .05 && y > b - .004) { A[i] = 0; return; }   // inside the steel: gone (never a layer pressed against the face)
     P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; S[i] = m.s;
-    A[i] = clamp(tau / .05) * (1 - sm((tau - m.life * .3) / (m.life * .7))) * (landed ? (m.big ? .6 : .3) : (m.big ? 1 : .9)); });
-  moteGeo.attributes.position.needsUpdate = moteGeo.attributes.aS.needsUpdate = moteGeo.attributes.aA.needsUpdate = true;
+    A[i] = clamp(tau / .05) * (1 - sm((tau - m.life * .3) / (m.life * .7))) * (landed ? (m.big ? .45 : .3) : (m.big ? .95 : .9)); });
+  moteGeo.attributes.position.needsUpdate = moteGeo.attributes.aS.needsUpdate = moteGeo.attributes.aA.needsUpdate = moteGeo.attributes.aC.needsUpdate = true;
   const Q = puffGeo.attributes.position.array, QS = puffGeo.attributes.aS.array, QA = puffGeo.attributes.aA.array;
   PUFFS.forEach((p, i) => { const tau = s - p.t0; if (tau < 0 || tau > 2.6) { QA[i] = 0; return; } const e = 1 - Math.exp(-tau * 5.5);
-    Q[i * 3] = p.x + p.dx * p.far * e; Q[i * 3 + 1] = .035 + .06 * e; Q[i * 3 + 2] = p.z + p.dz * p.far * e; QS[i] = p.sz * (.45 + .9 * e); QA[i] = .3 * clamp(tau / .06) * (1 - sm(tau / 2.4)); });
+    Q[i * 3] = p.x + p.dx * p.far * e; Q[i * 3 + 1] = .02 + .02 * e; Q[i * 3 + 2] = p.z + p.dz * p.far * e; QS[i] = p.sz * (.45 + .6 * e); QA[i] = .26 * clamp(tau / .06) * (1 - sm(tau / 1.6)); });
   puffGeo.attributes.position.needsUpdate = puffGeo.attributes.aS.needsUpdate = puffGeo.attributes.aA.needsUpdate = true;
 }
 
@@ -380,9 +407,9 @@ function makePowder() {
   // heightfield weights (per vertex)
   const N = 250, geo = new THREE.PlaneGeometry(2 * PE, 2 * PE, N, N); geo.rotateX(-PI / 2);
   const pos = geo.attributes.position, n = pos.count;
-  const Mg = new Float32Array(n), own = new Uint8Array(n), Wh = new Float32Array(n), Wp = new Float32Array(n), Wt = new Float32Array(n), Wd = new Float32Array(n), Rr = new Float32Array(n);
+  const Nz = new Float32Array(n), Mg = new Float32Array(n), own = new Uint8Array(n), Wh = new Float32Array(n), Wp = new Float32Array(n), Wt = new Float32Array(n), Wd = new Float32Array(n), Rr = new Float32Array(n);
   for (let i = 0; i < n; i++) { const x = pos.getX(i), z = pos.getZ(i), k = ownerOf(x, z), [rho, tg] = loc(k, x, z), n1 = crumb(x, z, k * 3 + 1);
-    own[i] = k; Rr[i] = Math.hypot(x, z);
+    own[i] = k; Rr[i] = Math.hypot(x, z); Nz[i] = .6 * vnoise(x, z, 55, 91) + .4 * vnoise(x, z, 140, 92);
     const dh = Math.hypot(x - ST[k].x, z - ST[k].z); Wh[i] = Math.exp(-((dh / (.09 + .01 * n1)) ** 2)); Mg[i] = 1 - dh / .16 + .09 * n1;
     Wp[i] = rho > .08 ? clamp(.5 + petalD(rho, tg, n1) / .01) : 0; Wt[i] = rho > .08 ? clamp(.5 + ridgeT(rho, tg, n1) / .03) : 0; Wd[i] = apron(rho, tg); }
   const grainT = canvasTex(1024, 1024, (g, w, h) => { const r = rng(62); g.fillStyle = '#ececec'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 900, 1, 5, r => r() < .5 ? 'rgba(255,255,255,.7)' : 'rgba(196,196,196,.45)'); grain(g, w, h, r, 26); }, { repeat: [5, 5] });
@@ -395,7 +422,10 @@ function makePowder() {
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U_);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vXZ; uniform sampler2D uMask; uniform float uG[8]; uniform vec3 uCol[8]; uniform float uPay, uRidge, uDust, uPress, uB;`).replace('#include <map_fragment>', `#include <map_fragment>
+      varying vec2 vXZ; uniform sampler2D uMask; uniform float uG[8]; uniform vec3 uCol[8]; uniform float uPay, uRidge, uDust, uPress, uB;
+      float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float vn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }`).replace('#include <map_fragment>', `#include <map_fragment>
       float rr = length(vXZ), ang = atan(vXZ.y, vXZ.x);
       int k = int(mod(floor((ang - ${f(th0)}) / ${f(PI / 4)} + 0.5) + 16.0, 8.0));
       vec4 M = texture2D(uMask, vXZ / ${f(2 * PE)} + 0.5);
@@ -407,13 +437,20 @@ function makePowder() {
       float ext = ${f(RST + .004)} + 0.012 * gk + 0.17 * uRidge + (0.004 + 0.018 * uRidge) * nz;
       float cR = (gk > 0.001 || uRidge > 0.0) ? min((M.b - 0.5) * 0.016, min(rr - ${f(RST - .012)}, ext - rr)) : -1.0;
       float cD = (M.a > 0.0 && uDust > 0.001) ? (M.a - 1.0 + 0.6 * uDust) * 0.02 : -1.0;
-      float cov = max(max(cH, cP), max(cR, cD));
+      float cov0 = max(max(cH, cP), max(cR, cD));
+      // two octaves of grain noise (2-4 mm and ~1.4 mm) dither the coverage: the edge breaks into powder grains, not slivers
+      float gn = 0.62 * vn2(vXZ * 260.0) + 0.38 * vn2(vXZ * 700.0 + 17.0);
+      float cov = cov0 + (gn - 0.56) * 0.0065;
       float aa = clamp(cov / max(fwidth(cov), 1e-5) + 0.5, 0.0, 1.0);   // a 1 px edge, also at grazing angles
       { vec3 fnv = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))); float nv = abs(dot(fnv, normalize(vViewPosition)));
         aa *= smoothstep(0.04, 0.14, nv); }                                      // walls seen edge-on fade instead of fraying
       if (aa <= 0.0) discard;
       diffuseColor.a = aa;
-      diffuseColor.rgb *= uCol[k];
+      // colour-matched edge: the last few mm of every heap, lip and petal are the stick colour at 85% (never brighter),
+      // and the loose dust apron is a deeper tint of the stick colour
+      float edgeK = mix(0.85, 1.0, smoothstep(0.0, 0.012, cov));
+      float isDust = step(max(max(cH, cP), cR), cD);
+      diffuseColor.rgb *= uCol[k] * edgeK * mix(1.0, 0.8, isDust);
       // the stamp's shadow while it is low, a dark AO line just inside the pressed rim, a darker pressed edge on each petal
       diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.4, uB)) * (1.0 - smoothstep(${f(RST - .06)}, ${f(RST + .05)}, rr));
       float rimAO = smoothstep(${f(RST - .016)}, ${f(RST - .006)}, rr) * (1.0 - smoothstep(${f(RST - .003)}, ${f(RST + .002)}, rr)) * uPress * step(0.0, cP);
@@ -426,23 +463,25 @@ function makePowder() {
         normal = normalize(normal - inside * 0.32 * ringD * rdv); }`); };
   mat.customProgramCacheKey = () => 'powder2';
   const mesh = new THREE.Mesh(geo, mat); mesh.position.y = .0012; mesh.receiveShadow = true; station.add(mesh);
-  PW = { geo, Mg, own, Wh, Wp, Wt, Wd, Rr, U: U_, n };
+  PW = { geo, Mg, own, Wh, Wp, Wt, Wd, Rr, Nz, U: U_, n };
 }
 function updatePowder(s, bh) {
-  const { geo, Mg, own, Wh, Wp, Wt, Wd, Rr, U, n } = PW, P = geo.attributes.position.array;
+  const { geo, Mg, own, Wh, Wp, Wt, Wd, Rr, Nz, U, n } = PW, P = geo.attributes.position.array;
+  const smax = (a, b) => { const k = Math.min(.014, 1.5 * Math.max(a, b)); if (k <= 1e-6) return Math.max(a, b); const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.max(a, b) + h * h * k * .25; };
   const gPay = sm((s - EV.s_pay) / .16), uR = s < EV.s_pay ? 0 : 1 - (1 - clamp((s - EV.s_pay) / (EV.s_pay1 - EV.s_pay))) ** 2.6, gD = sm((s - EV.s_pay - .03) / 1.0);
   const g = EV.sticks.map(st => s < st.crush0 ? 0 : clamp((st.stub_top - bh) / (st.stub_top - BOT)) ** .8);
   U.uPay.value = gPay; U.uRidge.value = uR; U.uDust.value = gD; U.uPress.value = gPay; for (let k = 0; k < 8; k++) U.uG.value[k] = g[k];
   const lim = bh - .0012;
   for (let i = 0; i < n; i++) { const k = own[i], gi = g[k], rr = Rr[i];
     const hk = .25 + .67 * Math.min(1, gi * 1.4), edge = gi > 0 ? sm((Mg[i] - 1 + hk) / .1) : 0;
-    let hIn = Math.max(Wh[i] * .05 * Math.min(1, gi * 1.6) * edge, Wp[i] * .0106 * gPay);
+    let hIn = Math.max(Wh[i] * .05 * Math.min(1, gi * 1.6) * edge * (1 + .18 * Nz[i]), Wp[i] * .0106 * gPay);
     if (rr < RST + .01) hIn = Math.min(hIn, lim);
     // squeeze-out: a raised lip that rises at the rim and runs .12-.17 out across the slate
     const lip = uR > 0 ? .05 * uR * sm((rr - RST + .006) / .022) * Math.exp(-((Math.max(0, rr - RST - .02) / (.025 + .075 * uR)) ** 1.6)) : 0;
-    let hOut = rr > RST - .008 ? Wt[i] * Math.max(.006 * gi * Math.exp(-(((rr - RST - .012) / .02) ** 2)), lip) : 0;
+    let hOut = rr > RST - .008 ? Wt[i] * Math.max(.006 * gi * Math.exp(-(((rr - RST - .012) / .02) ** 2)), lip * (1 + .3 * Nz[i])) : 0;
     if (rr < RST + .002) hOut = Math.min(hOut, lim);
-    P[i * 3 + 1] = Math.max(hIn, hOut) + Wd[i] * .0018 * gD; }
+    let hh = smax(hIn, hOut); if (rr < RST + .002) hh = Math.min(hh, lim);
+    P[i * 3 + 1] = hh + Wd[i] * .0018 * gD; }
   geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
 }
 
@@ -459,7 +498,7 @@ function render(t) {
   if (KEY.shadow.mapSize.x !== sz) { KEY.shadow.mapSize.set(sz, sz); if (KEY.shadow.map) { KEY.shadow.map.dispose(); KEY.shadow.map = null; } }
   stamp.position.set(0, b, 0);
   stampAO.material.opacity = .62 * (1 - sm((b - .02) / .5)); stampAO.visible = b < .55;
-  updateSticks(s, wrap, trayX, b); updateCrumbs(s, b); updateDust(s, b); updatePowder(s, bh); PW.U.uB.value = b;
+  updateSticks(s, wrap, trayX, b); updateCrumbs(s, b); updateDust(s, b, t); updatePowder(s, bh); PW.U.uB.value = b;
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
   // gentle lens vignette (same every frame)
@@ -473,7 +512,8 @@ window.render = render;
 window.ready = (async () => {
   EV = await (await fetch('events.json')).json(); G = EV.G; SH = EV.SH; SR = EV.SR; RST = EV.RST; PER = EV.PER; BOT = EV.BOT;
   const gr = EV.sfx.filter(e => e.k === 'grind'); if (gr.length >= 3) HAIR_S = gr[2].s;
-  setupLook(); chalkTextures(); makeStamp(); makeSticks(); makeCrumbs(); makeDust(); makePowder(); makeVignette();
+  SPLIT = 1 / EV.fps; T_PAY = (EV.sfx.find(e => e.k === 'payoff') || { t: 99 }).t;
+  setupLook(); chalkTextures(); makeStamp(); makeSticks(); makeTray(); makeCrumbs(); makeDust(); makePowder(); makeVignette();
   stampAO = aoDisc(RST * 2.9, .6); station.add(stampAO); stampAO.position.y = .0007;
   render(0); window.DURATION = EV.duration;
 })();

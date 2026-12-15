@@ -36,16 +36,16 @@ The payoff is the press into powder and the rosette reveal (beats 4 and 5).
 ## Beat sheet (real time)
 | t (s) | beat | camera |
 |---|---|---|
-| 0.00 | frame 1: the stamp already rests on the eight tops. Hairline cracks are crawling round the coral and peach sticks along the line where they will split. A soft press groan and crazing ticks play | A: low 8°, fov 20, 6% push-in |
-| 0.90, 1.58, 2.30, 3.06, 3.67, 4.38, 5.16, 5.76 | the sticks snap one at a time, clockwise from the front-left. Each splits along its own slanted cut into 2 or 3 pieces (pieces 1, 2, 4, 6 and 8). The upper pieces slide off the cut, tip outward, land on an edge and fall flat clear of the stamp's rim. Crumbs and a small dust puff come off each break | A |
+| 0.00 | frame 1: the stamp already rests on the eight tops. Hairline cracks are crawling round the coral and peach sticks along the line where they will split. A soft press groan and crazing ticks play | A: low 8°, fov 21.5, ring base at 71-72% of frame height |
+| 0.90, 1.58, 2.30, 3.06, 3.67, 4.38, 5.16, 5.76 | the sticks snap one at a time, clockwise from the front-left. Each splits along its own slanted cut into 2 or 3 parts (sticks 1, 2, 4 and 6 lose two pieces, the others one). The cracked stick stays on screen until the frame where the pieces are already apart. The upper pieces slide off the cut, tip outward, land on an edge and fall flat clear of the stamp's rim, behind or beside it (none in front of the payoff shot, none cut by its edges). Crumbs and a small dust puff come off each break | A |
 | 6.0-10.55 | the stamp glides down and bites each stub in turn (6.8-7.6 s). It grinds the stubs into heaps of powder, with crumbs and puffs of the matching colour | A, tilts down with the stamp; cut to C at 9.8 s |
-| 10.55-11.17 | the stamp pauses: the breath | C: low macro 13°, fov 18 |
-| **11.17** | **PAYOFF**: the final press in 0.35x slow motion. Eight powder jets, 3-frame micro-shake | C |
-| 11.7-13.3 | the dust settles; sifting sound | C |
+| 10.55-11.17 | the stamp pauses: the breath | C: low macro 12.5-13.5°, fov 14.2, slate contact at 65% |
+| **11.17** | **PAYOFF**: the final press in 0.35x slow motion. Eight low fans of fine powder (motes 6 px or less) and the squeeze-out lip, 3-frame micro-shake | C |
+| 11.7-13.3 | the dust is down on the slate by 11.97 s; a soft, decaying sift | C |
 | 13.34-14.6 | the stamp lifts and reveals the pressed rosette | C → B |
 | 13.5-15.2 | the camera rises to the high angle | → B: 62°, fov 22, 7° orbit |
 | 15.2-17.2 | hold on the rosette: eight petals with machining rings, the fallen pieces around them like a frame, a few late crumb ticks | B |
-| 17.24-18.54 | the tray slides one station left: the rosette leaves, a fresh ring arrives. Soft stone glide, panned right to left | B |
+| 16.09-17.94 | the tray slides one station left (soft start and stop, quick middle): the rosette leaves, a fresh ring arrives, and the slab joint passes through. The camera pulls back up to 30% mid-slide, so both stations share the frame. Soft stone glide, panned right to left | B |
 | 17.6-19.15 | the camera comes back down to A while the stamp lowers. Steel touches the eight tops at 19.15 s | B → A |
 | 20.05 | = frame 1 | A |
 
@@ -55,8 +55,9 @@ The payoff is the press into powder and the rosette reveal (beats 4 and 5).
 - **Crazing:** ticks at 600 Hz-4 kHz whose rate rises toward each snap.
 - **Landings:** each piece gets two dull knocks (edge, then flat): partials at half gain, low-passed at 2.5 kHz, plus body and grit. Every crumb gets a tiny tick; the payoff's crumb rain is at -7 dB and low-passed at 2 kHz.
 - **Crumble:** granular crumble under the stamp (low-passed at 5 kHz) with a soft low grind.
-- **Press groan:** stick-slip friction pulses (band-passed noise at 250-500 Hz) over a very faint 200-240 Hz glide, high-passed at 120 Hz in creak() itself. Every creak (including the lift) is placed with put_creak, so the part under 150 Hz is centred. The lift creak sits 9 dB lower.
-- **Stamp and tray:** a soft "thup" as the stamp releases, a steel-on-chalk contact cluster, and the tray glide.
+- **Press groan:** noise only, no sine. Stick-slip friction pulses (band-passed noise at 250-500 Hz, about 13 per second, 15 ms decay) over a groan bed of band-passed noise at 180-340 Hz whose centre wanders from 200 to 240 Hz, 12 dB under the pulses. It is high-passed at 120 Hz in creak() itself. Every creak (including the lift) is placed with put_creak, so the part under 150 Hz is centred. The lift creak sits 9 dB lower.
+- **Stamp and tray:** a soft "thup" as the stamp releases, a steel-on-chalk contact cluster (noise body, no 260 Hz pitch), and the tray glide, whose envelope follows the tray's speed.
+- **Settled hold:** a sparse sift (45 grains/s, 3 dB down) that decays to about 0.3 by mid-hold.
 - **Room tone:** periodic studio air, brown noise (with a 160 Hz high-pass, so no rumble) at -58 dBFS plus a 3 kHz layer at -70 dBFS, identical at the start and the end.
 - **Panning:** everything is placed binaurally from its on-screen position.
 
@@ -64,14 +65,15 @@ The payoff is the press into powder and the rosette reveal (beats 4 and 5).
 
 | measure | value |
 |---|---|
-| integrated loudness | -15.2 LUFS |
-| true peak | -2.7 dBTP |
-| centroid | 1450 Hz |
-| L/R correlation | 0.44 |
-| mono loss | -1.4 dB |
+| integrated loudness | -15.5 LUFS |
+| true peak | -2.8 dBTP |
+| centroid | 1485 Hz |
+| L/R correlation | 0.49 |
+| mono loss | -1.3 dB |
 | loudest moment | 11.22 s (the payoff) |
-| edge levels | -38.4 / -39.1 dB |
-| LRA | 4.6 LU |
+| edge levels | -42.3 / -42.0 dB |
+| LRA | 9.4 LU |
+| creak tonality (peak/median, 100-600 Hz, Welch) | 4.5 dB (0-0.6 s), 5.0 dB (18-20 s); was 26 and 18 |
 
 ## Why it is satisfying
 - The breaks come one at a time, clockwise, about 0.7 s apart, and each crack is visible before it opens.
@@ -117,3 +119,42 @@ Clearly stylized CG. The "altered or synthetic content" box is optional, but tic
   - Payoff: the bright grit layer lasts 0.3 s with a (1-u)^3 envelope and a 3.8 kHz low-pass. The long layer is low-passed at 1.9 kHz, the puff at 1.7 kHz, and the whole payoff at 7.5 kHz.
   - The payoff is 6 dB lower in the pre-master, so master.sh's limiter no longer pumps its tail up. It is still the loudest moment.
   - The final tanh drive is 1.02.
+
+## Round 4 changes (final fix pass)
+- **Creak drone removed (sound.py creak()).** The 200-240 Hz sine glide is gone. The groan is now noise only: band-passed noise at 180-340 Hz with a centre that wanders 200 to 240 Hz, 12 dB under denser stick-slip pulses. The contact's 260 Hz sine body is now a noise body too.
+  - Verified with a Welch spectrum of build/audio.wav. Tonal peak/median in 100-600 Hz is 4.5 dB in 0-0.6 s and 5.0 dB in 18-20 s (was 26 and 18). The 170-250 Hz band is 8 dB under the total at the loop start.
+  - The only peak left above 10 dB is 334 Hz at 2-3 s. It is the snap and landing body transients, not a sustained tone.
+- **Payoff powder (short.html makePowder/updatePowder).**
+  - Coverage is dithered with two octaves of grain noise (about 3.8 mm and 1.4 mm), so the edges break into grains.
+  - The last 12 mm of coverage is the stick colour at 85% (never brighter), and the dust apron is the stick colour at 80%. The white sliver fringe is gone.
+  - The heap and lip heights carry crumbly noise and are joined with a smooth max, so there is no fold seam.
+- **Stub tops.** The top crumb ring and collar are clamped to 1.1x radius, and the stub cap is the stick colour at 90% with no white. The cupcake-liner rims are gone.
+- **Motes.**
+  - Point size is clamped to 6 px or less. The payoff dust lerps onto the slate within 0.8 s of 11.17 s.
+  - From 11.6 s the vertex shader hides any mote or puff below 78% of frame height (it fades over 11.45-11.6 s).
+  - Airborne powder is a lighter pastel and settled powder takes the darker stick tint, so the fans read without bokeh discs.
+  - Payoff jets: speed 2.6, lift 0.04, 1.6x the motes. Puffs are smaller, lower and fainter.
+- **Slate.**
+  - It is a 2-unit tile (equal to the station spacing, so the slide stays loop-safe) with cloudy tone, phone-visible mineral speckle (±4-6%) and wrapped quartz veining.
+  - A roughness map in the 0.55-0.75 range, with glossier veins, and a low back sheen card in the environment give a soft specular gradient.
+  - Bevelled slab joints (a 9 mm dark gap with 3.5 mm chamfers) travel with the station, so the tray is visible during the slide.
+- **Composition.**
+  - Shot A look-at is raised 0.19, which puts the ring base at 71-72% of frame height.
+  - Shot C is now fov 14.2 (was 12.5), look-at y 0.22, tx 0.03. The contact is at 65% and the rim spans x 0.13-0.83.
+  - plan.py now checks rest poses against three shot C cameras (x 0.07-0.85). Pieces in shot C span x 0.08-0.82, so none is cut and none sits in the right 14%. The collision re-solve also keeps the whole front sector clear.
+  - To make room, stick 8 now splits into two parts instead of three (12 pieces). Throws reach up to 4.0 units/s (was 3.3).
+  - The glassy blue piece came from the payoff puffs drawn over it and a 25% white fracture cap. The puffs are smaller and lower, and the caps are now 10% white.
+- **Snap pop.** The cracked intact stick stays until one frame after the snap. Pieces and stub appear on that frame with the same comparison, already apart. Checked at 0.8833, 0.9 and 0.9167.
+- **Settled hold.** sift_long is 3 dB down (the -7 dB asked for made the hold 16 dB under the beats), with 45 grains/s instead of 110 and a decay to about 0.3 by mid-hold. The hold median is -33.6 dBFS against -20.1 for the snaps. LRA went from 4.6 to 9.4.
+- **Reset.**
+  - The tray eases with sm(sm(u)), so the mid-slide passes quickly. The slide sound follows that speed.
+  - The camera's return starts 0.3 s earlier, with a pull-back of up to 30% mid-slide. At 17.1 s the rosette and the new ring share the frame, with the slab joint between them.
+- **Bench** (load average about 10, another render running), encode ms at 0.3 / 8.6 / 11.25 / 15.4 s:
+
+  | short | 0.3 | 8.6 | 11.25 | 15.4 |
+  |---|---|---|---|---|
+  | short-07 | 4511 | 5148 | 5436 | 4276 |
+  | short-02 | 5235 | 5696 | 5733 | 5567 |
+
+  short-07 is at or below the reference on the same load.
+- **Loop:** snap SSIM between frame 0 and 20.033 s is 0.994.

@@ -138,20 +138,26 @@ def puff(dur=1.1):
     return (lp(bp(noise(n), 250, 2200, 2), 1700) * e * .6).astype(np.float32)
 
 def creak(dur, amp=1.0, load=None):
-    """soft press groan: stick-slip friction pulses (band-passed noise, 250-500 Hz) over a very faint 150-190 Hz glide,
-    high-passed at 120 Hz (no sub-bass); load(t) (0..1) shapes it so it follows the action."""
+    """soft press groan, noise only (no sine glide, so no hum): stick-slip friction pulses (band-passed noise,
+    250-500 Hz, ~13/s, 15 ms decay) over a groan bed of band-passed noise 180-340 Hz whose centre wanders slowly
+    200 -> 240 Hz (two overlapping bands crossfaded), ~12 dB under the pulses. High-passed at 120 Hz (no sub-bass);
+    load(t) (0..1) shapes it so it follows the action."""
     n = secs(dur); t = t_axis(n); u = t / dur
-    f = 200 + 40 * u + 5 * np.sin(2 * np.pi * .5 * t); ph = 2 * np.pi * np.cumsum(f) / SR
-    glide = (np.sin(ph) + .4 * np.sin(2 * ph)).astype(np.float32) * .05
     pulses = np.zeros(n, np.float32); k = 0.0
     while k < dur:
-        k += rng.exponential(1 / 9); i = int(k * SR)
-        if i >= n - secs(.03): break
-        m = secs(.025); fc = U(250, 500)
-        pulses[i:i + m] += (bp(noise(m), fc * .75, fc * 1.3, 2) * np.exp(-t_axis(m) / .006) * U(.4, 1.0)).astype(np.float32)
-    x = lp(glide + pulses, 900) * np.minimum(1, t / .3) * np.minimum(1, (dur - t) / .12)
+        k += rng.exponential(1 / 13); i = int(k * SR)
+        if i >= n - secs(.06): break
+        m = secs(.06); fc = U(250, 500)
+        pulses[i:i + m] += (bp(noise(m), fc * .75, fc * 1.3, 2) * np.exp(-t_axis(m) / .015) * U(.4, 1.0)).astype(np.float32)
+    # wandering centre: low band 180-270, high band 230-340; the mix drifts low -> high with a slow random wobble
+    lo_b, hi_b = bp(noise(n), 180, 270, 2), bp(noise(n), 230, 340, 2)
+    w = np.clip(.25 + .5 * u + .2 * np.sin(2 * np.pi * .37 * t + U(0, 6)) * np.sin(2 * np.pi * .13 * t + U(0, 6)), 0, 1)
+    bed = np.sqrt(1 - w) * lo_b + np.sqrt(w) * hi_b
+    bed = bed * (.75 + .25 * np.sin(2 * np.pi * .6 * t + U(0, 6)))
+    pr = np.sqrt(np.mean(pulses ** 2)) + 1e-9; br = np.sqrt(np.mean(bed ** 2)) + 1e-9
+    x = lp(pulses + bed * (pr / br) * db(-12), 900) * np.minimum(1, t / .3) * np.minimum(1, (dur - t) / .12)
     if load is not None: x = x * load(t)
-    return (hp(x, 120) * .2 * amp).astype(np.float32)
+    return (hp(x, 120) * .4 * amp).astype(np.float32)
 def put_creak(make, t, gain, width=.25):
     """creak placed with its sub-150 Hz part in the centre (mono) and only the part above 150 Hz wide."""
     x = make(); place(mix, hp(lp(x, 150), 40, 2), t + PAD, 0.0, gain * .8)
@@ -169,13 +175,14 @@ def contact():
     n = secs(.15); x = np.zeros(n, np.float32)
     for k in range(8):
         m = modal(U(900, 1400), ROD[:2], .012, .12); add(m, click(.0008, 800, 4000, .08)); add(x, lp(m, 4500), U(0, .009))
-    add(x, body(260, .06, .3))
+    m = secs(.08); add(x, bp(noise(m), 200, 520, 2) * np.exp(-t_axis(m) / .016) * .4)   # noise-only body: no 260 Hz pitch
     return lp(x, 5500)
 
 def slide(dur):
     """the slate tray gliding one station: dark stone-on-stone glide, speed-shaped."""
     n = secs(dur); u = t_axis(n) / dur
-    sp = np.sin(np.pi * np.clip(u, 0, 1)) ** 1.3
+    uc = np.clip(u, 0, 1); v = uc * uc * (3 - 2 * uc)
+    sp = (36 * v * (1 - v) * uc * (1 - uc) / 2.25) ** 1.1          # the tray's speed (plan.py: sm(sm(u))), so the glide follows the picture
     x = (lp(bp(noise(n, 'pink'), 220, 1300, 2), 1600) * .5 + chalk_grit(dur, 60, .05, lambda v: np.sin(np.pi * v)) ) * sp
     return x.astype(np.float32)
 
@@ -225,10 +232,12 @@ def sift(dur):
 t_set = pay_t + .45
 t_sl = real_of(ev['s_slide0'])
 def sift_long(dur):
+    """the settled hold: sparse, quiet sifting that decays to ~0.25 by mid-hold, so the rosette hold is calm."""
     n = secs(dur); u = t_axis(n) / dur
-    g = chalk_grit(dur, 110, .05, lambda v: .55 + .45 * (1 - v) ** 1.5, 600, 2800)
-    hush = lp(bp(noise(n), 250, 2000, 2), 1600) * (.6 + .4 * np.exp(-u * 2.5)) * .03
-    return ((g + hush) * np.minimum(1, u * dur / .3) * np.minimum(1, (1 - u) * dur / .6)).astype(np.float32)
+    dec = lambda v: .22 + .78 * np.exp(-v * 3.2)         # ~0.3 of the start level by mid-hold
+    g = chalk_grit(dur, 45, .05, dec, 600, 2800)
+    hush = lp(bp(noise(n), 250, 2000, 2), 1600) * dec(u) * .03
+    return ((g + hush) * db(-3) * np.minimum(1, u * dur / .3) * np.minimum(1, (1 - u) * dur / .6)).astype(np.float32)
 put_wide(lambda: sift(1.6), t_set, 0, .02, 0, .8, .6)
 put_wide(lambda: sift_long(t_sl + .5 - (t_set + .4)), t_set + .4, 0, .02, 0, 1.0, .6)
 t_l0, t_l1 = real_of(ev['s_lift0']), real_of(ev['s_lift0'] + 1.3)
