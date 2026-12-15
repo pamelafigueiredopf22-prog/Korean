@@ -63,9 +63,9 @@ function setupLook() {
   Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 2, far: 16 }); key.shadow.bias = -.0003; key.shadow.normalBias = .008; key.shadow.radius = 3;
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#ffc08e', 2.0); rim.position.set(4.5, 3.0, -5.5); scene.add(rim, rim.target);
-  const fill = new THREE.DirectionalLight('#dfe6f5', .35); fill.position.set(3, 1.5, 6); scene.add(fill);
-  // a low, shadowless front fill (a bounce card at slate level): the gap under the stamp rim is never pure black
-  const under = new THREE.DirectionalLight('#f3ece4', .55); under.position.set(.8, .35, 6); scene.add(under);
+  // the front fill sits low (a bounce card at slate level, no shadow): it also lights the gap under the stamp rim,
+  // so the stubs and the squeeze-out are never pure black there (one light: no extra cost per pixel)
+  const fill = new THREE.DirectionalLight('#ebe8ee', .7); fill.position.set(1.6, .45, 6); scene.add(fill);
   KEY = key;
 
   // honed slate tray (#3A3A3C): soft cleft banding, mineral speckle, faint honing swirls; periodic tile of SLATE_TILE units

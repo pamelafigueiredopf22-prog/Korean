@@ -105,8 +105,8 @@ function setupLook() {
     const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5f574e'); gr.addColorStop(.45, '#6e655b'); gr.addColorStop(1, '#8c8174'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     const rg = g.createRadialGradient(w / 2, h * .66, 4, w / 2, h * .66, w * .42); rg.addColorStop(0, 'rgba(160,148,134,.55)'); rg.addColorStop(1, 'rgba(160,148,134,0)'); g.fillStyle = rg; g.fillRect(0, 0, w, h); }) }));
   BACK.position.y = 7; BACK.visible = false; scene.add(BACK);
-  // baked contact AO under the cushion
-  BLOB = (w, d, soft, op, col = '#2b2118') => { const tex = canvasTex(256, 256, (g, cw, ch) => { const pad = soft * cw; g.filter = `blur(${pad * .45}px)`; g.fillStyle = '#000'; g.beginPath(); g.roundRect(pad, pad, cw - pad * 2, ch - pad * 2, pad * .9); g.fill(); }, null, false);
+  // baked contact AO blobs (alphaMap reads the green channel: white rect = opaque, on an opaque black ground)
+  BLOB = (w, d, soft, op, col = '#2b2118') => { const tex = canvasTex(256, 256, (g, cw, ch) => { const pad = soft * cw; g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch); g.filter = `blur(${pad * .45}px)`; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(pad, pad, cw - pad * 2, ch - pad * 2, pad * .9); g.fill(); }, null, false);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: col, alphaMap: tex, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.rotation.x = -Math.PI / 2; m.position.y = .001; m.renderOrder = -1; return m; };
 }
@@ -213,7 +213,7 @@ void groom(vec2 p) {
   gK = clamp(.5 - .5 * al + streak * .05 * w + (coh - .6) * .06, 0.0, 1.0);
   gDust = (1.0 - clean) * (.84 + .16 * texture2D(uDustT, tuv).r);
   // analytic contact AO: roller line and brush pad
-  float ar = exp(-pow((p.y - uRC.y) / (.15 + 1.2 * uRL), 2.0)) * (1.0 - smoothstep(uRC.z - .05 + .15 * uRL, uRC.z + .12 + .5 * uRL, abs(p.x - uRC.x)));
+  float ar = exp(-pow((p.y - uRC.y - .1 * uRL) / (.15 + 1.6 * uRL), 2.0)) * (1.0 - smoothstep(uRC.z - .05 + .15 * uRL, uRC.z + .12 + .6 * uRL, abs(p.x - uRC.x)));   // broadens with lift; centre nudged camera-side so it shows past the roller
   vec2 bd = p - uBCt.xy; vec2 ax = vec2(cos(uBCt.z), sin(uBCt.z)); float lx = dot(bd, ax), lz = dot(bd, vec2(-ax.y, ax.x));
   float ab = (1.0 - smoothstep(.35, .63, abs(lx))) * (1.0 - smoothstep(.13, .32, abs(lz)));
   gAO = (1.0 - .5 * uRC.w * ar) * (1.0 - .6 * uBCt.w * ab);
@@ -589,7 +589,7 @@ function rollerPose(t) {
   if (mode === 1) { const x = .42, z = .55; return { mode, x, z, yc: hXZ(x, z) + .5, slope: 0, th: at(TR.th, t), on: false }; }
   const x = at(TR.x, t), z = at(TR.z, t), lift = at(TR.lift, t), th = at(TR.th, t);
   const xs = [-.45, -.22, 0, .22, .45].map(o => x + o), hs = xs.map(xx => hXZ(xx, z));
-  const slope = (hs[4] - hs[0]) / .9 * .45;
+  const slope = (hs[4] - hs[0]) / .9 * .45 * (1 - sm(lift / .2));   // airborne: the roll axis levels out instead of following the corner
   const sink = .032;
   const base = Math.max(...hs.map((hh, i) => hh - slope * (xs[i] - x)));
   return { mode, x, z, yc: base + RR - sink + lift, slope, th, lift, on: lift < sink, soft: .02 * (1 - clamp(lift / sink)) };
