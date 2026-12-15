@@ -21,8 +21,8 @@ ev = json.load(open(os.path.join(HERE, 'events.json')))
 FPS, DUR = ev['fps'], ev['duration']
 mix = Mix(DUR)
 BED_DB = 37
-BUBG = .09 
-MEDG = .1            # medallion double tack (beat events sit well under the payoff)
+BUBG = .065   # round 4: -2.8 dB, the tiks now sit under the bus limiter instead of being shaved by it
+MEDG = .09            # medallion double tack (beat events sit well under the payoff)
 CRACKLE, RUSTLE = 420, 1.1
 BEDG = 10 ** (-2 / 20)   # round 4: the peel bed sits 2 dB lower (crackle + rustle), the limiter threshold stays put
 N = mix.n
@@ -63,7 +63,8 @@ def peel_texture():
     flutter = np.clip(1 + .6 * lp(noise(N), 9, 2) * 30, .3, 1.45).astype(np.float32)
     rustle = (bp(noise(N, 'pink'), 220, 1500) * RUSTLE * vg ** .55 * (1.1 - .25 * vg) + bp(noise(N), 1500, 3800) * RUSTLE * .05 * vg) * flutter
     body = lp(noise(N), 260) * vg * .3                         # the film's soft stretch, low
-    return (lp(out[:N], 3500) + rustle + body) * duck
+    fast = 1 - .38 * vg ** 3                                   # round 4: the 9.0 s fast run eases ~4 dB at full speed (was riding the limiter)
+    return (lp(out[:N], 3500) + rustle + body) * duck * fast
 pan_t = lambda t: float(np.clip(at_frame(fpan, t), -.95, .95))
 for side in (-1, 1):
     place_moving(mix, peel_texture(), 0, lambda t, s=side: pan_t(t) + .12 * s, gain=.45 * BEDG)
@@ -134,17 +135,17 @@ place_moving(mix, air, TR + .06, lambda t: min(.95, rp + .3 + t * 1.5), gain=1.0
 n = secs(.4); lt = t_axis(n)
 flop = lp(noise(n), 800) * np.exp(-lt / .025) * .45 + bp(noise(n, 'pink'), 300, 1600) * np.exp(-lt / .1) * .12 * (.7 + .3 * np.sin(2 * np.pi * 13 * lt))
 flop += micro(.4, 240, 700, 2400, (.0003, .001), .07, lambda u: (1 - u) ** 2)
-place(mix, lp(flop, 3000), TRL, .95, .22)
+place(mix, lp(flop, 3000), TRL, .95, .16)
 
 # ---------- 5. two soft wooden-dowel taps on the lacquer (different pitch) ----------
 for k, tp in enumerate(ev['taps']):
     f0 = (1160, 1290)[k] * U(.98, 1.02); n = secs(.12); x = np.zeros(n, np.float32)
-    c = click(.0028, 300, 4500, .09); x[:len(c)] += c
+    c = click(.0028, 300, 4500, .09); c = c * np.minimum(1, t_axis(len(c)) / .0012); x[:len(c)] += lp(c, 3000)   # softened onset (no click-scan spike)
     ta = np.minimum(1, t_axis(n) / .003)                                              # soft mallet: 3 ms attack
     r = ring(f0, .017, .5, partials=((1, 1), (2.31, .32), (3.93, .12))); x[:len(r)] += r[:n] * ta[:len(r)]
     b = ring(f0 * .27, .03, .45); x[:len(b)] += b[:n] * ta[:len(b)]
     th = thump(260, 190, .03, .18); x[:len(th)] += th[:n] * ta[:len(th)]
-    place(mix, lp(x, 6000), tp['t'], tp['pan'], (.11, .1)[k])
+    place(mix, lp(x, 6000), tp['t'], tp['pan'], (.062, .056)[k])
     hn = secs(.32); ht = np.linspace(0, 1, hn, dtype=np.float32)
     hand = lp(noise(hn, 'pink'), 700) * np.sin(np.pi * ht) ** 2 * .05 + micro(.32, 40, 500, 1500, (.0004, .0015), .02, lambda u: np.sin(np.pi * u))
     place(mix, hand, tp['t'] - .33, tp['pan'] - .15, 1.0)
@@ -161,7 +162,7 @@ sq_n = secs(TL1 - TL + .08); st = np.linspace(0, 1, sq_n, dtype=np.float32)
 squeeze = lambda: bp(noise(sq_n), 450, 1800) * np.clip(np.sin(np.pi * st), 0, 1) ** .7 * .1 + micro(TL1 - TL + .08, 150, 800, 2400, (.0003, .001), .1, lambda u: 1 - u)
 place_wide(mix, squeeze, TL + .005, lpn, .25, .6)
 # the far edge curls up into a new roll as the peel restarts: a short tacky lift
-place(mix, lp(micro(.35, 160, 900, 3200, (.0003, .001), .14, lambda u: np.sin(np.pi * u) ** .6), 4500), ev['t_peel0'], at_frame(fpan, ev['t_peel0'] + .2), .35)
+place(mix, lp(micro(.35, 160, 900, 3200, (.0003, .001), .14, lambda u: np.sin(np.pi * u) ** .6), 4500), ev['t_peel0'], at_frame(fpan, ev['t_peel0'] + .2), .22)
 
 # ---------- bus peak control: transients on the texture/event bus are held ~12.5 dB over its own loudness ----------
 # The master chain compresses the (loud, sustained) payoff ~8 dB more than short transients, so without this a tap or a
