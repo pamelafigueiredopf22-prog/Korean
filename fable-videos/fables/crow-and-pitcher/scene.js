@@ -2067,8 +2067,9 @@ export function drawHeron(g, st = {}) {
   const neck = () => { g.beginPath(); g.moveTo(nb[0], nb[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], hx + 6, hy + 4); };
   g.strokeStyle = rgba(INKC, 0.75); g.lineWidth = 9.5; neck(); g.stroke();
   g.strokeStyle = '#eeeae2'; g.lineWidth = 7.5; neck(); g.stroke();
-  g.strokeStyle = rgba('#aab2c0', 0.7); g.lineWidth = 2.5; g.save(); g.translate(2, -1); neck(); g.stroke(); g.restore();   // grey on the back of the neck
-  g.strokeStyle = rgba('#3a3a48', 0.6); g.lineWidth = 1; g.setLineDash([2, 4]); g.save(); g.translate(-2, 1); neck(); g.stroke(); g.restore(); g.setLineDash([]); // the dark streaks down the front
+  // one soft grey shaded edge down the back of the neck (inside the outline), and a very faint dotted line on the foreneck
+  g.lineCap = 'butt'; g.save(); g.filter = 'blur(1.2px)'; g.strokeStyle = rgba('#a6aebc', 0.6); g.lineWidth = 2.6; g.translate(1.9, -0.9); neck(); g.stroke(); g.restore();
+  g.save(); g.strokeStyle = rgba('#3a3a48', 0.22); g.lineWidth = 0.8; g.setLineDash([0.9, 6]); g.lineDashOffset = -40; g.translate(-1.6, 0.8); neck(); g.stroke(); g.restore();
   g.restore();
   // the head and the long beak
   const a = st.beakAng || 0;
