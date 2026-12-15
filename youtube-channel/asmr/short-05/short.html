@@ -1,0 +1,527 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Velvet lint roller</title>
+<style>
+html,body{margin:0;background:#111}
+canvas#c{display:block;height:100vh;margin:auto}
+#ui{position:fixed;left:8px;bottom:8px;color:#fff;font:14px sans-serif}
+</style>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body><canvas id="c" width="1080" height="1920"></canvas><div id="ui"></div>
+<script type="module">
+// short-05 (Object Spa, slate S02): lint-rolling a dusty sage velvet cushion.
+// render(v) is a pure function of the video time v, driven by events.json from plan.py (sound.py reads the same file).
+// Main timeline t runs T0..TEND; the last second of the video shows t = v - duration (the roller's touchdown and stroke 1),
+// so the last frame flows straight into frame 1.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const W = 1080, H = 1920, TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = u => { u = clamp(u); return u * u * (3 - 2 * u); }, lerp = (a, b, u) => a + (b - a) * u;
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const out = document.getElementById('c'), octx = out.getContext('2d');
+let EV, CU, RR, RW, TR;
+const fidx = t => clamp((t - EV.T0) * EV.fps, 0, TR.x.length - 1);
+const at = (arr, t) => { const f = fidx(t), i = Math.floor(f), u = f - i; return lerp(arr[i], arr[Math.min(i + 1, arr.length - 1)], u); };
+const atI = (arr, t) => arr[Math.round(fidx(t))];
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(26, W / H, .05, 80);
+
+function canvasTex(w, h, draw, repeat, color = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } return t; }
+function noiseField(n, octaves, seed) {   // tileable smooth value noise
+  const r = rng(seed), h = new Float32Array(n * n);
+  for (const [cells, amp] of octaves) {
+    const g = new Float32Array(cells * cells).map(() => r() * 2 - 1);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const fx = x / n * cells, fy = y / n * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), ux = fx - x0, uy = fy - y0, sx = ux * ux * (3 - 2 * ux), sy = uy * uy * (3 - 2 * uy);
+      const v = (i, j) => g[((j % cells) * cells) + (i % cells)];
+      h[y * n + x] += amp * lerp(lerp(v(x0, y0), v(x0 + 1, y0), sx), lerp(v(x0, y0 + 1), v(x0 + 1, y0 + 1), sx), sy);
+    }
+  }
+  return h;
+}
+function normalTex(n, h, strength, repeat) {
+  return canvasTex(n, n, (g) => { const im = g.createImageData(n, n), d = im.data;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n]) * strength, dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * strength, l = Math.hypot(dx, dy, 1), i = (y * n + x) * 4;
+      d[i] = (-dx / l * .5 + .5) * 255; d[i + 1] = (dy / l * .5 + .5) * 255; d[i + 2] = (1 / l * .5 + .5) * 255; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0); }, repeat, false);
+}
+function dataTex(n, fill, repeat) { return canvasTex(n, n, (g) => { const im = g.createImageData(n, n); fill(im.data); g.putImageData(im, 0, 0); }, repeat, false); }
+
+// ---------- cushion surface (same formula as plan.py) ----------
+const gfn = s => Math.pow(clamp(1 - Math.pow(Math.abs(s), CU.p)), CU.q);
+function toUV(x, z) { let u = x / CU.A, v = z / CU.B; for (let k = 0; k < 4; k++) { u = x / (CU.A * (1 - CU.bow * (1 - v * v))); v = z / (CU.B * (1 - CU.bow * (1 - u * u))); } return [clamp(u, -1, 1), clamp(v, -1, 1)]; }
+function wrinkle(u, v) { let w = 0; for (const su of [-1, 1]) for (const sv of [-1, 1]) { const du = su - u, dv = sv - v, rho = Math.hypot(du, dv) + 1e-6, ang = Math.atan2(dv * sv, du * su) - Math.PI / 4;
+  w += Math.sin(ang * 9 + su * 1.3 + sv * .7) * Math.exp(-rho / .32) * clamp(rho / .1); } return CU.wr * w; }
+const hUV = (u, v) => CU.seam + CU.H * gfn(u) * gfn(v) + wrinkle(u, v) * Math.pow(gfn(u), .3) * Math.pow(gfn(v), .3);
+const hXZ = (x, z) => { const [u, v] = toUV(x, z); return hUV(u, v); };
+const xzUV = (u, v) => [CU.A * u * (1 - CU.bow * (1 - v * v)), CU.B * v * (1 - CU.bow * (1 - u * u))];
+
+// ---------- studio: spa set ----------
+const KEYDIR = new THREE.Vector3(-7.0, 5.2, 2.6);
+function setupLook() {
+  scene.background = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#cfc5b8'); gr.addColorStop(.45, '#e3dbcf'); gr.addColorStop(1, '#d8cec0'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  scene.fog = new THREE.Fog('#ddd4c7', 40, 90);
+  const env = new THREE.Scene();
+  const sky = canvasTex(8, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8d8378'); gr.addColorStop(.3, '#6a6057'); gr.addColorStop(.47, '#3d342e'); gr.addColorStop(.5, '#231d19'); gr.addColorStop(.54, '#6f6255'); gr.addColorStop(.8, '#9a8b78'); gr.addColorStop(1, '#8a7c6a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 48, 24), new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide })));
+  const panel = (mat, x, y, z, sx, sy) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), mat); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+  const lum = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide });
+  const win = canvasTex(512, 384, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a2320'; const b = 30;
+    g.fillRect(0, 0, w, b); g.fillRect(0, h - b, w, b); g.fillRect(0, 0, b, h); g.fillRect(w - b, 0, b, h); for (let i = 1; i < 3; i++) g.fillRect(i * w / 3 - b / 2, 0, b, h); g.fillRect(0, h / 2 - b / 2, w, b); });
+  panel(new THREE.MeshBasicMaterial({ map: win, color: new THREE.Color('#fff3e2').multiplyScalar(3.0), side: THREE.DoubleSide }), -8, 7, 6, 8, 6);   // window, high camera-left (key)
+  panel(lum('#ffffff', 2.2), -3, 10, -2, 7, 4);           // overhead softbox
+  panel(lum('#ffe9d2', 2.0), 10, 3, -6, 3, 9);            // warm rim strip, back right
+  panel(lum('#ffffff', 1.0), 4, 5, 11, 7, 3);             // weak front fill card
+  panel(lum('#1a1512', 1), 10, 4, 5, 6, 8); panel(lum('#1a1512', 1), -10, 3, -7, 5, 7);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
+  scene.add(new THREE.HemisphereLight('#fff7ec', '#b9a892', .3));
+  const key = new THREE.DirectionalLight('#fff3e4', 2.9); key.position.copy(KEYDIR); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4.2, bottom: -4.2, near: 2, far: 24 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012;
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffd5aa', 1.1); rim.position.set(5, 3.2, -6.5); scene.add(rim);
+  const fill = new THREE.DirectionalLight('#eef0ff', .28); fill.position.set(3, 3, 6); scene.add(fill);
+  // honed travertine table
+  const tv = travertine(12);
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshPhysicalMaterial({ map: tv.map, bumpMap: tv.bump, bumpScale: 1.4, roughnessMap: tv.rough, roughness: 1, color: '#ffffff', envMapIntensity: .55 }));
+  for (const t of [tv.map, tv.bump, tv.rough]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5); }
+  table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
+  // baked contact AO under the cushion
+  const blob = (w, d, soft, op, col = '#2b2118') => { const tex = canvasTex(256, 256, (g, cw, ch) => { const pad = soft * cw; g.filter = `blur(${pad * .45}px)`; g.fillStyle = '#000'; g.beginPath(); g.roundRect(pad, pad, cw - pad * 2, ch - pad * 2, pad * .9); g.fill(); }, null, false);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: col, alphaMap: tex, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.x = -Math.PI / 2; m.position.y = .001; m.renderOrder = -1; scene.add(m); return m; };
+  blob(CU.A * 2 + .9, CU.B * 2 + .9, .2, .5); blob(CU.A * 2 + .1, CU.B * 2 + .1, .12, .6);
+}
+function travertine(seed) {
+  const r = rng(seed), N = 2048, pits = [];
+  for (let i = 0; i < 480; i++) { const big = r() < .04, rx = big ? 7 + r() * 14 : 1.5 + r() ** 2 * 6; pits.push([r() * N, r() * N, rx, rx * (.16 + r() * .22), (r() - .5) * .12, .5 + r() * .5]); }
+  const veins = []; for (let i = 0; i < 40; i++) veins.push([r() * N, 2 + r() * 28, r() * 9, r() < .55, .03 + r() * .06, r() * 100]);
+  const map = canvasTex(N, N, (g) => { g.fillStyle = '#d9cfc1'; g.fillRect(0, 0, N, N);
+    for (const [y, wd, ph, dark, a, k] of veins) { g.strokeStyle = dark ? `rgba(166,144,118,${a * 1.3})` : `rgba(244,238,228,${a * 1.5})`; g.lineWidth = wd; g.filter = `blur(${wd * .35}px)`; g.beginPath();
+      for (let x = -20; x <= N + 20; x += 32) g.lineTo(x, y + Math.sin(x * .0023 + ph) * 18 + Math.sin(x * .011 + k) * 4); g.stroke(); }
+    g.filter = 'none';
+    for (const [x, y, rx, ry, rot, a] of pits) { g.fillStyle = `rgba(244,239,230,${.45 * a})`; g.beginPath(); g.ellipse(x, y + ry * .45, rx * 1.05, ry * .9, rot, 0, TAU); g.fill();
+      g.fillStyle = `rgba(140,118,92,${.4 * a})`; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); }
+    const im = g.getImageData(0, 0, N, N), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - .5) * 8; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(im, 0, 0); });
+  const bump = canvasTex(N, N, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); g.filter = 'blur(1.5px)'; for (const [x, y, rx, ry, rot] of pits) { g.fillStyle = '#000'; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); } }, null, false);
+  const rough = canvasTex(N, N, (g) => { const rr = rng(seed + 1), im = g.createImageData(N, N), d = im.data; for (let i = 0; i < N * N; i++) { const v = (.55 + .2 * rr()) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } g.putImageData(im, 0, 0);
+    for (const [x, y, rx, ry, rot] of pits) { g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); } }, null, false);
+  return { map, bump, rough };
+}
+function props() {
+  // eucalyptus sprig (glaucous, waxy) top-left, a rolled linen towel top-right, two warm stones bottom-right
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#9db39a', roughness: .62, envMapIntensity: .8, side: THREE.DoubleSide });
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#8a6b52', roughness: .7 });
+  const sprig = (x, z, ry, n, seed) => { const r = rng(seed), grp = new THREE.Group();
+    const pts = []; for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(i * .26, .03 + Math.sin(i * .5) * .01, Math.sin(i * .6) * .06));
+    const curve = new THREE.CatmullRomCurve3(pts); const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, .012, 6), stemMat); stem.castShadow = true; grp.add(stem);
+    const leafG = new THREE.CircleGeometry(.5, 24); leafG.scale(1, .62, 1);
+    { const p = leafG.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, -(x * x + y * y) * .18); } leafG.computeVertexNormals(); }
+    for (let i = 0; i < n; i++) { const u = (i + .5) / n, pp = curve.getPoint(u * .96), s = .18 + .1 * (1 - u) + r() * .04;
+      for (const side of [-1, 1]) { const m = new THREE.Mesh(leafG, leafMat); m.scale.setScalar(s); m.rotation.set(-Math.PI / 2 + (r() - .5) * .3, 0, side * (1.0 + r() * .4) + (r() - .5) * .2);
+        m.position.set(pp.x + side * .02, pp.y + .01 + r() * .03, pp.z + side * s * .45); m.castShadow = true; m.receiveShadow = true; grp.add(m); } }
+    grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp); };
+  sprig(-2.6, -3.45, .25, 6, 3); sprig(-2.2, -3.95, -.12, 5, 9);
+  const linen = canvasTex(1024, 1024, (g, w, h) => { const r = rng(4); g.fillStyle = '#ece5da'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 3) { g.fillStyle = `rgba(150,130,110,${.05 + r() * .08})`; g.fillRect(i, 0, 1.2, h); g.fillRect(0, i, w, 1.2); }
+    for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(120,100,80,${.05 + r() * .1})`; g.fillRect(r() * w, r() * h, 1 + r() * 8, 1); } }, [3, 2]);
+  const towelM = new THREE.MeshStandardMaterial({ map: linen, roughness: .95, envMapIntensity: .6 });
+  const towel = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, 2.4, 48), towelM); towel.rotation.z = Math.PI / 2; towel.rotation.y = .5; towel.position.set(3.1, .42, -4.0); towel.castShadow = towel.receiveShadow = true; scene.add(towel);
+  const endT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#e8e0d4'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(140,120,100,.45)'; g.lineWidth = 2.5; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .05) { const rr = 6 + a / (7 * TAU) * 118; g.lineTo(128 + Math.cos(a) * rr, 128 + Math.sin(a) * rr); } g.stroke(); });
+  const endM = new THREE.MeshStandardMaterial({ map: endT, roughness: .95 });
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(.42, 48), endM); c.position.set(0, s * 1.201, 0); c.rotation.x = -s * Math.PI / 2; towel.add(c); }
+  const stoneM = new THREE.MeshStandardMaterial({ color: '#8f857a', roughness: .42, envMapIntensity: .7 });
+  for (const [x, z, s] of [[2.55, 3.55, .34], [2.95, 3.25, .24]]) { const st = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), stoneM); st.scale.set(s, s * .45, s * .8); st.position.set(x, s * .44, z); st.castShadow = st.receiveShadow = true; scene.add(st); }
+}
+
+// ---------- velvet: nap direction drives sheen, colour and a tangent tilt ----------
+const VU = {
+  uNap: { value: null }, uDustT: { value: null }, uStreak: { value: null },
+  uS: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uP: { value: [0, 0, 0, 0] },
+  uB: { value: new THREE.Vector4() }, uBA: { value: new THREE.Vector2() }, uReset: { value: 0 },
+  uRC: { value: new THREE.Vector4() }, uBCt: { value: new THREE.Vector4() }, uDustCol: { value: new THREE.Color('#bcb4a6') },
+};
+const VELVET_GLSL = `
+uniform sampler2D uNap, uDustT, uStreak; uniform vec4 uS[4]; uniform float uP[4]; uniform vec4 uB; uniform vec2 uBA; uniform float uReset;
+uniform vec4 uRC, uBCt; uniform vec3 uDustCol; varying vec3 vWP;
+float gK, gDust, gAO, gCoh; vec2 gNap;
+void groom(vec2 p) {
+  vec2 tuv = (p + vec2(2.3, 3.0)) / vec2(4.6, 6.0);
+  vec4 nt = texture2D(uNap, tuv);
+  vec2 messy = normalize(nt.xy * 2.0 - 1.0 + 1e-4); float coh = nt.z;
+  vec2 nap = messy; float w = 0.0, clean = 0.0, streak = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec4 s = uS[i]; float dir = sign(s.z - s.y);
+    float across = abs(p.x - s.x), along = (p.y - s.y) * dir, len = abs(s.z - s.y) * uP[i];
+    float m = (1.0 - smoothstep(.462, .494, across)) * smoothstep(-.5, -.3, along) * (1.0 - smoothstep(len - .02, len + .02, along)) * step(.0005, uP[i]);
+    nap = normalize(mix(nap, vec2(0.0, dir), m) + 1e-5); w = mix(w, 1.0, m); clean = max(clean, m);
+    streak = mix(streak, texture2D(uStreak, vec2((p.x - s.x) * .37 + float(i) * .21, .5)).r - .5, m);
+  }
+  vec2 d = p - uB.xy; float rr = length(d), ang = atan(d.y, d.x); if (ang < 0.0) ang += 6.2831853;
+  float mb = (1.0 - smoothstep(uB.w - .12, uB.w, abs(rr - uB.z))) * smoothstep(uBA.x - .03, uBA.x + .04, ang) * (1.0 - smoothstep(uBA.y - .02, uBA.y + .004, ang)) * step(uBA.x + .001, uBA.y);
+  vec2 tng = vec2(-sin(ang), cos(ang));
+  nap = normalize(mix(nap, tng, mb) + 1e-5); w = mix(w, 1.0, mb);
+  streak = mix(streak, (texture2D(uStreak, vec2((rr - uB.z) * .5 + .63, .5)).r - .5) * 1.3, mb);
+  nap = normalize(mix(nap, messy, uReset) + 1e-5); w *= 1.0 - uReset; clean *= 1.0 - uReset;
+  gNap = nap; gCoh = mix(coh, 1.0, w);
+  vec2 V = normalize(cameraPosition.xz - p);
+  gK = clamp(.5 - .5 * dot(nap, V) * gCoh + streak * .2 * w + (coh - .6) * .14 + (nt.x - .5) * .08 * w, 0.0, 1.0);
+  gDust = (1.0 - clean) * (.65 + .35 * texture2D(uDustT, tuv * 1.0).r);
+  // analytic contact AO: roller line and brush pad
+  float ar = exp(-pow((p.y - uRC.y) / .15, 2.0)) * (1.0 - smoothstep(uRC.z - .05, uRC.z + .12, abs(p.x - uRC.x)));
+  vec2 bd = p - uBCt.xy; vec2 ax = vec2(cos(uBCt.z), sin(uBCt.z)); float lx = dot(bd, ax), lz = dot(bd, vec2(-ax.y, ax.x));
+  float ab = (1.0 - smoothstep(.5, .85, abs(lx))) * (1.0 - smoothstep(.16, .4, abs(lz)));
+  gAO = (1.0 - .5 * uRC.w * ar) * (1.0 - .42 * uBCt.w * ab);
+}`;
+function velvetMaterial(groomed = true) {
+  const mat = new THREE.MeshPhysicalMaterial({ color: '#2b4a39', roughness: .86, roughnessMap: GRAIN, sheen: 1, sheenColor: '#b2cda9', sheenRoughness: .38,
+    normalMap: PILE, normalScale: new THREE.Vector2(.35, .35), envMapIntensity: .55, specularIntensity: .3 });
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, VU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VELVET_GLSL)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        ${groomed ? 'groom(vWP.xz);' : 'gK = .45; gDust = .0; gAO = 1.0; gCoh = .0; gNap = vec2(0.0, 1.0);'}
+        diffuseColor.rgb *= mix(.5, 1.22, gK);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, gDust * .17);
+        gAO *= mix(.55, 1.0, smoothstep(${CU.seam.toFixed(3)}, ${(CU.seam + CU.H * .55).toFixed(3)}, vWP.y));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal - (viewMatrix * vec4(gNap.x, 0.0, gNap.y, 0.0)).xyz * .2 * gCoh);`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.sheenColor *= mix(.28, 1.65, gK) * (1.0 - .6 * gDust);
+        material.roughness = clamp(material.roughness + gDust * .1, 0.0, 1.0);`)
+      .replace('#include <opaque_fragment>', `outgoingLight *= gAO;
+        #include <opaque_fragment>`);
+  };
+  return mat;
+}
+let PILE, GRAIN;
+function makeVelvetTextures() {
+  const pile = noiseField(512, [[128, 1], [256, .6]], 21);
+  PILE = normalTex(512, pile, 2.5, [9, 9]);
+  GRAIN = dataTex(1024, d => { const r = rng(22); for (let i = 0; i < d.length; i += 4) { const v = (.82 + .18 * r()) * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } }, [6, 6]);
+  // messy nap: swirling direction field (rg), coherence (b)
+  const N = 256, a1 = noiseField(N, [[3, 1], [6, .5], [12, .25]], 31), a2 = noiseField(N, [[4, 1], [9, .4]], 32), co = noiseField(N, [[5, 1], [11, .5], [23, .25]], 33);
+  VU.uNap.value = dataTex(N, d => { for (let i = 0; i < N * N; i++) { const ang = a1[i] * 3.2 + a2[i] * 1.4, c = clamp(.6 + co[i] * .55, .15, 1);
+    d[i * 4] = (Math.cos(ang) * .5 + .5) * 255; d[i * 4 + 1] = (Math.sin(ang) * .5 + .5) * 255; d[i * 4 + 2] = c * 255; d[i * 4 + 3] = 255; } });
+  VU.uNap.value.wrapS = VU.uNap.value.wrapT = THREE.ClampToEdgeWrapping;
+  const du = noiseField(256, [[6, 1], [13, .6], [29, .35], [64, .2]], 34);
+  VU.uDustT.value = dataTex(256, d => { for (let i = 0; i < 256 * 256; i++) { const v = clamp(.5 + du[i] * .8) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } });
+  VU.uDustT.value.wrapS = VU.uDustT.value.wrapT = THREE.RepeatWrapping;
+  const st = noiseField(512, [[64, 1], [160, .7], [300, .4]], 35);
+  VU.uStreak.value = dataTex(512, d => { for (let i = 0; i < 512 * 512; i++) { const v = clamp(.5 + st[(i % 512)] * .9) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } });
+  VU.uStreak.value.wrapS = VU.uStreak.value.wrapT = THREE.RepeatWrapping;
+}
+
+// ---------- the cushion ----------
+const NG = 150;
+let topGeo, topBase, topIdx;
+function makeCushion() {
+  makeVelvetTextures();
+  const vel = velvetMaterial(true), velPlain = velvetMaterial(false);
+  const grid = (fy) => { const pos = [], uv = [], idx = [], base = [];
+    for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
+      const u = Math.sin(Math.PI / 2 * (i / NG * 2 - 1)), v = Math.sin(Math.PI / 2 * (j / NG * 2 - 1)), [x, z] = xzUV(u, v), y = fy(u, v);
+      pos.push(x, y, z); uv.push(x * .5, z * .5); }
+    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) { const a = j * (NG + 1) + i, b = a + 1, c = a + NG + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gg.setIndex(idx); gg.computeVertexNormals(); return gg; };
+  topGeo = grid(hUV); topBase = topGeo.attributes.position.array.slice();
+  const bot = grid((u, v) => CU.seam - CU.seam * Math.min(1, 1.8 * gfn(u) * gfn(v)) + .004); bot.index.array.reverse(); bot.computeVertexNormals();
+  const top = new THREE.Mesh(topGeo, vel); top.castShadow = top.receiveShadow = true; top.frustumCulled = false; scene.add(top);
+  const bm = new THREE.Mesh(bot, velPlain); bm.receiveShadow = true; bm.castShadow = true; scene.add(bm);
+  // piped seam
+  const pts = []; const M = 60;
+  for (let k = 0; k < 4 * M; k++) { const s = k / M, e = Math.floor(s), f = s - e, w = f * 2 - 1;
+    const [u, v] = [[w, -1], [1, w], [-w, 1], [-1, -w]][e]; const [x, z] = xzUV(u * .995, v * .995); pts.push(new THREE.Vector3(x, CU.seam, z)); }
+  const pip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'catmullrom', .2), 480, .05, 12, true), velPlain); pip.castShadow = pip.receiveShadow = true; scene.add(pip);
+  // corner tufts: 1-2 cm bundles of velvet threads
+  const thread = new THREE.CylinderGeometry(.0055, .0035, 1, 5, 1); thread.translate(0, .5, 0);
+  const tuftM = new THREE.MeshStandardMaterial({ color: '#3a5a48', roughness: .7, envMapIntensity: .7 });
+  const NT = 46, tufts = new THREE.InstancedMesh(thread, tuftM, NT * 4), r = rng(77), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+  let k = 0;
+  for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const [cx, cz] = xzUV(su, sv), out = new THREE.Vector3(su * CU.A, 0, sv * CU.B).normalize();
+    for (let i = 0; i < NT; i++) { const dir = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (r() - .5) * 1.1); dir.y = (r() - .5) * .5 - .15; dir.normalize();
+      q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); m4.compose(new THREE.Vector3(cx - out.x * .02, CU.seam + (r() - .5) * .02, cz - out.z * .02), q, new THREE.Vector3(1, .1 + r() * .09, 1)); tufts.setMatrixAt(k++, m4); }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(.045, 16, 12), velPlain); knot.scale.set(1.2, .8, 1.2); knot.position.set(cx - out.x * .01, CU.seam, cz - out.z * .01); knot.castShadow = true; scene.add(knot);
+  }
+  tufts.castShadow = true; scene.add(tufts);
+}
+// dent of the cushion under the roller (hard cylinder impression + a soft dip) and under the brush
+let RP = null, BP = null;   // per-frame contact descriptions
+function dentAt(x, z, y0) {
+  let y = y0;
+  if (RP && RP.on) {
+    const dx = Math.abs(x - RP.x) - RW / 2, across = 1 - sm((dx + .02) / .14), dz = z - RP.z;
+    if (across > 0) {
+      y -= RP.soft * across * Math.exp(-(dz * dz) / .07);
+      if (Math.abs(dz) < RR) { const yb = RP.yc + RP.slope * (x - RP.x) - Math.sqrt(RR * RR - dz * dz) + .004; if (dx < 0 && y > yb) y = yb; }
+    }
+  }
+  if (BP && BP.on) { const ex = x - BP.x, ez = z - BP.z, lx = ex * BP.ca + ez * BP.sa, lz = -ex * BP.sa + ez * BP.ca;
+    y -= BP.d * (1 - sm((Math.abs(lx) - .5) / .25)) * (1 - sm((Math.abs(lz) - .14) / .16)); }
+  return y;
+}
+function updateCushion() {
+  const p = topGeo.attributes.position.array, b = topBase; let any = false;
+  for (let i = 0; i < p.length; i += 3) { const y = dentAt(b[i], b[i + 2], b[i + 1]); if (p[i + 1] !== y) { p[i + 1] = y; any = true; } }
+  if (any) { topGeo.attributes.position.needsUpdate = true; topGeo.computeVertexNormals(); }
+}
+
+// ---------- the lint roller ----------
+let roller, paper, rollerPaperU, sheet, sheetGeo;
+const PU = { uSeam: { value: 0 }, uPeel: { value: 0 }, uDust: { value: 0 }, uR: { value: .27 } };
+function paperMat(sheetSide = false) {
+  const grain = noiseField(512, [[64, 1], [128, .6], [256, .4]], 51);
+  const m = new THREE.MeshPhysicalMaterial({ color: '#f1eee6', roughness: .5, roughnessMap: GRAIN, normalMap: normalTex(512, grain, 1.2, [3, 1]), normalScale: new THREE.Vector2(.25, .25),
+    clearcoat: .55, clearcoatRoughness: .22, envMapIntensity: .9, side: sheetSide ? THREE.DoubleSide : THREE.FrontSide, sheen: .3, sheenColor: '#ffffff' });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, PU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLP; uniform float uSeam, uPeel, uDust, uR;')
+      .replace('#include <map_fragment>', sheetSide ? `#include <map_fragment>
+        diffuseColor.rgb = gl_FrontFacing ? mix(vec3(.94,.92,.87), vec3(.82,.79,.73), uDust) : vec3(.86, .85, .82);` : `#include <map_fragment>
+        { float ph = atan(-vLP.z, -vLP.y); float a = mod(ph - uSeam, 6.2831853) * uR;   // arc from the sheet's leading edge
+          float old = step(uPeel, a);
+          diffuseColor.rgb = mix(vec3(.955,.94,.905), mix(vec3(.94,.92,.87), vec3(.80,.77,.71), uDust), old);
+          float e = min(a, 6.2831853 * uR - a); float aw = fwidth(a) * 1.5 + 1e-5;
+          diffuseColor.rgb *= 1.0 - .22 * (1.0 - smoothstep(.0, .004 + aw, e)) * step(.0001, uPeel + 1.0);
+          if (uPeel > 0.0) diffuseColor.rgb *= 1.0 - .25 * exp(-pow((a - uPeel) / .006, 2.0)); }`);
+  };
+  return m;
+}
+function makeRoller() {
+  roller = new THREE.Group(); scene.add(roller);
+  paper = new THREE.Mesh((() => { const g = new THREE.CylinderGeometry(RR, RR, RW, 120, 1, true); g.rotateZ(Math.PI / 2); return g; })(), paperMat());
+  paper.castShadow = paper.receiveShadow = true; roller.add(paper);
+  // roll end faces: wound paper layers, brass core
+  const endT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#ebe6dc'; g.fillRect(0, 0, w, h); const r = rng(9);
+    for (let i = 0; i < 70; i++) { const rr = 256 * (.74 + .26 * i / 70); g.strokeStyle = `rgba(${r() < .5 ? '150,140,125' : '255,255,250'},${.2 + r() * .3})`; g.lineWidth = 1 + r(); g.beginPath(); g.arc(256, 256, rr - 1, 0, TAU); g.stroke(); } });
+  const endM = new THREE.MeshStandardMaterial({ map: endT, roughness: .8 });
+  const brass = new THREE.MeshPhysicalMaterial({ color: '#c9a063', metalness: 1, roughness: .3, envMapIntensity: 1.3, clearcoat: .4, clearcoatRoughness: .15 });
+  const walnut = new THREE.MeshPhysicalMaterial({ map: walnutTex(), roughness: .42, clearcoat: .6, clearcoatRoughness: .2, envMapIntensity: .8 });
+  for (const s of [-1, 1]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(RR * .74, RR, 96), endM); ring.rotation.y = s * Math.PI / 2; ring.position.x = s * RW / 2; paper.add(ring);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(RR * .74, RR * .74, .02, 64), brass); core.rotation.z = Math.PI / 2; core.position.x = s * (RW / 2 - .006); paper.add(core);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(.06, .07, .05, 32), brass); hub.rotation.z = Math.PI / 2; hub.position.x = s * (RW / 2 + .02); roller.add(hub);
+  }
+  // frame: two satin brass wires converging into the handle ferrule; walnut handle
+  const wire = s => new THREE.CatmullRomCurve3([[s * .54, 0, 0], [s * .62, .03, -.12], [s * .56, .2, -.42], [s * .3, .38, -.66], [s * .06, .47, -.78], [0, .49, -.8]].map(p => new THREE.Vector3(...p)));
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.TubeGeometry(wire(s), 60, .016, 10), brass); w.castShadow = true; roller.add(w); }
+  const hdir = new THREE.Vector3(0, .5, -.866);
+  const fer = new THREE.Mesh(new THREE.CylinderGeometry(.062, .066, .14, 40), brass); fer.position.set(0, .49, -.8).addScaledVector(hdir, .05); fer.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hdir); fer.castShadow = true; roller.add(fer);
+  const prof = [[0, 0], [.06, 0], [.068, .05], [.078, .3], [.085, .62], [.08, .92], [.07, 1.05], [.045, 1.12], [0, 1.135]].map(([r, y]) => new THREE.Vector2(r, y));
+  const hnd = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), walnut); hnd.position.set(0, .49, -.8).addScaledVector(hdir, .11); hnd.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), hdir); hnd.castShadow = true; roller.add(hnd);
+  // the peeling sheet (macro shot)
+  sheetGeo = new THREE.BufferGeometry(); const NU = 48, NX = 8, pos = new Float32Array((NU + 1) * (NX + 1) * 3), idx = [], uv = [];
+  for (let j = 0; j <= NU; j++) for (let i = 0; i <= NX; i++) uv.push(i / NX * 2, j / NU * 3);
+  for (let j = 0; j < NU; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+  sheetGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sheetGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sheetGeo.setIndex(idx);
+  sheet = new THREE.Mesh(sheetGeo, paperMat(true)); sheet.castShadow = true; sheet.frustumCulled = false; sheet.userData = { NU, NX }; scene.add(sheet);
+}
+function walnutTex() {
+  return canvasTex(512, 512, (g, w, h) => { const r = rng(14); g.fillStyle = '#5a3a26'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) { g.strokeStyle = `rgba(${r() < .5 ? '40,24,14' : '120,84,56'},${.15 + r() * .25})`; g.lineWidth = .6 + r() * 2.2; const y0 = r() * h; g.beginPath();
+      for (let x = 0; x <= w; x += 16) g.lineTo(x, y0 + Math.sin(x * .012 + i) * 6 + Math.sin(x * .003 + i * .3) * 14); g.stroke(); } });
+}
+// the roller sheet's curve in the macro shot: arc length u from the peel line -> (y, z) relative to the roller centre, + outer normal
+function sheetCurve(P, t, n) {
+  const gp = EV.GAMMA_P, y0 = -RR * Math.cos(gp), z0 = -RR * Math.sin(gp), om0 = Math.atan2(-Math.sin(gp), -Math.cos(gp)) * 0 - .12;
+  const out = [], du = P / n; let y = y0, z = z0;
+  for (let k = 0; k <= n; k++) { const u = k * du, b = sm(u / .17);
+    const om = om0 + (Math.PI / 2 + .13 - om0) * b + .05 * Math.sin(u * 7 - t * 5.5) * sm((u - .25) / .4) + .25 * sm((u - .9) / .8) * 0;
+    out.push([y, z, Math.cos(om), Math.sin(om)]);
+    y += Math.sin(om) * du; z += -Math.cos(om) * du; }
+  return out;
+}
+
+// ---------- lint: instanced fibres, tufts, threads ----------
+function fibreGeo(pts, rad, lift = .002) {   // a thin triangular tube along a polyline lying in the local XZ plane
+  const pos = [], idx = [], n = pts.length, S = 3;
+  for (let i = 0; i < n; i++) { const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), nx = new THREE.Vector3(0, 1, 0).cross(t).normalize(), ny = t.clone().cross(nx).normalize();
+    const taper = Math.min(1, Math.min(i, n - 1 - i) / 1.5 + .35) * rad;
+    for (let s = 0; s < S; s++) { const ang = s / S * TAU; pos.push(p[0] + (nx.x * Math.cos(ang) + ny.x * Math.sin(ang)) * taper, p[1] + lift + rad + (nx.y * Math.cos(ang) + ny.y * Math.sin(ang)) * taper, p[2] + (nx.z * Math.cos(ang) + ny.z * Math.sin(ang)) * taper); } }
+  for (let i = 0; i < n - 1; i++) for (let s = 0; s < S; s++) { const a = i * S + s, b = i * S + (s + 1) % S, c = a + S, d = b + S; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function mergeGeos(gs) { const pos = [], idx = []; let off = 0; for (const g of gs) { pos.push(...g.attributes.position.array); idx.push(...g.index.array.map(i => i + off)); off += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+function curvePts(len, n, f) { const p = []; for (let i = 0; i < n; i++) { const u = i / (n - 1) - .5; p.push(f(u, len)); } return p; }
+let FIBS, FG = [];
+function makeLint() {
+  const r = rng(5);
+  const geos = [
+    fibreGeo(curvePts(.055, 6, (u, L) => [u * L, Math.abs(u) * .006, Math.sin(u * 2.4) * L * .12]), .0028),
+    fibreGeo(curvePts(.075, 8, (u, L) => [Math.sin(u * 2.6) * L * .45, Math.abs(u) * .01, Math.cos(u * 2.6) * L * .28 - L * .2]), .0027),
+    fibreGeo(curvePts(.125, 10, (u, L) => [u * L, (Math.abs(u) * .02) + .002 * Math.sin(u * 9), Math.sin(u * 6.5) * L * .09]), .0026),
+    mergeGeos([0, 1, 2, 3, 4, 5, 6, 7].map(k => { const a = k * .8 + r() * .5, L = .035 + r() * .025, c = Math.cos(a), s = Math.sin(a), cu = (r() - .5) * 5;
+      return fibreGeo(curvePts(L, 7, (u, LL) => { const x = u * LL, z = Math.sin(u * cu) * LL * .2; return [x * c - z * s, .009 * (1 - 4 * u * u) + .002, x * s + z * c]; }), .0021, 0); })),
+    fibreGeo(curvePts(.48, 34, (u, L) => [u * L, .003 + .004 * Math.abs(Math.sin(u * 13)), Math.sin(u * 7.3) * L * .06 + Math.sin(u * 19) * L * .012]), .0017),
+  ];
+  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .78, envMapIntensity: .8, emissive: '#efe9df', emissiveIntensity: .05 });
+  const byV = [[], [], [], [], []];
+  FIBS = EV.fib.map((a, i) => { const f = { v: a[0], x: a[1], z: a[2], yaw: a[3], s: a[4], c: a[5], ts: a[6], ph: a[7], sh: a[8], ar: a[9], tp: a[10] };
+    const [u, v] = toUV(f.x, f.z); f.y = hUV(u, v); const e = .01;
+    f.n = new THREE.Vector3(-(hXZ(f.x + e, f.z) - hXZ(f.x - e, f.z)) / (2 * e), 1, -(hXZ(f.x, f.z + e) - hXZ(f.x, f.z - e)) / (2 * e)).normalize();
+    const rr = rng(1000 + i); f.delay = rr() * .28; f.dx = (rr() - .5) * .5; f.dz = (rr() - .5) * .4; f.spin = (rr() - .5) * 9; f.ax = new THREE.Vector3(rr() - .5, rr() - .5, rr() - .5).normalize();
+    f.slot = byV[f.v].length; byV[f.v].push(f); return f; });
+  FG = byV.map((list, v) => { const m = new THREE.InstancedMesh(geos[v], mat, Math.max(1, list.length)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
+    list.forEach((f, i) => m.setColorAt(i, new THREE.Color(EV.cols[f.c]).multiplyScalar(v === 4 ? .96 : 1))); scene.add(m); return { m, list }; });
+  FIBS.sorted1 = FIBS.filter(f => f.sh === 1).map(f => f.ts).sort((a, b) => a - b);
+  FIBS.sorted2 = FIBS.filter(f => f.sh === 2).map(f => f.ts).sort((a, b) => a - b);
+}
+const countBelow = (arr, t) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; } return lo; };
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function placeOnFrame(f, X, Y, pos, scale, flip) {   // fibre lying on a surface with tangent X (axial) and normal Y
+  _Z.crossVectors(X, Y).normalize(); _m.makeBasis(X, Y, _Z); _q.setFromRotationMatrix(_m); _q2.setFromAxisAngle(_up, flip ? -f.yaw : f.yaw); _q.multiply(_q2);
+  _s.setScalar(scale); _m.compose(pos, _q, _s);
+}
+
+// ---------- the brush ----------
+let brush;
+function makeBrush() {
+  brush = new THREE.Group(); scene.add(brush);
+  const walnut = new THREE.MeshPhysicalMaterial({ map: walnutTex(), roughness: .42, clearcoat: .6, clearcoatRoughness: .2, envMapIntensity: .8 });
+  const brass = new THREE.MeshPhysicalMaterial({ color: '#c9a063', metalness: 1, roughness: .3, envMapIntensity: 1.3, clearcoat: .4, clearcoatRoughness: .15 });
+  const body = new THREE.Mesh(new RoundedBoxGeometry(1.3, .17, .48, 6, .07), walnut); body.position.y = .16; body.castShadow = body.receiveShadow = true; brush.add(body);
+  const plate = new THREE.Mesh(new RoundedBoxGeometry(.7, .012, .1, 3, .005), brass); plate.position.y = .248; brush.add(plate);
+  const base = new THREE.Mesh(new RoundedBoxGeometry(1.24, .03, .42, 3, .012), new THREE.MeshStandardMaterial({ color: '#3b2a1e', roughness: .7 })); base.position.y = .075; brush.add(base);
+  const tuft = new THREE.CylinderGeometry(.019, .024, .075, 8, 1); tuft.translate(0, .0375, 0);
+  const tm = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ color: '#e6dcc9', roughness: .75 }), 15 * 5);
+  let k = 0; for (let i = 0; i < 15; i++) for (let j = 0; j < 5; j++) { _m.makeTranslation(-.56 + i * .08 + (j % 2) * .04, 0, -.16 + j * .08); tm.setMatrixAt(k++, _m); }
+  tm.castShadow = true; brush.add(tm);
+}
+
+// ---------- camera ----------
+function setCamera(t) {
+  const fogN = scene.fog;
+  if (t >= EV.CUT1 && t < EV.CUT2) {   // macro: low (10 deg), in front of the held roller
+    const u = (t - EV.CUT1) / (EV.CUT2 - EV.CUT1), c = MAC.c, d = 6.2 - .3 * sm(u), az = -.13 + .06 * u, el = .175;
+    const tgt = new THREE.Vector3(c.x, c.y + .2, c.z);
+    camera.position.set(tgt.x + d * Math.sin(az) * Math.cos(el), tgt.y + d * Math.sin(el), tgt.z + d * Math.cos(az) * Math.cos(el)); camera.lookAt(tgt);
+    fogN.near = 6.5; fogN.far = 17; return 'macro';
+  }
+  let s;
+  if (t < EV.CUT1) s = 1 - .03 * (t - EV.T0) / (EV.CUT1 - EV.T0);
+  else s = lerp(1.065, 1, sm((t - EV.CUT2) / (EV.RESET[0] - EV.CUT2)));
+  const el = 62 * Math.PI / 180, dist = 20.2 * s, tgt = new THREE.Vector3(.33, .35, .35);
+  camera.position.set(tgt.x, tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el)); camera.lookAt(tgt);
+  fogN.near = 40; fogN.far = 90; return 'over';
+}
+const MAC = { c: new THREE.Vector3() };
+
+// ---------- frame ----------
+function rollerPose(t) {
+  const mode = atI(TR.mode, t);
+  if (mode === 2) return null;
+  if (mode === 1) { const x = .42, z = .55; return { mode, x, z, yc: hXZ(x, z) + .62, slope: 0, th: at(TR.th, t), on: false }; }
+  const x = at(TR.x, t), z = at(TR.z, t), lift = at(TR.lift, t), th = at(TR.th, t);
+  const xs = [-.45, -.22, 0, .22, .45].map(o => x + o), hs = xs.map(xx => hXZ(xx, z));
+  const slope = (hs[4] - hs[0]) / .9 * .85;
+  const sink = .032;
+  const base = Math.max(...hs.map((hh, i) => hh - slope * (xs[i] - x)));
+  return { mode, x, z, yc: base + RR - sink + lift, slope, th, lift, on: lift < sink, soft: .02 * (1 - clamp(lift / sink)) };
+}
+function render(v) {
+  const t = v < EV.TEND ? v : v - EV.duration;
+  // roller
+  const rp = rollerPose(t);
+  const view = setCamera(t);
+  if (rp && rp.mode === 1) MAC.c.set(rp.x, rp.yc, rp.z);
+  if (view === 'macro') setCamera(t);
+  RP = rp && rp.mode === 0 ? rp : null;
+  roller.visible = !!rp;
+  if (rp) { roller.position.set(rp.x, rp.yc, rp.z); roller.rotation.set(0, 0, Math.atan(rp.slope)); paper.rotation.x = rp.th; }
+  const peelP = at(TR.peel, t), sheet1 = t < EV.CUT2;
+  PU.uSeam.value = sheet1 ? EV.SEAM[0] : EV.SEAM[1]; PU.uR.value = RR;
+  PU.uPeel.value = (t >= EV.CUT1 && t < EV.CUT2) ? peelP : 0;
+  PU.uDust.value = sheet1 ? .55 * clamp(countBelow(FIBS.sorted1, t) / FIBS.sorted1.length) * (t >= EV.PEEL[2] && t < EV.CUT2 ? 0 : 1)
+                          : .5 * clamp(countBelow(FIBS.sorted2, t) / 2000);
+  if (t >= EV.PEEL[2] && t < EV.CUT2) PU.uPeel.value = 99;
+  // brush
+  const bv = atI(TR.bv, t); brush.visible = !!bv; BP = null;
+  if (bv) { const bx = at(TR.bx, t), bz = at(TR.bz, t), yaw = at(TR.byaw, t), bl = at(TR.bl, t), on = bl < .012;
+    const hb = hXZ(bx, bz), e = .25, gx = (hXZ(bx + e, bz) - hXZ(bx - e, bz)) / (2 * e), gz = (hXZ(bx, bz + e) - hXZ(bx, bz - e)) / (2 * e);
+    brush.position.set(bx, hb - .012 + bl, bz); brush.rotation.set(0, 0, 0); brush.rotateY(-yaw);
+    const nrm = new THREE.Vector3(-gx, 1, -gz).normalize(); brush.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(_up, nrm));
+    BP = { on, x: bx, z: bz, ca: Math.cos(yaw), sa: Math.sin(yaw), d: .014 * (1 - clamp(bl / .012)) }; }
+  updateCushion();
+  // velvet uniforms
+  EV.strokes.forEach((s, i) => { VU.uS.value[i].set(s.x, s.z0, s.z1, 0); VU.uP.value[i] = at(TR.prog[i], t); });
+  const B = EV.BRUSH; VU.uB.value.set(B.C[0], B.C[1], B.R, B.hw); VU.uBA.value.set(B.a0, t >= B.t[1] ? at(TR.ba, t) : B.a0);
+  const er = sm((t - EV.RESET[0]) / (EV.RESET[1] - EV.RESET[0] - .05)); VU.uReset.value = t >= EV.RESET[0] ? er : 0;
+  VU.uRC.value.set(rp ? rp.x : 0, rp ? rp.z : 0, RW / 2, rp && rp.mode === 0 ? clamp(1 - (rp.lift || 0) / .12) : 0);
+  VU.uBCt.value.set(BP ? BP.x : 0, BP ? BP.z : 0, bv ? at(TR.byaw, t) : 0, bv ? clamp(1 - at(TR.bl, t) / .15) : 0);
+  // the peeled sheet (macro)
+  let curve = null, fly = 0;
+  const showSheet = t >= EV.PEEL[0] && t < EV.PEEL[2] + .4 && t >= EV.CUT1 && t < EV.CUT2;
+  sheet.visible = showSheet && peelP > .001;
+  if (sheet.visible) {
+    const { NU, NX } = sheet.userData; curve = sheetCurve(peelP, t, NU);
+    fly = t > EV.PEEL[2] ? (t - EV.PEEL[2]) : 0; const fy = 1.2 * fly + 9 * fly * fly, fz = -.4 * fly * fly;
+    const p = sheetGeo.attributes.position.array; let k = 0;
+    for (let j = 0; j <= NU; j++) { const [y, z, ny, nz] = curve[j];
+      for (let i = 0; i <= NX; i++) { const xx = (i / NX - .5) * RW, cur = (xx / (RW / 2)) ** 2 * .018 * sm(j / NU * 3);
+        p[k++] = rp.x + xx; p[k++] = rp.yc + y + ny * cur + fy; p[k++] = rp.z + z + nz * cur + fz; } }
+    sheetGeo.attributes.position.needsUpdate = true; sheetGeo.computeVertexNormals();
+  }
+  // lint
+  const resetOn = t >= EV.RESET[0];
+  const rollQ = new THREE.Quaternion();
+  if (rp) rollQ.setFromEuler(new THREE.Euler(0, 0, Math.atan(rp.slope)));
+  const AX = new THREE.Vector3(1, 0, 0).applyQuaternion(rollQ);
+  for (const { m, list } of FG) {
+    list.forEach((f, i) => {
+      let vis = true;
+      if (resetOn) {
+        const e = clamp((t - EV.RESET[0] - f.delay) / (EV.RESET[1] - EV.RESET[0] - .3)), k = (1 - e);
+        _p.set(f.x + f.dx * k * k, f.y + .9 * Math.pow(k, 1.5) + .003, f.z + f.dz * k * k); _p.y = dentAt(f.x, f.z, f.y) + .003 + .9 * Math.pow(k, 1.5);
+        _q.setFromUnitVectors(_up, f.n); _q2.setFromAxisAngle(_up, f.yaw); _q.multiply(_q2); _q2.setFromAxisAngle(f.ax, f.spin * k * k); _q.premultiply(_q2);
+        _s.setScalar(f.s * sm(e / .25)); _m.compose(_p, _q, _s);
+      } else if (t < f.ts) {
+        _p.set(f.x, dentAt(f.x, f.z, f.y) + .002, f.z); _q.setFromUnitVectors(_up, f.n); _q2.setFromAxisAngle(_up, f.yaw); _q.multiply(_q2); _s.setScalar(f.s); _m.compose(_p, _q, _s);
+      } else if (!rp || (f.sh === 1 && t >= EV.CUT2) || (f.sh === 2 && t < EV.CUT2)) vis = false;
+      else {
+        const peeling = rp.mode === 1 && f.sh === 1;
+        if (peeling && (f.ar < peelP || t >= EV.PEEL[2])) {
+          if (!curve) vis = false;
+          else { const u = clamp(peelP - f.ar, 0, peelP), j = Math.min(curve.length - 2, Math.floor(u / peelP * (curve.length - 1))), w = u / peelP * (curve.length - 1) - j, a = curve[j], b = curve[j + 1];
+            const y = lerp(a[0], b[0], w), z = lerp(a[1], b[1], w), ny = lerp(a[2], b[2], w), nz = lerp(a[3], b[3], w);
+            const fy = 1.2 * fly + 9 * fly * fly, fz = -.4 * fly * fly;
+            _p.set(rp.x + (f.x - (f.sh === 1 ? 0 : 0) - strokeX(f)), rp.yc + y + ny * .003 + fy, rp.z + z + nz * .003 + fz);
+            _Y.set(0, ny, nz).normalize(); _X.set(1, 0, 0); placeOnFrame(f, _X, _Y, _p, f.s, false); }
+        } else {
+          const g = f.ph + rp.th;  // world roll angle of the fibre (0 = bottom contact)
+          _Y.set(0, -Math.cos(g), -Math.sin(g)).applyQuaternion(rollQ);
+          _p.set(f.x - strokeX(f), 0, 0).applyQuaternion(rollQ).add(roller.position).addScaledVector(_Y, RR + .0015);
+          placeOnFrame(f, AX, _Y, _p, f.s, true);
+        }
+      }
+      if (!vis) _m.makeScale(0, 0, 0);
+      m.setMatrixAt(i, _m);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  }
+  // light: fixed, with a slow 1% breathing drift
+  renderer.render(scene, camera);
+  octx.drawImage(renderer.domElement, 0, 0);
+}
+function strokeX(f) { let best = 0, bd = 9; for (const s of EV.strokes) { const d = Math.abs(f.x - s.x); if (d < bd) { bd = d; best = s.x; } } return best; }
+window.render = render;
+window.ready = (async () => {
+  EV = await (await fetch('events.json')).json(); CU = EV.CU; RR = EV.RR; RW = EV.RW; TR = EV.track;
+  setupLook(); props(); makeCushion(); makeRoller(); makeLint(); makeBrush(); render(0); window.DURATION = EV.duration;
+})();
+const q = new URLSearchParams(location.search);
+if (!q.has('headless')) { let t = parseFloat(q.get('t') || 0), playing = q.has('play'), last = performance.now();
+  window.ready.then(() => { const loop = now => { if (playing) t += (now - last) / 1000; last = now; if (t > EV.duration) t = 0; render(t); document.getElementById('ui').textContent = t.toFixed(2) + 's'; requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+  addEventListener('keydown', e => { if (e.key === ' ') playing = !playing; if (e.key === 'ArrowRight') t += 1; if (e.key === 'ArrowLeft') t = Math.max(0, t - 1); }); }
+</script></body></html>

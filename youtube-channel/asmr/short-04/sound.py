@@ -116,6 +116,13 @@ def landing(size, big):
         b = body(U(380, 600), .03, a * .7); m = min(len(b), len(x)); x[:m] += b[:m]
     return lp(x, 4000 * vary(.94, 1.06))
 
+def landing_dark(size, big):
+    a = np.clip(size * 4, .05, .4) * U(.6, 1.2) * (1.15 if big else 1)
+    f = np.clip(1500 * (.06 / max(size, .02)) ** .5, 700, 1300) * vary()      # top partial (x1.53) stays under 2 kHz
+    x = modal(f, ((1, 1), (1.53, .4)), U(.008, .016), a)
+    c = click(.0008, 900, 4000, a * .5); x[:len(c)] += c[:len(x)]
+    return lp(x, 2500)
+
 def thud(drop):
     """the roller settling as the pane gives way: a short, dry 140-180 Hz knock (high-passed: no sub-bass boom)."""
     n = secs(.12); t = t_axis(n); f = U(140, 180)
@@ -159,40 +166,49 @@ v = np.abs(np.interp(tf * FPS, np.arange(NF), ev['drive']['v'])).astype(np.float
 on = np.interp(tf * FPS, np.arange(NF), ev['drive']['on']).astype(np.float32)
 cr = np.interp(tf * FPS, np.arange(NF), ev['drive']['crush']).astype(np.float32)
 vs = np.clip(v / .56, 0, 1.3)
-def circ_band(n, lo, hi, color=0.0):
-    """periodic band-limited noise (exactly loopable)."""
+def circ_band(n, lo, hi, color=0.0, roll=None):
+    """periodic band-limited noise (exactly loopable). roll: soft 4th-order low-pass corner (Hz) instead of a hard top edge."""
     X = np.fft.rfft(rng.standard_normal(n)); f = np.fft.rfftfreq(n, 1 / SR)
+    if roll:
+        m = np.where(f > 0, (np.maximum(f, 1) / 1000) ** (-color), 0) / np.sqrt(1 + (f / roll) ** 8) / np.sqrt(1 + (lo / np.maximum(f, 1)) ** 8)
+        y = np.fft.irfft(X * m, n); return (y / (np.std(y) + 1e-9)).astype(np.float32)
     m = ((f >= lo) & (f <= hi)).astype(float) * np.where(f > 0, (np.maximum(f, 1) / 1000) ** (-color), 0)
     edge = lambda e: np.exp(-.5 * ((f - e) / (e * .15)) ** 2)
     m = np.maximum(m, (edge(lo) + edge(hi)) * (np.maximum(f, 1) / 1000) ** (-color) * .5)
     y = np.fft.irfft(X * m, n); return (y / (np.std(y) + 1e-9)).astype(np.float32)
 def smooth(x, s=.02):
     k = int(s * SR); w = np.hanning(2 * k + 1); w /= w.sum()
-    return np.convolve(np.concatenate([x[-k:], x, x[:k]]), w, 'same')[k:-k].astype(np.float32)
-rum = circ_band(NS, 50, 160, 1.0) * smooth(np.where(vs < .08, 0, .3 + .7 * np.clip(vs, 0, 1)) * np.clip(vs / .08, 0, 1), .05) * .014   # -6 dB, band starts at 50 Hz (periodic FFT band = exact high-pass), speed-modulated (0.3-1)
+    from scipy.signal import fftconvolve      # same circular moving average, FFT-based (fast)
+    return fftconvolve(np.concatenate([x[-k:], x, x[:k]]), w, 'same')[k:-k].astype(np.float32)
+renv = smooth(np.where(vs < .08, 0, .3 + .7 * np.clip(vs, 0, 1)) * np.clip(vs / .08, 0, 1), .05)
+# warm rolling body of the steel drum on walnut: 90-240 Hz with soft edges (no sub-bass), two decorrelated copies (L / R).
+# It also carries the steady loudness, so the master needs less gain and the transients keep their contrast.
+rum = circ_band(NS, 110, 0, .3, roll=260) * renv * .03
+rum2 = circ_band(NS, 110, 0, .3, roll=260) * renv * .03
 tq = np.clip(1 - ((tf > 2.0) & (tf < 8.0)) * 1.0, 0, 1)   # roller texture ~2.5 dB lower through the strip/snap passage
 tenv = smooth(vs * (.35 + .65 * on) * (1 - .25 * smooth(1 - tq, .3)))
-tex = circ_band(NS, 280, 2600, .6) * tenv * .022
-tex2 = circ_band(NS, 280, 2600, .6) * tenv * .022
+tex = circ_band(NS, 280, 0, 1.2, roll=2000) * tenv * .006      # soft roll-off above ~1.8 kHz: no hard shelf, no 'filtered static'
+tex2 = circ_band(NS, 280, 0, 1.2, roll=2000) * tenv * .006
 grit_env = smooth(cr * vs, .03)
 # crushing grit: granular clicks whose density follows the crush rate (built per second, periodic envelope)
 grit = np.zeros(NS, np.float32); k = 0.0
 while k < DUR:
-    e = float(grit_env[min(NS - 1, int(k * SR))]); k += rng.exponential(1 / max(1, 650 * e))
+    e = float(grit_env[min(NS - 1, int(k * SR))]); k += rng.exponential(1 / max(1, 220 * e))
     if k >= DUR or e < .02: continue
     g = ring(U(550, 2800), U(.0006, .0022), U(.08, .4) * e); c = click(.0005, 800, 5000, U(.02, .08) * e)
     m = min(len(g), len(c)); g[:m] += c[:m]; i = int(k * SR); j = min(NS, i + len(g)); grit[i:j] += g[:j - i]
-grit = lp(grit, 6000)
+grit = lp(grit, 6000) * db(-7)
 # place in 0.25 s overlapping chunks so the pan follows the roller's screen position
 ch, hop = secs(.25), secs(.125); win = np.hanning(ch).astype(np.float32)
-TG, T2, RM = np.concatenate([tex + grit, tex + grit]), np.concatenate([tex2, tex2]), np.concatenate([rum, rum])
+TG, T2, RM = np.concatenate([tex + grit, tex + grit]), np.concatenate([tex2, tex2]), np.concatenate([rum, rum]); RM2 = np.concatenate([rum2, rum2])
 for a in range(0, NS, hop):
     t = a / SR; f = int(t * FPS) % NF; xr = ev['story']['x']; s = ev['sf'][f]
     k_ = int(np.floor(s / ev['S'])); sb = s - k_ * ev['S']; X = float(np.interp(sb * ev['story']['rate'], np.arange(len(xr)), xr)) + k_ * PER
     p = pan_of(X, .1, 0, t)
     place(mix, TG[a:a + ch] * win, t + PAD, np.clip(p * .8 - .3, -1, 1), 1.0)
     place(mix, T2[a:a + ch] * win, t + PAD, np.clip(p * .8 + .3, -1, 1), 1.0)
-    place(mix, RM[a:a + ch] * win, t + PAD, 0.0, 1.0)
+    place(mix, RM[a:a + ch] * win, t + PAD, -.45, 1.0)
+    place(mix, RM2[a:a + ch] * win, t + PAD, .45, 1.0)
 
 # ---------- 2. discrete events ----------
 lands = sorted([e for e in ev['audio'] if e['k'] == 'land'], key=lambda e: -e['size'])
@@ -207,18 +223,21 @@ for e in ticks:                      # cap the hairline-tick rate at ~120/s (den
     if last[w] > 12: e['k'] = 'skip'
 for e in ev['audio']:
     t, k = e['t'], e['k']; px, pz = e.get('x', 0), e.get('z', 0)
-    if k == 'contact': put(soft(knock(e['size'])), t, px, .03, pz, .55 * db(U(-2, 2)))
+    if k == 'contact': put(soft(knock(e['size'])), t, px, .03, pz, .55 * db(-2) * db(U(-2, 2)))
     elif k == 'tick': put(hair_tick(), t, px, .03, pz, .55 * db(U(-3, 2)))
-    elif k == 'break': put(soft(pane_break(e['size'], e['kind'])), t, px, .03, pz, .27 * db(U(-1.5, 1.5)))
-    elif k == 'strip': put(soft(strip_snap(e['size'])), t, px, .03, pz, .3 * db(U(-2.5, 1.5)))
-    elif k == 'snap': put(soft(big_snap(e['size'])), t, px, .03, pz, .3 * db(U(-1, 1)))
-    elif k == 'drop': place(mix, soft(thud(e['size']), 2.0), t + PAD, 0.0, .2)
+    elif k == 'break': put(soft(pane_break(e['size'], e['kind'])), t, px, .03, pz, .27 * db(-4) * db(U(-1.5, 1.5)))
+    elif k == 'strip': put(soft(strip_snap(e['size'])), t, px, .03, pz, .3 * db(-1.5) * db(U(-2.5, 1.5)))
+    elif k == 'snap': put(soft(big_snap(e['size'])), t, px, .03, pz, .3 * db(-2.5) * db(U(-1, 1)))
+    elif k == 'drop': place(mix, soft(thud(e['size']), 2.0), t + PAD, 0.0, .1)
+    elif k == 'land' and tb <= t < tb + 1.6:      # burst settling: pitch <= 2 kHz, < 20 ms decay, half are noise-only ticks, -2 dB
+        x = landing_dark(e['size'], e['big']) if U() < .5 else lp(tiny_tick(700, 2200, U(.02, .05), .003), 3000)
+        put(soft(x, 2.6), t, px, .02, pz, .5 * db(-2))
     elif k == 'land': put(soft(landing(e['size'], e['big']), 2.6), t, px, .02, pz, .5)
     elif k == 'grit': put(lp(tiny_tick(900, 3000, U(.012, .03), .0025), 4000), t, px, .01, pz, .5 * db(-3))
     elif k == 'crumb': put(lp(tiny_tick(1500, 3800, U(.01, .03), .002), 5000), t, px, .01, pz, .6)
     elif k == 'creak': put_wide(lambda: creak(e['dur']), t, px, .05, 0, .2, .3)
     elif k == 'burst':
-        put(soft(burst(), 3.0), t, px, .05, pz, 1.0)
+        put(soft(burst(), 1.2), t, px, .05, pz, 1.6)
         place(mix, thud(.05), t + PAD + .004, 0.0, .35)
 
 # ---------- 3. tiny dry room + close-mic warmth, then fold the padded timeline into an exact loop ----------

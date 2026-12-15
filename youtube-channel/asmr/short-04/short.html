@@ -93,7 +93,7 @@ function setupLook() {
   const BL = 13 * TP, BD = 12, bx0 = -3 * TP;
   const slabG = new THREE.BoxGeometry(BL, .35, BD); slabG.translate(bx0 + BL / 2, -.175, BD / 2 - 2.4);
   walnut.repeat.set(13, BD / 4.6); wr.repeat.set(26, 3 * BD / 4.6);
-  walnut.anisotropy = 2; wr.anisotropy = 1;
+  walnut.anisotropy = renderer.capabilities.getMaxAnisotropy(); wr.anisotropy = 4;   // full anisotropic filtering: no smeared grain at grazing angles
   // a plain standard material (cheap under SwiftShader) with its F0 lowered to ~.012: oiled walnut, no grazing grey sheen
   const slabM = new THREE.MeshStandardMaterial({ map: walnut, roughnessMap: wr, roughness: .72, envMapIntensity: .25 });
   slabM.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.25; material.specularF90 = 0.18;'); }; slabM.customProgramCacheKey = () => 'walnut';
@@ -145,7 +145,7 @@ function makeMaterials() {
   const paneOpt = { map: candy, roughness: 1, roughnessMap: rough, normalMap: frostN, normalScale: new THREE.Vector2(.7, .7), clearcoat: .6, clearcoatRoughness: .07, emissive: '#ffffff', envMapIntensity: 1.0, transparent: true, opacity: OP };
   MAT.cap = new THREE.MeshPhysicalMaterial({ vertexColors: true, ...paneOpt }); patchPane(MAT.cap, .2, .3, .45, true, true);
   // the thick pane's flakes: glossier sugar skin so every face can catch the rim card
-  MAT.capGloss = new THREE.MeshStandardMaterial({ vertexColors: true, map: candy, roughness: .4, roughnessMap: rough, emissive: '#ffffff', envMapIntensity: 1.7, transparent: true, opacity: OP }); patchPane(MAT.capGloss, .2, .4, .45, true, true, .38, 1.4);   // glossy sugar skin (full-strength base specular, no clearcoat pass)
+  MAT.capGloss = new THREE.MeshPhysicalMaterial({ vertexColors: true, map: candy, roughness: .3, roughnessMap: rough, clearcoat: 1, clearcoatRoughness: .06, emissive: '#ffffff', envMapIntensity: 1.7, transparent: true, opacity: OP }); patchPane(MAT.capGloss, .2, .55, .45, true, true, .38, 1.4);   // glossy sugar skin + clearcoat, stronger fresnel rim
   MAT.edge = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .2, emissive: '#ffffff', envMapIntensity: 1.2, transparent: true, opacity: .94 });
   patchPane(MAT.edge, .75, .3, .0, true, false, 0);
   // lighter versions (crushed panes, intact panes away from the contact): no clearcoat / normal map
@@ -237,18 +237,19 @@ function buildPane(T) {
       const b = flashy ? 1 : thick ? [0, 1.6, .55, .32][o] * Math.exp(-Math.hypot(mx, mz) / .9) * (.8 + .2 * lr()) : (.4 + .6 * radial) * (.55 + .45 * lr()); ld.fill(b, i * 4, i * 4 + 4);
       li.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('aT', new THREE.BufferAttribute(lt, 2)); lg.setAttribute('aD', new THREE.BufferAttribute(ld, 1)); lg.setAttribute('aV', new THREE.BufferAttribute(lv, 1)); lg.setIndex(li);
-    const lm = new THREE.ShaderMaterial({ uniforms: { uS: { value: 0 }, uBow: { value: 0 }, uPiv: { value: T.cx + T.bx } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    const lm = new THREE.ShaderMaterial({ uniforms: { uS: { value: 0 }, uBow: { value: 0 }, uPiv: { value: T.cx + T.bx }, uCol: { value: new THREE.Color(T.col).lerp(new THREE.Color('#fff8f4'), .7) } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: `uniform float uBow, uPiv; attribute vec2 aT; attribute float aD, aV; varying vec2 vT; varying float vD, vV; void main(){ vT=aT; vD=aD; vV=aV; vec3 p=position; p.y += max(0.0, p.x-uPiv)*uBow; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0); }`,
-      fragmentShader: `uniform float uS; varying vec2 vT; varying float vD, vV; void main(){ if(uS<vT.x || uS>=vT.y) discard; float age=uS-vT.x, fresh=exp(-age*${flashy ? '14.0' : '7.0'}); float v=abs(vV);
-        float core=smoothstep(.42,.2,v), halo=exp(-v*v*5.0); float k=${flashy ? '(.5+1.4*fresh)*(1.0-smoothstep(vT.y-.12,vT.y,uS))' : '(.55+.7*fresh)'};
-        gl_FragColor=vec4(vec3(1.0,.97,.95)*(core*.95+halo*.28)*k*vD,1.0); }` });
+      fragmentShader: `uniform float uS; uniform vec3 uCol; varying vec2 vT; varying float vD, vV; void main(){ if(uS<vT.x || uS>=vT.y) discard; float age=uS-vT.x, fresh=exp(-age*${flashy ? '14.0' : '7.0'}); 
+        float wr=fract(sin(vT.x*91.7+vD*13.1)*43758.5453), wf=(.55+.5*wr)*mix(.35,1.0,smoothstep(0.0,.18,age)); float v=abs(vV)/wf;   // width varies per segment; the growing tip is thin
+        float core=smoothstep(.42,.12,v), halo=exp(-v*v*5.0)*wf; float k=${flashy ? '(.5+1.4*fresh)*(1.0-smoothstep(vT.y-.12,vT.y,uS))' : '(.55+.7*fresh)'};
+        gl_FragColor=vec4(uCol*(core*.95+halo*.28)*k*vD*.7,1.0); }` });   // tinted toward the pane colour (70% white), 30% dimmer: a fracture inside the sugar, not a white vector line
     const lines = new THREE.Mesh(lg, lm); lines.position.x = k * PER; lines.frustumCulled = false; lines.renderOrder = 2; scene.add(lines);
     // stress glow: the sugar whitens and lights up around the contact as the cracks run
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(.9, .9), new THREE.MeshBasicMaterial({ map: GLOWTEX, color: new THREE.Color(T.col).lerp(new THREE.Color('#ffffff'), .5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.rotation.x = -PI / 2; glow.position.set(T.cx + T.bx + k * PER, T.th + .002, T.bz); scene.add(glow);
     copies.push({ k, m, g, lines, lm, glow });
   }
-  const col = new THREE.Color(T.col).offsetHSL(0, .16, -.12);
+  const col = T.i === 0 ? new THREE.Color(T.col).offsetHSL(-.01, -.02, -.08) : new THREE.Color(T.col).offsetHSL(0, .16, -.12);   // pane 1 stays coral (#F28C7A), not orange
   const ch = .022, w = EV.W / 2, d = EV.D / 2, bv = .006, sh = new THREE.Shape();
   const pts = [[-w + ch, -d], [w - ch, -d], [w, -d + ch], [w, d - ch], [w - ch, d], [-w + ch, d], [-w, d - ch], [-w, -d + ch]].map(([x, z]) => [x - Math.sign(x) * bv, z - Math.sign(z) * bv]);
   sh.moveTo(...pts[0]); pts.slice(1).forEach(p => sh.lineTo(...p)); sh.closePath();
@@ -277,7 +278,7 @@ function baseAt(x, z, sb) {
   const k = Math.floor(x / PER), xb = x - k * PER, i = Math.floor(xb / EV.P), u = xb - i * EV.P;
   if (i >= EV.tiles.length || u > EV.W) return 0;
   const T = EV.tiles[i]; if (sb - k * S < T.e0) return T.th;
-  if (T.kind !== 'thick') return T.hc;
+  if (T.kind !== 'thick') return x > XR(sb) ? T.th : T.hc;   // the roller has not reached x yet: the pane there is still full thickness
   const dx = u - EV.W / 2 - T.bx, r = Math.hypot(dx, z - T.bz);
   return dx > -.04 && r < EV.FLY_MID ? EV.TL : dx > -.04 && r < EV.FLY_TOP ? 2 * EV.TL : 3 * EV.TL;
 }
@@ -285,7 +286,7 @@ function baseAt(x, z, sb) {
 function bowOf(T, sb) {
   if (T.kind !== 'thick') return 0;
   const h0 = EV.s_hold0, h1 = EV.s_burst;
-  if (sb < h0) return 0; if (sb < h1) return .05 * sm((sb - h0) / ((h1 - h0) * .92)) ** 1.3; return .05 * (1 - sm((sb - h1) / .05));
+  if (sb < h0) return 0; if (sb < h1) return .085 * sm((sb - h0) / ((h1 - h0) * .92)) ** 1.3; return .085 * (1 - sm((sb - h1) / .05));
 }
 // shard pose in base coordinates at base story time sb -> state [x, y, z, qx, qy, qz, qw, sy] (+ returns crush 0..1)
 function shardPose(T, q, sb, xr, yr, o, bow) {
@@ -304,6 +305,7 @@ function shardPose(T, q, sb, xr, yr, o, bow) {
     } else {
       const tb = tau - q.tl, vy1 = v[1] - G * q.tl, bo = q.bo * Math.abs(vy1), fl = 2 * bo / G, x1 = x0 + v[0] * q.tl, z1 = z0 + v[2] * q.tl;
       let sl, hop = 0; if (tb < fl) { sl = .55 * tb; hop = bo * tb - G * tb * tb / 2; } else sl = .55 * fl + .03 * (1 - Math.exp(-25 * (tb - fl)));
+      if (q.ns) sl = 0;   // landed in a gap next to a higher surface: no slide up into it
       x = x1 + v[0] * sl; z = z1 + v[2] * sl; base = Math.min(q.hb, baseAt(x, z, sb)) + hop; flying = hop > 0; landed = true;
       // lands flat (whole half-turns), then settles with at most a ~4 deg tilt, resting on its own lowest corner
       const st = sm(tb / .12); _e.set(q.tilt[0] * st, 0, q.tilt[1] * st); _q.setFromEuler(_e);
@@ -350,10 +352,13 @@ function updatePane(P, s, camX) {
     const pos = C.g.attributes.position.array, nor = C.g.attributes.normal.array, colA = C.g.attributes.color.array, L = P.local, sid = P.sid;
     const st = P.state, cr = new Float32Array(T.shards.length), lift = new Float32Array(T.shards.length);
     // stress whitening of the thick pane while it holds (strongest at the contact line)
-    const wh = T.kind === 'thick' ? .45 * sm((sb - EV.s_hold0) / (EV.s_burst - EV.s_hold0)) ** 1.5 * (1 - clamp((sb - EV.s_burst) / .25)) : 0;
-    T.shards.forEach((q, i) => { cr[i] = shardPose(T, q, sb, xr, yr, _st, bow); _st[8] = (q.xo !== undefined && sb >= q.xo) || (q.xi !== undefined && sb < q.xi) ? 0 : 1; st.set(_st, i * 9);
+    const wh = T.kind === 'thick' ? .62 * sm((sb - EV.s_hold0) / (EV.s_burst - EV.s_hold0)) ** 1.5 * (1 - clamp((sb - EV.s_burst) / .25)) : 0;
+    T.shards.forEach((q, i) => { cr[i] = shardPose(T, q, sb, xr, yr, _st, bow);
+      const flake = T.kind === 'thick' && q.m > 0;
+      if (flake) { _st[1] -= q.th * _st[7] * .14; _st[7] *= .72; }   // burst flakes: thinner sugar-glass slivers (about 3/4 of the layer; thinner reads as white paper), still resting on their base
+      _st[8] = (q.xo !== undefined && sb >= q.xo) || (q.xi !== undefined && sb < q.xi) ? 0 : 1; st.set(_st, i * 9);
       let l = 1 + .12 * cr[i];
-      if (q.m === 2 && sb >= q.e && sb < q.e + q.tl + .3) { _nn.set(0, 1, 0).applyQuaternion(_q.set(_st[3], _st[4], _st[5], _st[6])); l += Math.min(1.6, 2.2 * glint(_st[0] + ox, _st[1], _st[2], _nn.x, _nn.y, _nn.z, cam, 26) + .15 * Math.abs(_nn.y < 0 ? 0 : 1 - _nn.y)); }
+      if (flake && sb >= q.e && sb < q.e + 3.2) { _nn.set(0, 1, 0).applyQuaternion(_q.set(_st[3], _st[4], _st[5], _st[6])); l += Math.min(1.5, (sb < q.e + q.tl + .3 ? 3.0 : 1.5) * glint(_st[0] + ox, _st[1], _st[2], _nn.x, _nn.y, _nn.z, cam, 26) + .15 * Math.abs(_nn.y < 0 ? 0 : 1 - _nn.y)); }   // facets flash as they catch the key / rim
       lift[i] = l; });
     for (let v = 0; v < P.nv; v++) {
       const i = sid[v], b = i * 9, qx = st[b + 3], qy = st[b + 4], qz = st[b + 5], qw = st[b + 6], sy = st[b + 7], vis = st[b + 8];
@@ -363,9 +368,9 @@ function updatePane(P, s, camX) {
         const rx = vx + qw * tx + (qy * tz - qz * ty), ry = vy + qw * ty + (qz * tx - qx * tz), rz = vz + qw * tz + (qx * ty - qy * tx);
         if (pass === 0) { pos[v * 3] = rx + st[b]; pos[v * 3 + 1] = ry + st[b + 1]; pos[v * 3 + 2] = rz + st[b + 2]; } else { nor[v * 3] = rx; nor[v * 3 + 1] = ry; nor[v * 3 + 2] = rz; }
       }
-      const l = lift[i]; let w = Math.max(0, l - 1.25) * .5;
-      if (wh > 0 && T.shards[i].L === 2) { const q = T.shards[i], d = Math.hypot(q.c[0] + L[v * 6] - T.bx, q.c[1] + L[v * 6 + 2] - T.bz); w += wh * Math.exp(-((d / .24) ** 2)); }   // stress whitening: albedo -> white near the contact
-      colA[v * 3] = Math.min(1, lerp(P.col.r * l, 1, w)); colA[v * 3 + 1] = Math.min(1, lerp(P.col.g * l, 1, w) + .02 * cr[i]); colA[v * 3 + 2] = Math.min(1, lerp(P.col.b * l, 1, w) + .02 * cr[i]);
+      const l = lift[i]; let w = Math.max(0, l - 1.25) * .5 + (T.kind === 'thick' && T.shards[i].m > 0 ? (sb < T.shards[i].e + T.shards[i].tl ? .2 : -.25) : 0);   // landed flakes keep their colour (negative = slightly deeper tint under the key light)   // flakes: frosted, toward white (the clearcoat sheen adds the rest)
+      if (wh > 0 && T.shards[i].L === 2) { const q = T.shards[i], d = Math.hypot(q.c[0] + L[v * 6] - T.bx, q.c[1] + L[v * 6 + 2] - T.bz); w += wh * Math.exp(-((d / .35) ** 2)); }   // stress whitening: albedo -> white near the contact
+      colA[v * 3] = Math.min(1, lerp(P.col.r * l, w < 0 ? P.col.r * .8 : 1, Math.abs(w))); colA[v * 3 + 1] = Math.min(1, lerp(P.col.g * l, w < 0 ? P.col.g * .8 : 1, Math.abs(w)) + .02 * cr[i]); colA[v * 3 + 2] = Math.min(1, lerp(P.col.b * l, w < 0 ? P.col.b * .8 : 1, Math.abs(w)) + .02 * cr[i]);
     }
     C.g.attributes.position.needsUpdate = C.g.attributes.normal.needsUpdate = C.g.attributes.color.needsUpdate = true;
     C.crush = cr; C.state = st.slice(0, T.shards.length * 9);
@@ -411,9 +416,9 @@ function updateParticles(s, camX) {
       else { x = f.p[0] + f.v[0] * f.tl; y = f.hb + .002; z = f.p[2] + f.v[2] * f.tl; }
       if (x + ox - camX > 3.6 || x + ox - camX < -6.5 || n >= MAXSP) continue;
       // specks that land where the roller later passes get pressed in: no longer glinting
-      const g = glint(x + ox, y, z, nx, 1, nz, cam, fl ? 60 : 90);
-      const b = (fl ? .45 : .06) + g * (fl ? 3.6 : 2.2);
-      P[n * 3] = x + ox; P[n * 3 + 1] = y; P[n * 3 + 2] = z; B[n] = Math.min(1.6, b); Sz[n] = (fl ? .042 : .022) * f.s * (.5 + .5 * Math.min(1, g * 3 + .2)); n++;
+      const g = glint(x + ox, y, z, nx, 1, nz, cam, fl ? 60 : 90), big = Math.abs(f.t0 - EV.s_burst) < .1;   // the burst's glitter: bigger, flashes up to 3x on a facet hit
+      const b = (fl ? .45 : .06) + g * (fl ? 3.6 : 2.2) * (big ? 1.6 : 1);
+      P[n * 3] = x + ox; P[n * 3 + 1] = y; P[n * 3 + 2] = z; B[n] = Math.min(big ? 3 : 1.6, b); Sz[n] = (fl ? .042 : .022) * f.s * (big ? 2.3 : 1) * (.5 + .5 * Math.min(1, g * 3 + .2)); n++;
     }
   }
   // sparkle on crushed sugar: one speck per shard, riding the shard
@@ -492,7 +497,10 @@ function render(t) {
   roller.position.set(xr, YR(s) + vib, 0); roller.rotation.z = -xr / R;
   // lights follow the action
   const key = scene.userData.key, rim = scene.userData.rim;
-  key.position.set(camX + 2.6, 6.6, 4.4); key.target.position.set(camX, 0, 0); rim.position.set(camX - 4.4, 3.1, -1.6); rim.target.position.set(camX, 0, 0);
+  // camera B looks from the other side of the track (-z): mirror the key and rim with it, so both cameras see the same
+  // key-side exposure and warmth on the walnut and panes (one fixed look for the pillar, no dark 'other table' across the cuts)
+  const zs = cv(2) < cv(5) ? -1 : 1;
+  key.position.set(camX + 2.6, 6.6, 4.4 * zs); key.target.position.set(camX, 0, 0); rim.position.set(camX - 4.4, 3.1, -1.6 * zs); rim.target.position.set(camX, 0, 0);
   LKEY = key.position.clone().sub(key.target.position).normalize(); LRIM = rim.position.clone().sub(rim.target.position).normalize();
   for (const P of PANES) updatePane(P, s, camX);
   updateParticles(s, camX);
@@ -500,7 +508,7 @@ function render(t) {
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
 }
-window.render = render; window._dbg = () => ({ scene, MAT, renderer, PANES, ROAD }); window._rerender = () => renderer.render(scene, camera);
+window.render = render; window._rerender = () => renderer.render(scene, camera);
 window.ready = (async () => {
   EV = await (await fetch('events.json')).json(); S = EV.S; PER = EV.PER; R = EV.R; G = EV.G;
   GLOWTEX = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, { mip: false });

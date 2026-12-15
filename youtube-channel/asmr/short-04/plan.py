@@ -199,7 +199,7 @@ def rot_xz(rx, rz):
     cx, sx, cz, sz = math.cos(rx), math.sin(rx), math.cos(rz), math.sin(rz)
     return np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]]) @ np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
 
-CAMB_AZ, CAMB_EL = float(os.environ.get('BAZ', -114)), float(os.environ.get('BEL', 22))
+CAMB_AZ, CAMB_EL = float(os.environ.get('BAZ', -114)), float(os.environ.get('BEL', 18))
 CDIR = np.array([-math.sin(math.radians(CAMB_AZ)), math.cos(math.radians(CAMB_AZ))])   # horizontal (x, z) direction toward camera B
 FLY_TOP, FLY_MID = .58, .40            # the thick pane's top / middle layer flies off inside these radii (ahead of the contact)
 STRIP_LEAD, SNAP_LEAD = .24, .22       # strip and snap cracks open this far AHEAD of the contact, where the camera sees them
@@ -224,6 +224,7 @@ def base_at(x, z, s):
     if u > W: return 0.0
     T = TILES[i]; e = T['e0'] + k * S
     if s < e: return T['th']
+    if T['kind'] != 'thick' and s < S_reach(x): return T['th']   # roller has not reached x: still full thickness
     return thick_left(T, u - W / 2, z) if T['kind'] == 'thick' else T['hc']
 
 def dart(cx, cz, spacing, tries=6000):
@@ -427,6 +428,8 @@ for T in TILES:
             vy1 = v[1] - G * tl; hop = 2 * q['bo'] * abs(vy1) / G
             slide = .55 * hop + .03
             rest_x, rest_z = lx + v[0] * slide, lz + v[2] * slide; s_land = e + tl
+            if base_at(rest_x, rest_z, s_land + .2) > base + .003:      # would slide up onto a higher surface (an intact pane): it stops where it lands
+                q['ns'] = 1; rest_x, rest_z = lx, lz
             q['land'] = [round(rest_x, 4), round(rest_z, 4)]
             audio.append(dict(k='land', s=e + tl, x=lx, z=lz, size=R0, big=q['m'] == 2))
             if hop > .004: audio.append(dict(k='land', s=e + tl + hop, x=lx + v[0] * hop * .5, z=lz + v[2] * hop * .5, size=R0 * .5, big=False))
@@ -586,8 +589,8 @@ for f, t in enumerate(tf):
         # B: low 3/4 macro from in front of the roller and to the side, looking at the free half of the thick pane;
         # the burst sprays toward this lens. Slow 6% push-in to the burst, then a gentle drift.
         u = min(1, (t - t_cutB) / (t_burst - t_cutB)); u = u * u * (3 - 2 * u)
-        BX, BY, BD = float(os.environ.get('BTX', .35)), float(os.environ.get('BTY', .05)), float(os.environ.get('BDI', 10.6))
-        tgt = [X_STALL + BX + float(xc[f]) - X_STALL, BY, float(os.environ.get('BTZ', -.15))]   # follows the roller (smoothed)
+        BX, BY, BD = float(os.environ.get('BTX', .6)), float(os.environ.get('BTY', -.12)), float(os.environ.get('BDI', 11.6))
+        tgt = [X_STALL + BX + float(xc[f]) - X_STALL, BY, float(os.environ.get('BTZ', -.28))]   # follows the roller (smoothed)
         w = min(1, max(0, (t - t_burst + .1) / 1.0)); w = w * w * (3 - 2 * w)          # a second 6% push-in through the burst
         pos = cam_from(tgt, CAMB_AZ, CAMB_EL, BD * (1 - .05 * u) * (1 - .06 * w)); fov = float(os.environ.get('BFOV', 20.0))
         if t > t_burst:  # slow drift after the burst, plus a 3-frame micro-shake on the impact
