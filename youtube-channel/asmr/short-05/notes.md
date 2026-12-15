@@ -89,3 +89,6 @@ Sound
   Every other event is now at least 3.7 dB under the payoff (50 ms RMS: payoff -11.3, brush touchdown -15.3, set-down 2.15 -15.4, loudest other -15.0 at 11.79).
 - Tonal line: crackle ring frequencies are log-uniform over 900-3400 Hz (were uniform 700-3400), and the seam knock rings at 520-900 Hz with +-8 % per knock (was 620-760).
   The 640-700 Hz band now sits at -0.2 to +0.8 dB against the local median (was +2.1, with a +4.4 dB peak at 662 Hz).
+Bench (encode ms; A/B means of two interleaved runs, original vs round 3, at load average 7.5-10.7 from a parallel render):
+0.3 s 2063 -> 2108, 9.3 s macro 2614 -> 2421 (-7 %), 12.45 s 1858 -> 1885. qc.py: -15.0 LUFS, TP -2.6, LRA 9.2, centroid 1930 Hz,
+L/R corr 0.43, mono loss -1.46 dB, loudest at 12.51 s, edges -17.2 / -19.0 dB.
