@@ -511,7 +511,7 @@ function makeLane() {
     [113.4, 115.0, view(960, 672, 1.88)],                      // n08: the skip, the slosh
     [118.0, 120.4, view(1000, 680, 1.8)],
     [131.6, 136.8, view(950, 700, 1.95)],                      // m06: closer, toward the toss
-    [137.2, 139.2, view(920, 700, 2.05)],                      // the toss: the flick and the pail flying off, big
+    [137.2, 139.2, view(920, 715, 1.92)],                      // the toss: the flick and the pail flying off, big
     [142.5, 143.8, view(cx - 10, 700, 1.75)],                  // "Down came the pail": onto the pail glugging out at her feet
     [143.8, 147.6, view(cx + 10, 708, 1.9)],
     [147.6, 149.8, view(915, 668, 1.65)],                      // "...in a great white puddle"; m07
