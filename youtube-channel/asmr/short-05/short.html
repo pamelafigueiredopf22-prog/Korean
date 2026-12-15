@@ -69,7 +69,7 @@ const hXZ = (x, z) => { const [u, v] = toUV(x, z); return hUV(u, v); };
 const xzUV = (u, v) => [CU.A * u * (1 - CU.bow * (1 - v * v)), CU.B * v * (1 - CU.bow * (1 - u * u))];
 
 // ---------- studio: spa set ----------
-const KEYDIR = new THREE.Vector3(-7.0, 3.5, 2.6);
+const KEYDIR = new THREE.Vector3(-5.5, 7.0, 3.5);   // ~47 deg high, camera-left (bible: key 45 deg)
 function setupLook() {
   scene.background = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#cfc5b8'); gr.addColorStop(.45, '#e3dbcf'); gr.addColorStop(1, '#d8cec0'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
   BG.over = scene.background; BG.macro = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a433c'); gr.addColorStop(.3, '#5a5249'); gr.addColorStop(.62, '#8c8174'); gr.addColorStop(1, '#ada092'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
@@ -89,7 +89,7 @@ function setupLook() {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
   scene.add(new THREE.HemisphereLight('#fff7ec', '#b9a892', .5));
   const key = new THREE.DirectionalLight('#fff3e4', 3.4); key.position.copy(KEYDIR); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -4.6, right: 4.6, top: 4.4, bottom: -4.4, near: 2, far: 24 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012;
+  Object.assign(key.shadow.camera, { left: -6.6, right: 7.4, top: 6.0, bottom: -4.5, near: 3.5, far: 15.5 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 3;   // fitted to the visible table + casters for this KEYDIR
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#ffd5aa', 1.1); rim.position.set(5, 3.2, -6.5); scene.add(rim);
   // honed travertine table
@@ -169,12 +169,13 @@ const mkVU = () => ({
   uNap: { value: null }, uDustT: { value: null }, uStreak: { value: null }, uPileA: { value: null },
   uS: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uP: { value: [0, 0, 0, 0] },
   uB: { value: new THREE.Vector4() }, uBA: { value: new THREE.Vector2() }, uOff: { value: new THREE.Vector2() },
-  uRC: { value: new THREE.Vector4(0, 0, 0, 0) }, uBCt: { value: new THREE.Vector4(0, 0, 0, 0) },uDustCol: { value: new THREE.Color('#bcb4a6') },
+  uRC: { value: new THREE.Vector4(0, 0, 0, 0) }, uBCt: { value: new THREE.Vector4(0, 0, 0, 0) }, uDustCol: { value: new THREE.Color('#bcb4a6') },
+  uRL: { value: 0 }, uMac: { value: 0 }, uPileF: { value: null },
 });
 const VU = mkVU(), VU2 = mkVU();
 const VELVET_GLSL = `
 uniform sampler2D uNap, uDustT, uStreak, uPileA; uniform vec4 uS[4]; uniform float uP[4]; uniform vec4 uB; uniform vec2 uBA; uniform vec2 uOff;
-uniform vec4 uRC, uBCt; uniform vec3 uDustCol; varying vec3 vWP; varying vec2 vCU;
+uniform vec4 uRC, uBCt; uniform vec3 uDustCol; uniform float uRL, uMac; uniform sampler2D uPileF; varying vec3 vWP; varying vec2 vCU;
 float gK, gDust, gAO, gCoh, gW, gWz, gRough; vec2 gNap, gP;
 void groom(vec2 p) {
   gRough = 0.0;
@@ -189,7 +190,7 @@ void groom(vec2 p) {
     vec4 s = uS[i]; float dir = sign(s.z - s.y), fi = float(i);
     float wob = .008 * sin(p.y * 1.37 + fi * 1.7) + .005 * sin(p.y * 3.11 + fi * 4.1) + .003 * sin(p.y * 5.3 + fi * 2.3);   // pressed-roller footprint: smooth, low amplitude (periods >= 1.2 units)
     float across = abs(p.x - s.x) + wob, along = (p.y - s.y) * dir, len = abs(s.z - s.y) * uP[i] + EXT_ * smoothstep(.95, 1.0, uP[i]);
-    float alm = smoothstep(-.5, -.3, along) * (1.0 - smoothstep(len - .03, len + .03, along)) * step(.0005, uP[i]);
+    float alm = smoothstep(-.75, -.55, along) * (1.0 - smoothstep(len - .03, len + .03, along)) * smoothstep(.0003, .025, uP[i]);
     float core = (1.0 - smoothstep(.45, .49, across)) * alm;            // .04-unit soft feather
     float fea = (1.0 - smoothstep(.47, .58, across)) * alm * .3;        // a thin zone of half-flipped nap
     float m = max(core, fea);
@@ -198,8 +199,10 @@ void groom(vec2 p) {
     streak = mix(streak, sst, m);
   }
   vec2 d = p - uB.xy; float rr = length(d), ang = atan(d.y, d.x); if (ang < 0.0) ang += 6.2831853;
-  float bw = .007 * sin(ang * 7.3 + 1.1) + .004 * sin(ang * 16.9 + 2.0);   // smooth edge (arc-length periods > 1 unit)
-  float mb = (1.0 - smoothstep(uB.w - .03, uB.w + .0, abs(rr - uB.z) + bw)) * smoothstep(uBA.x - .03, uBA.x + .06, ang) * (1.0 - smoothstep(uBA.y - .02, uBA.y + .004, ang)) * step(uBA.x + .001, uBA.y);
+  float bw = .012 * sin(ang * 5.3 + 1.1) + .008 * sin(ang * 11.9 + 2.0) + .005 * sin(ang * 23.7 + .4);   // gently wobbling edge (a hand-held stroke)
+  float a1 = ${'${EV.BRUSH.a1.toFixed(4)}'}, a0 = ${'${EV.BRUSH.a0.toFixed(4)}'};
+  float arcF = smoothstep(uBA.x - .03, uBA.x + .14, ang) * (1.0 - .75 * smoothstep(a1 - .15 * (a1 - a0), a1 + .02, ang));   // the pressure eases off over the last 15 % of the arc
+  float mb = (1.0 - smoothstep(uB.w - .09, uB.w + .0, abs(rr - uB.z) + bw)) * arcF * (1.0 - smoothstep(uBA.y - .02, uBA.y + .004, ang)) * step(uBA.x + .001, uBA.y);
   vec2 tng = vec2(-sin(ang), cos(ang));
   napv = mix(napv, tng, mb); al = mix(al, dot(tng, V), mb); wz = mix(wz, tng.y * tng.y, mb); w = mix(w, 1.0, mb);
   streak = mix(streak, (texture2D(uStreak, vec2((rr - uB.z) * 4.0 + .63, .5)).r - .5), mb);
@@ -207,44 +210,47 @@ void groom(vec2 p) {
   gK = clamp(.5 - .5 * al + streak * .05 * w + (coh - .6) * .06, 0.0, 1.0);
   gDust = (1.0 - clean) * (.84 + .16 * texture2D(uDustT, tuv).r);
   // analytic contact AO: roller line and brush pad
-  float ar = exp(-pow((p.y - uRC.y) / .15, 2.0)) * (1.0 - smoothstep(uRC.z - .05, uRC.z + .12, abs(p.x - uRC.x)));
+  float ar = exp(-pow((p.y - uRC.y) / (.15 + .5 * uRL), 2.0)) * (1.0 - smoothstep(uRC.z - .05 + .2 * uRL, uRC.z + .12 + .45 * uRL, abs(p.x - uRC.x)));
   vec2 bd = p - uBCt.xy; vec2 ax = vec2(cos(uBCt.z), sin(uBCt.z)); float lx = dot(bd, ax), lz = dot(bd, vec2(-ax.y, ax.x));
   float ab = (1.0 - smoothstep(.35, .63, abs(lx))) * (1.0 - smoothstep(.13, .32, abs(lz)));
   gAO = (1.0 - .5 * uRC.w * ar) * (1.0 - .6 * uBCt.w * ab);
   // wrap AO: a soft 6-10 cm falloff inside the piped seam on all four sides
   float de = min((1.0 - abs(vCU.x)) * ${'${CU.A.toFixed(2)}'}, (1.0 - abs(vCU.y)) * ${'${CU.B.toFixed(2)}'});
-  gAO *= 1.0 - .26 * (1.0 - smoothstep(.0, .9, de)) - .1 * (1.0 - smoothstep(.0, .25, de));
+  gAO *= 1.0 - .12 * (1.0 - smoothstep(.0, .3, de));   // ~3 cm crease at the piping only: the shoulders stay lit
   // broad key gradient across the dome: brightest upper-left, falling ~38 % toward the lower-right seam
   vec2 cu = vCU; float diag = clamp(.5 + .3 * (-cu.x - cu.y), 0.0, 1.0);
   float rr4 = pow(pow(abs(cu.x), 4.0) + pow(abs(cu.y), 4.0), .25);
-  gAO *= (.76 + .24 * diag) * (1.0 - .2 * smoothstep(.3, 1.0, rr4));
+  gAO *= (.8 + .2 * diag) * (1.0 - .08 * smoothstep(.3, 1.0, rr4));
 }`;
 function velvetOBC(U) {
   return sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec2 vCU;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vCU = uv;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VELVET_GLSL.replace(/\$\{CU\.(A|B)\.toFixed\(2\)\}/g, (_, k) => CU[k].toFixed(2)).replace(/EXT_/g, EV.EXT.toFixed(3)))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VELVET_GLSL.replace(/\$\{CU\.(A|B)\.toFixed\(2\)\}/g, (_, k) => CU[k].toFixed(2)).replace(/\$\{EV\.BRUSH\.(a0|a1)\.toFixed\(4\)\}/g, (_, k) => EV.BRUSH[k].toFixed(4)).replace(/EXT_/g, EV.EXT.toFixed(3)))
       .replace('#include <map_fragment>', `#include <map_fragment>
         groom(vWP.xz - uOff);
         float lum0 = dot(diffuseColor.rgb, vec3(.3, .55, .15));
-        diffuseColor.rgb *= mix(.5, 1.75, gK);
+        diffuseColor.rgb *= mix(.68, 1.6, gK);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum0) * vec3(1.0, 1.08, 1.0) * 1.95, .58 * smoothstep(.45, 1.0, gK) * gW);   // with-nap reads silvery   // with-nap reads silvery
         diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, gDust * .21);
-        gAO *= mix(.45, 1.0, smoothstep(${(CU.seam - .05).toFixed(3)}, ${(CU.seam + CU.H * .5).toFixed(3)}, vWP.y));`)
+        gAO *= mix(.85, 1.0, smoothstep(${(CU.seam - .02).toFixed(3)}, ${(CU.seam + .06).toFixed(3)}, vWP.y));   // only the last cm into the seam`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { // pile streaks run along the nap: blend a z-aligned and an x-aligned sample of the 2K anisotropic pile by nap direction
-          vec2 pz = texture2D(uPileA, gP * .5).rg * 2.0 - 1.0, px = texture2D(uPileA, gP.yx * .5 + .37).rg * 2.0 - 1.0;
+          float pf = mix(.5, 1.3, uMac);   // macro: 2.6x pile frequency, short streaks instead of sculpted ridges
+          vec2 pz = texture2D(uPileA, gP * pf).rg * 2.0 - 1.0, px = texture2D(uPileA, gP.yx * pf + .37).rg * 2.0 - 1.0;
           vec3 tilt = mix(vec3(px.y, 0.0, px.x), vec3(pz.x, 0.0, pz.y), gWz);
+          if (uMac > .5) { vec2 fz = texture2D(uPileF, gP * 1.15).rg * 2.0 - 1.0; tilt = tilt * .8 + vec3(fz.x, 0.0, fz.y) * .9; }   // fine isotropic pile tips
           normal = normalize(normal + (viewMatrix * vec4(tilt * .16 - vec3(gNap.x, 0.0, gNap.y) * .12, 0.0)).xyz);
           gRough = (pz.x + px.y) * .5; }
         { // velvet sheen (analytic, cheap): grazing x nap alignment, folded into the albedo so it is lit and shadowed like the pile
           vec3 Vv = normalize(cameraPosition - vWP); vec3 Ng = normalize(inverseTransformDirection(nonPerturbedNormal, viewMatrix));
-          float graze = pow(1.0 - clamp(dot(Ng, Vv), 0.0, 1.0), 2.0);
+          vec3 Ns = normalize(mix(Ng, inverseTransformDirection(normal, viewMatrix), .55 * uMac));   // macro: the sheen breaks up on the pile
+          float nv = 1.0 - clamp(dot(Ns, Vv), 0.0, 1.0), graze = pow(nv, mix(2.0, 1.5, uMac));
           float alignS = abs(dot(gNap, normalize(Ng.xz + 1e-4)));
           float sh = mix(.15, 1.25, gK) * (.35 + 2.6 * graze * (.4 + .6 * alignS) * gCoh);
           vec3 tint = mix(vec3(.445, .61, .397), vec3(.69, .79, .63), smoothstep(.45, 1.0, gK));
-          diffuseColor.rgb += tint * sh * .32 * (1.0 - .6 * gDust); }`)
+          diffuseColor.rgb += tint * sh * .32 * (1.0 - .6 * gDust) + vec3(.69, .79, .63) * .25 * uMac * pow(nv, 3.0); }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.roughness = clamp(material.roughness + gDust * .1 + gRough * .12, 0.0, 1.0);`)
       .replace('#include <lights_fragment_maps>', NO_IBL)   // velvet: no cubeUV env sampling (SwiftShader cost); hemisphere + flat sky term instead
@@ -304,7 +310,8 @@ function makeVelvetTextures() {
   const st = noiseField(512, [[64, 1], [160, .7], [300, .4]], 35);
   VU.uStreak.value = dataTex(512, d => { for (let i = 0; i < 512 * 512; i++) { const v = clamp(.5 + st[(i % 512)] * .9) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } });
   VU.uStreak.value.wrapS = VU.uStreak.value.wrapT = THREE.RepeatWrapping;
-  for (const k of ['uNap', 'uDustT', 'uStreak', 'uPileA', 'uS', 'uB', 'uDustCol']) VU2[k] = VU[k];   // the dusty twin shares everything but progress
+  VU.uPileF.value = PILE;
+  for (const k of ['uNap', 'uDustT', 'uStreak', 'uPileA', 'uS', 'uB', 'uDustCol', 'uPileF']) VU2[k] = VU[k];   // the dusty twin shares everything but progress
 }
 
 // ---------- the cushion ----------
@@ -371,7 +378,7 @@ function updateCushion() {
 
 // ---------- the lint roller ----------
 const SHF = { value: 1 }; let RDEPTH;
-let roller, paper, rollerPaperU, sheet, sheetGeo, yoke, tack, PAPERN, BRASS, WALNUT;
+let RBLOB, roller, paper, rollerPaperU, sheet, sheetGeo, yoke, tack, PAPERN, BRASS, WALNUT;
 const PU = { uSeam: { value: 0 }, uPeel: { value: 0 }, uDust: { value: 0 }, uR: { value: .27 } };
 function paperMat(sheetSide = false) {
   const grain = noiseField(512, [[64, 1], [128, .6], [256, .4]], 51);
@@ -394,6 +401,7 @@ function paperMat(sheetSide = false) {
 }
 function makeRoller() {
   roller = new THREE.Group(); scene.add(roller);
+  RBLOB = BLOB(RW + .45, .75, .3, .5); scene.add(RBLOB);
   paper = new THREE.Mesh((() => { const g = new THREE.CylinderGeometry(RR, RR, RW, 120, 1, true); g.rotateZ(Math.PI / 2); return g; })(), paperMat());
   paper.castShadow = paper.receiveShadow = true; roller.add(paper);
   // roll end faces: wound paper layers, brass core
@@ -591,6 +599,7 @@ function render(v) {
   if (view === 'macro') setCamera(t);
   RP = rp && rp.mode === 0 ? rp : null;
   VU.uPileA.value = view === 'macro' ? PILE1K : PILE2K;   // 1K pile in the soft macro (2K is wasted there)
+  VU.uMac.value = view === 'macro' ? 1 : 0;
   roller.visible = !!rp; SHF.value = view === 'macro' ? 1 : at(TR.shf, t);
   yoke.rotation.x = view === 'macro' ? 0 : 1.745;          // overhead: the handle points up toward the lens (short on screen, clear of the top band)
   if (rp) { roller.position.set(rp.x, rp.yc, rp.z); roller.rotation.set(0, 0, Math.atan(rp.slope)); paper.rotation.x = rp.th; }
@@ -616,7 +625,10 @@ function render(v) {
   // velvet uniforms
   EV.strokes.forEach((s, i) => { VU.uS.value[i].set(s.x, s.z0, s.z1, 0); VU.uP.value[i] = at(TR.prog[i], t); });
   const B = EV.BRUSH; VU.uB.value.set(B.C[0], B.C[1], B.R, B.hw); VU.uBA.value.set(B.a0, t >= B.t[1] ? at(TR.ba, t) : B.a0);
-  VU.uRC.value.set(rp ? rp.x : 0, rp ? rp.z : 0, RW / 2, rp && rp.mode === 0 ? clamp(1 - (rp.lift || 0) / .12) : 0); VU2.uRC.value.copy(VU.uRC.value);
+  const rl = rp && rp.mode === 0 ? (rp.lift || 0) : 0;
+  VU.uRC.value.set(rp ? rp.x : 0, rp ? rp.z : 0, RW / 2, rp && rp.mode === 0 ? clamp(1 - rl / .5) : 0); VU2.uRC.value.copy(VU.uRC.value); VU.uRL.value = VU2.uRL.value = clamp(rl / .5);
+  // baked AO blob on the table under the roller (the cushion hides it while the roller is over velvet); opacity falls with lift
+  RBLOB.visible = !!rp && rp.mode === 0; if (RBLOB.visible) { RBLOB.position.set(rp.x, .002, rp.z - .05); RBLOB.material.opacity = .5 * clamp(1 - rl / .5); RBLOB.scale.setScalar(1 + .8 * clamp(rl / .5)); }
   VU.uBCt.value.set(BP ? BP.x : 0, BP ? BP.z : 0, bv ? at(TR.byaw, t) : 0, bv ? clamp(1 - at(TR.bl, t) / .15) : 0);
   // the peeled sheet (macro)
   let curve = null, fly = 0;

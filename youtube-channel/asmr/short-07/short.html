@@ -1,0 +1,410 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Chalk ring vs steel stamp</title>
+<style>
+html,body{margin:0;background:#111}
+canvas#c{display:block;height:100vh;margin:auto}
+#ui{position:fixed;left:8px;bottom:8px;color:#fff;font:14px sans-serif}
+</style>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body><canvas id="c" width="1080" height="1920"></canvas><div id="ui"></div>
+<script type="module">
+// short-07 (slate P05): eight pastel chalk sticks under a satin-steel stamp. render(t) is a pure function of t, driven by
+// events.json (plan.py). The tray slides one station at the end and the stamp settles on a fresh ring: exact loop.
+import * as THREE from 'three';
+const W = 1080, H = 1920, PI = Math.PI, TAU = 2 * PI;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = u => { u = clamp(u); return u * u * (3 - 2 * u); }, lerp = (a, b, u) => a + (b - a) * u;
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const out = document.getElementById('c'), octx = out.getContext('2d');
+let EV, G, SH, SR, RST, PER, BOT;
+const frameVal = (arr, t) => { const f = clamp(t * EV.fps, 0, arr.length - 1), i = Math.floor(f), u = f - i; return lerp(arr[i], arr[Math.min(i + 1, arr.length - 1)], u); };
+
+// ---------- renderer, Slow Press studio look: charcoal sweep, honed slate, satin steel + brass ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(20, W / H, .1, 60);
+function canvasTex(w, h, draw, { repeat, srgb = true, mip = true } = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } return t; }
+// periodic speckle / blob painter (wraps around the tile edges, so repeated tiles have no seams)
+function wrapDraw(g, w, h, x, y, rad, fn) { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { const X = x + dx, Y = y + dy; if (X + rad < 0 || X - rad > w || Y + rad < 0 || Y - rad > h) continue; fn(X, Y); } }
+function blobs(g, w, h, r, n, rmin, rmax, colFn) {
+  for (let i = 0; i < n; i++) { const x = r() * w, y = r() * h, rad = rmin + r() ** 2 * (rmax - rmin), col = colFn(r);
+    wrapDraw(g, w, h, x, y, rad, (X, Y) => { const gr = g.createRadialGradient(X, Y, 0, X, Y, rad); gr.addColorStop(0, col); gr.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = gr; g.fillRect(X - rad, Y - rad, rad * 2, rad * 2); }); } }
+function grain(g, w, h, r, amp) { const img = g.getImageData(0, 0, w, h), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - .5) * amp; d[i] = clamp(d[i] + n, 0, 255); d[i + 1] = clamp(d[i + 1] + n, 0, 255); d[i + 2] = clamp(d[i + 2] + n, 0, 255); } g.putImageData(img, 0, 0); }
+
+const SLATE_TILE = 1.6;
+let slateMaps = [];
+function setupLook() {
+  scene.background = new THREE.Color('#29292d');
+  scene.fog = new THREE.Fog('#29292d', 10.5, 19);
+  // the channel's procedural softbox studio (oriented for a camera on +z)
+  const env = new THREE.Scene();
+  const sweep = canvasTex(8, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a4a50'); gr.addColorStop(.35, '#36363b'); gr.addColorStop(.5, '#26262a'); gr.addColorStop(.62, '#231d19'); gr.addColorStop(1, '#17120f'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ map: sweep, side: THREE.BackSide })));
+  const softT = canvasTex(64, 8, (g, w, h) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#000'); gr.addColorStop(.3, '#fff'); gr.addColorStop(.7, '#fff'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, { mip: false });
+  const box = (col, k, x, y, z, sx, sy, soft) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide, map: soft ? softT : null })); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+  box('#ffffff', 3.4, 0, 14, .6, 22, 3.0);       // long overhead strip: one clean band across the stamp face and shaft
+  box('#ffffff', 1.3, 0, 12, 0, 14, 12);         // overhead scrim
+  box('#fff8f0', 4.4, -8, 9, 8, 8, 7);           // key card, high camera-left
+  box('#ffd2a8', 5.0, 8.5, 5.0, -8, 2.4, 9, true);  // warm rim card, back-right
+  box('#fff3ea', 3.2, -12, 6.0, -4, 2.0, 10, true); // back-left sheen card: the stamp edge always carries a highlight
+  box('#f2ece6', 1.4, 2, 3.0, 13, 12, 3.0);      // low front bounce: lifts the stamp's lower edge
+  box('#c8d2e0', .8, 13, 4, 2, 4, 10);           // cool right side card
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#2a2622' })); floor.rotation.x = -PI / 2; floor.position.y = -2.5; env.add(floor);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
+  scene.add(new THREE.HemisphereLight('#e6e4ee', '#2a221c', .25));
+  const key = new THREE.DirectionalLight('#fff3e8', 2.9); key.position.set(-4.2, 6.2, 4.6); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 2, far: 16 }); key.shadow.bias = -.0003; key.shadow.normalBias = .008; key.shadow.radius = 3;
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffc08e', 2.0); rim.position.set(4.5, 3.0, -5.5); scene.add(rim, rim.target);
+  const fill = new THREE.DirectionalLight('#dfe6f5', .35); fill.position.set(3, 1.5, 6); scene.add(fill);
+
+  // honed slate tray (#3A3A3C): soft cleft banding, mineral speckle, faint honing swirls; periodic tile of SLATE_TILE units
+  const TS = 2048;
+  const alb = canvasTex(TS, TS, (g, w, h) => { const r = rng(41); g.fillStyle = '#3a3a3d'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 220, 60, 380, r => r() < .5 ? 'rgba(50,50,54,.25)' : 'rgba(68,68,72,.2)');
+    for (let i = 0; i < 40; i++) { const y = r() * h, a = .012 + r() * .02; g.strokeStyle = r() < .5 ? `rgba(80,80,86,${a})` : `rgba(38,38,42,${a})`; g.lineWidth = 1 + r() * 4; g.beginPath();
+      const f1 = 1 + (r() * 2 | 0), p1 = r() * 6, a1 = 8 + r() * 30; for (let x = 0; x <= w; x += 16) g.lineTo(x, y + Math.sin(x / w * TAU * f1 + p1) * a1); g.stroke(); }
+    for (let i = 0; i < 9000; i++) { const x = r() * w, y = r() * h, v = r(); g.fillStyle = v < .5 ? `rgba(92,92,98,${.25 + r() * .3})` : `rgba(28,28,30,${.2 + r() * .3})`; g.fillRect(x, y, 1 + r() * 1.6, 1 + r() * 1.6); }
+    grain(g, w, h, r, 10);
+  }, { repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
+  const rough = canvasTex(1024, 1024, (g, w, h) => { const r = rng(42); g.fillStyle = 'rgb(140,140,140)'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 300, 30, 240, r => { const v = 100 + r() * 90 | 0; return `rgba(${v},${v},${v},.4)`; });
+    g.globalAlpha = .18; for (let i = 0; i < 220; i++) { const x = r() * w, y = r() * h, rad = 30 + r() * 160; g.strokeStyle = r() < .5 ? '#c8c8c8' : '#5a5a5a'; g.lineWidth = .6 + r(); g.beginPath(); g.arc(x, y, rad, r() * TAU, r() * TAU + 1.2); g.stroke(); } g.globalAlpha = 1;
+    grain(g, w, h, r, 30); }, { srgb: false, repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
+  const bump = canvasTex(1024, 1024, (g, w, h) => { const r = rng(43); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 500, 4, 40, r => r() < .5 ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.12)'); grain(g, w, h, r, 40); }, { srgb: false, repeat: [60 / SLATE_TILE, 60 / SLATE_TILE] });
+  alb.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const slate = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: alb, roughnessMap: rough, roughness: 1.0, bumpMap: bump, bumpScale: .6, envMapIntensity: .55, metalness: 0 }));
+  slate.rotation.x = -PI / 2; slate.receiveShadow = true; scene.add(slate);
+  slateMaps = [alb, rough, bump];
+}
+
+// ---------- the stamp ----------
+let stamp;
+function makeStamp() {
+  const pts = [], add = (r, y) => pts.push(new THREE.Vector2(r, y));
+  for (let i = 0; i <= 24; i++) add(RST * .985 * i / 24, 0);                                  // machined face (dense: concentric rings in v)
+  for (let i = 1; i <= 6; i++) { const a = i / 6 * PI / 2; add(RST - .012 + .012 * Math.sin(a), .012 - .012 * Math.cos(a)); } // rounded lower edge
+  for (let i = 1; i <= 12; i++) add(RST, .012 + (.205 - .024) * i / 12);
+  for (let i = 1; i <= 6; i++) { const a = i / 6 * PI / 2; add(RST - .012 + .012 * Math.cos(a), .193 + .012 * Math.sin(a)); }
+  for (let i = 1; i <= 8; i++) add(RST - .012 - (RST - .25) * i / 8, .205);                   // top face
+  for (let i = 1; i <= 6; i++) { const a = i / 6 * PI / 2; add(.25 - .04 * Math.sin(a), .205 + .04 * (1 - Math.cos(a))); } // fillet to the hub
+  add(.21, .30); add(.205, .305); add(0, .305);
+  const geo = new THREE.LatheGeometry(pts, 128);
+  const NV = 2048, lines = canvasTex(16, NV, (g, w, h) => { const r = rng(7); for (let y = 0; y < h; y++) { const v = 128 + (r() - .5) * 70 + Math.sin(y * .9) * 14 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, w, 1); } }, { srgb: false });
+  const rmap = canvasTex(16, NV, (g, w, h) => { const r = rng(8); for (let y = 0; y < h; y++) { const v = 92 + (r() - .5) * 40 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, y, w, 1); } }, { srgb: false });
+  const steel = new THREE.MeshPhysicalMaterial({ color: '#d8dbe1', metalness: 1, roughness: .9, roughnessMap: rmap, bumpMap: lines, bumpScale: .35, clearcoat: .25, clearcoatRoughness: .2, envMapIntensity: 1.15 });
+  stamp = new THREE.Group();
+  const disc = new THREE.Mesh(geo, steel); disc.castShadow = disc.receiveShadow = true; stamp.add(disc);
+  const brass = new THREE.MeshPhysicalMaterial({ color: '#b08d57', metalness: 1, roughness: .3, clearcoat: .4, clearcoatRoughness: .15, envMapIntensity: 1.1 });
+  const colG = new THREE.LatheGeometry([[0, 0], [.16, 0], [.165, .006], [.165, .064], [.16, .07], [0, .07]].map(p => new THREE.Vector2(...p)), 96);
+  const col = new THREE.Mesh(colG, brass); col.position.y = .30; col.castShadow = true; stamp.add(col);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.095, .095, 9, 64, 1, true), new THREE.MeshPhysicalMaterial({ color: '#dfe2e8', metalness: 1, roughness: .3, envMapIntensity: 1.6 }));
+  shaft.position.y = .37 + 4.5; shaft.castShadow = true; stamp.add(shaft);
+  scene.add(stamp);
+}
+
+// ---------- chalk ----------
+let CHALK_MAP, CHALK_BUMP, CAP_MAP, CAP_BUMP;
+function chalkTextures() {
+  CHALK_MAP = canvasTex(1024, 1024, (g, w, h) => { const r = rng(51); g.fillStyle = '#f4f1ec'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 160, 20, 140, r => r() < .5 ? 'rgba(255,255,255,.35)' : 'rgba(222,214,204,.35)');
+    for (let i = 0; i < 70; i++) { const x = r() * w, a = .04 + r() * .05; g.fillStyle = `rgba(200,192,182,${a})`; g.fillRect(x, 0, 1 + r() * 3, h); }    // faint extrusion lines
+    for (let i = 0; i < 2600; i++) { const x = r() * w, y = r() * h, rad = .6 + r() ** 3 * 3.2; g.fillStyle = `rgba(150,140,130,${.25 + r() * .35})`; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill(); }  // pores
+    grain(g, w, h, r, 18); }, { repeat: [1, 2] });
+  CHALK_BUMP = canvasTex(1024, 1024, (g, w, h) => { const r = rng(51); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 160, 20, 140, r => r() < .5 ? 'rgba(255,255,255,.15)' : 'rgba(0,0,0,.15)');
+    for (let i = 0; i < 70; i++) { const x = r() * w; g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x, 0, 1 + r() * 3, h); }
+    for (let i = 0; i < 2600; i++) { const x = r() * w, y = r() * h, rad = .6 + r() ** 3 * 3.2; g.fillStyle = `rgba(0,0,0,${.5 + r() * .4})`; g.beginPath(); g.arc(x, y, rad, 0, TAU); g.fill(); }
+    grain(g, w, h, r, 40); }, { srgb: false, repeat: [1, 2] });
+  CAP_MAP = canvasTex(512, 512, (g, w, h) => { const r = rng(52); g.fillStyle = '#fbf8f3'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 300, 3, 22, r => r() < .55 ? 'rgba(255,255,255,.6)' : 'rgba(205,196,186,.5)'); grain(g, w, h, r, 30); }, { repeat: [4, 4] });
+  CAP_BUMP = canvasTex(512, 512, (g, w, h) => { const r = rng(52); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    blobs(g, w, h, r, 300, 3, 22, r => r() < .55 ? 'rgba(255,255,255,.5)' : 'rgba(0,0,0,.5)'); grain(g, w, h, r, 70); }, { srgb: false, repeat: [4, 4] });
+}
+function chalkMat(col, crack) {
+  const m = new THREE.MeshPhysicalMaterial({ color: col, map: CHALK_MAP, bumpMap: CHALK_BUMP, bumpScale: .9, roughness: .96, specularIntensity: .35, sheen: .3, sheenRoughness: .9, sheenColor: '#ffffff', envMapIntensity: .45 });
+  if (crack) {
+    m.userData.u = { uPlane: { value: new THREE.Vector4(0, 0, 0, 1) }, uCrack: { value: 0 }, uCA: { value: 0 } };
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, m.userData.u);
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoc = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; uniform vec4 uPlane; uniform float uCrack, uCA;').replace('#include <map_fragment>', `#include <map_fragment>
+        if (uCrack > 0.0) {
+          float ph = atan(vLoc.z, vLoc.x);
+          float da = abs(mod(ph - uCA + 3.14159265, 6.2831853) - 3.14159265);
+          float reach = smoothstep(uCrack * 3.3, uCrack * 3.3 - 0.25, da) * step(0.002, uCrack);
+          float d = (vLoc.y - uPlane.x - uPlane.y * vLoc.x - uPlane.z * vLoc.z) * uPlane.w;
+          d += 0.0032 * sin(ph * 7.0 + 1.3) + 0.0018 * sin(ph * 19.0 + 4.1) + 0.0009 * sin(ph * 43.0);
+          float w = 0.0011 + 0.0019 * uCrack;
+          float line = 1.0 - smoothstep(w * 0.45, w, abs(d));
+          float halo = (1.0 - smoothstep(w, w * 4.5, abs(d))) * (1.0 - line);
+          float br = (d - 0.012 - 0.01 * sin(ph * 5.0)) ; float bl = (1.0 - smoothstep(0.0005, 0.0012, abs(br + 0.02 * (ph - uCA)))) * smoothstep(0.45, 0.8, uCrack) * step(da, uCrack * 1.4) * step(0.0, -d + 0.03) * step(0.0, d + 0.05);
+          diffuseColor.rgb *= 1.0 - 0.72 * line * reach - 0.35 * bl * reach;
+          diffuseColor.rgb += 0.07 * halo * reach;
+        }`); };
+    m.customProgramCacheKey = () => 'chalk-crack';
+  }
+  return m;
+}
+function capMat(col) {
+  const c = new THREE.Color(col).lerp(new THREE.Color('#ffffff'), .28);
+  return new THREE.MeshPhysicalMaterial({ color: c, map: CAP_MAP, bumpMap: CAP_BUMP, bumpScale: 2.2, roughness: 1, sheen: .6, sheenRoughness: .9, sheenColor: '#ffffff', envMapIntensity: .5 });
+}
+// plane y = yc + a x + c z, plus a seeded fracture roughness shared by both sides of the cut
+function planeY(p, x, z) { return p.yc + p.a * x + p.c * z + .0045 * Math.sin(x * 61 + p.yc * 50) * Math.sin(z * 53 + p.yc * 31) + .0025 * Math.sin(x * 140 + z * 97 + p.yc * 9); }
+// a cylinder cut between two ends; an end is {flat: y} (chamfered) or {plane}
+function cutCylinder(lo, hi) {
+  const R = SR, NS = 56, NH = 14, C = .007, pos = [], nor = [], uv = [], idx = [], groups = [];
+  const yAt = (e, x, z) => e.flat !== undefined ? e.flat : planeY(e.plane, x, z);
+  // side rings
+  const rings = [];
+  if (lo.flat !== undefined) rings.push({ f: 0, off: 0, r: R - C }), rings.push({ f: 0, off: C, r: R });
+  else rings.push({ f: 0, off: 0, r: R });
+  for (let k = 1; k < NH; k++) rings.push({ f: k / NH, off: 0, r: R });
+  if (hi.flat !== undefined) rings.push({ f: 1, off: -C, r: R }), rings.push({ f: 1, off: 0, r: R - C });
+  else rings.push({ f: 1, off: 0, r: R });
+  for (const rg of rings) for (let j = 0; j <= NS; j++) { const a = j / NS * TAU, ca = Math.cos(a), sa = Math.sin(a), x = R * ca, z = R * sa;
+    const y = lerp(yAt(lo, x, z), yAt(hi, x, z), rg.f) + rg.off; pos.push(rg.r * ca, y, rg.r * sa); nor.push(ca, 0, sa); uv.push(j / NS, y / SH); }
+  for (let k = 0; k < rings.length - 1; k++) for (let j = 0; j < NS; j++) { const a = k * (NS + 1) + j, b = a + NS + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  groups.push([0, idx.length, 0]);
+  // caps: fans with a few rings so the fracture roughness shows
+  const cap = (e, up) => { const start = idx.length, base = pos.length / 3, NR = e.flat !== undefined ? 1 : 5, rr = e.flat !== undefined ? R - C : R;
+    pos.push(0, yAt(e, 0, 0), 0); nor.push(0, up, 0); uv.push(.5, .5);
+    for (let q = 1; q <= NR; q++) for (let j = 0; j <= NS; j++) { const a = j / NS * TAU, rad = rr * q / NR, x = rad * Math.cos(a), z = rad * Math.sin(a); pos.push(x, yAt(e, x, z), z); nor.push(0, up, 0); uv.push(.5 + x * 3, .5 + z * 3); }
+    for (let j = 0; j < NS; j++) { const a = base + 1 + j; up > 0 ? idx.push(base, a + 1, a) : idx.push(base, a, a + 1); }
+    for (let q = 1; q < NR; q++) for (let j = 0; j < NS; j++) { const a = base + 1 + (q - 1) * (NS + 1) + j, b = a + NS + 1; up > 0 ? idx.push(a, a + 1, b, a + 1, b + 1, b) : idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    groups.push([start, idx.length - start, e.flat !== undefined ? 0 : 1]); };
+  cap(lo, -1); cap(hi, 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  for (const [s, c, m] of groups) g.addGroup(s, c, m);
+  g.computeVertexNormals(); return g;
+}
+
+// ---------- groups: the current station (debris, powder) and the intact sticks ----------
+const station = new THREE.Group(); scene.add(station);
+const STICKS = [];
+let AOTEX;
+function aoDisc(size, opacity) { const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color: '#000', alphaMap: AOTEX, transparent: true, opacity, depthWrite: false })); m.rotation.x = -PI / 2; m.position.y = .0008; m.renderOrder = 1; return m; }
+function makeSticks() {
+  AOTEX = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, '#fff'); gr.addColorStop(.3, 'rgba(255,255,255,.6)'); gr.addColorStop(.65, 'rgba(255,255,255,.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }, { srgb: false, mip: false });
+  for (const st of EV.sticks) {
+    const P = st.planes.map(p => ({ yc: p.yc, a: p.a, c: p.c }));
+    const side = chalkMat(st.col, true), plain = chalkMat(st.col, false), cap = capMat(st.col);
+    const n0 = Math.hypot(P[0].a, P[0].c);
+    side.userData.u.uPlane.value.set(P[0].yc, P[0].a, P[0].c, 1 / Math.sqrt(1 + n0 * n0)); side.userData.u.uCA.value = st.ca;
+    const intact = new THREE.Mesh(cutCylinder({ flat: 0 }, { flat: SH }), [side, cap]); intact.castShadow = intact.receiveShadow = true; scene.add(intact);
+    const ao = aoDisc(.26, .5); scene.add(ao);
+    const stubG = cutCylinder({ flat: 0 }, { plane: P[0] }), stubBase = stubG.attributes.position.array.slice();
+    const stub = new THREE.Mesh(stubG, [plain, cap]); stub.castShadow = stub.receiveShadow = true; stub.position.set(st.x, 0, st.z); station.add(stub);
+    const stubAO = aoDisc(.26, .5); stubAO.position.set(st.x, .0008, st.z); station.add(stubAO);
+    const pcs = EV.pieces.filter(p => p.st === st.i).map(p => {
+      const lo = { plane: P[p.k] }, hi = p.k + 1 < P.length ? { plane: P[p.k + 1] } : { flat: SH };
+      const g = cutCylinder(lo, hi); g.translate(0, -p.p[1], 0);
+      const m = new THREE.Mesh(g, [plain, cap]); m.castShadow = m.receiveShadow = true; station.add(m);
+      const a = aoDisc(.42, .3); station.add(a); return { p, m, ao: a }; });
+    STICKS.push({ st, intact, ao, side, stub, stubG, stubBase, stubAO, pcs });
+  }
+}
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE.Vector3(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+function pieceState(p, tau) {   // same flight model as plan.py: slide out along the cut, tip outward, land on an edge, fall flat
+  const d = p.d; let x, y, z, a;
+  if (tau < p.t1) { x = p.p[0] + p.v[0] * tau; y = p.p[1] + p.v[1] * tau - G * tau * tau / 2; z = p.p[2] + p.v[2] * tau; a = Math.min(p.w * tau, 100 * PI / 180); }
+  else { const tb = tau - p.t1, u = clamp(tb / p.fl); a = lerp(p.a1, PI / 2, u * u); const sl = p.slide * (1 - Math.exp(-tb * 7));
+    x = p.p[0] + p.v[0] * p.t1 + d[0] * sl; z = p.p[2] + p.v[2] * p.t1 + d[1] * sl; y = p.hh * Math.abs(Math.cos(a)) + SR * Math.abs(Math.sin(a)); }
+  return { x, y, z, a };
+}
+function updateSticks(s, wrap, trayX, b) {
+  for (const S of STICKS) {
+    const st = S.st;
+    // intact stick: this ring before its snap, or the next ring arriving on the tray
+    let tau = s, ox = 0, vis = s < st.snap && !wrap;
+    if (wrap) { tau = s - EV.S; ox = trayX + PER; vis = true; }
+    S.intact.visible = S.ao.visible = vis;
+    if (vis) { S.intact.position.set(st.x + ox, 0, st.z); S.ao.position.set(st.x + ox, .0008, st.z);
+      S.side.userData.u.uCrack.value = clamp((tau - st.crack) / 1.6) ** .75; }
+    // stub: crushed under the stamp
+    const snapped = s >= st.snap, stubVis = snapped && s < EV.s_pay1 + .02;
+    S.stub.visible = stubVis; S.stubAO.visible = snapped;
+    S.stubAO.material.opacity = .5 * (1 - sm((s - EV.s_pay) / .2));
+    if (stubVis) {
+      const P = S.stubG.attributes.position.array, B = S.stubBase, lim = Math.min(b - .0015, 9);
+      for (let i = 0; i < P.length; i += 3) { let x = B[i], y = B[i + 1], z = B[i + 2];
+        if (y > lim) { const over = (y - lim) / Math.max(.05, st.stub_top), n = .5 + .5 * Math.sin(x * 211 + z * 157 + y * 90); y = lim - n * .004 * clamp(over * 8); const k = 1 + .5 * clamp(over) * (.6 + .4 * n); x *= k; z *= k; }
+        P[i] = x; P[i + 1] = y; P[i + 2] = z; }
+      S.stubG.attributes.position.needsUpdate = true; S.stubG.computeVertexNormals();
+    }
+    for (const { p, m, ao } of S.pcs) {
+      const t = s - p.t0; m.visible = ao.visible = t >= 0;
+      if (t < 0) continue;
+      const q = pieceState(p, t);
+      _ax.set(p.d[1], 0, -p.d[0]).normalize(); _q.setFromAxisAngle(_ax, q.a); _q2.setFromAxisAngle(UP, p.roll * clamp((t - p.t1) / (p.fl + .2)) * .3); _q.premultiply(_q2);
+      m.position.set(q.x, q.y, q.z); m.quaternion.copy(_q);
+      ao.position.set(q.x, .0009, q.z); ao.material.opacity = .3 * clamp(1 - (q.y - SR) / .4); ao.scale.set(1, 1, 1);
+    }
+  }
+}
+
+// ---------- crumbs (instanced), same bounce model as plan.py ----------
+let crumbMesh;
+function makeCrumbs() {
+  const geo = new THREE.IcosahedronGeometry(1, 0), p = geo.attributes.position, r = rng(9);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (.8 + r() * .4), p.getY(i) * (.55 + r() * .3), p.getZ(i) * (.8 + r() * .4)); geo.computeVertexNormals();
+  crumbMesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: .95, map: CAP_MAP, envMapIntensity: .5 }), EV.crumbs.length);
+  EV.crumbs.forEach((c, i) => crumbMesh.setColorAt(i, new THREE.Color(c.c).lerp(new THREE.Color('#fff'), .15)));
+  crumbMesh.castShadow = true; crumbMesh.receiveShadow = true; crumbMesh.frustumCulled = false; station.add(crumbMesh);
+}
+function crumbState(c, tau) {
+  const yg = c.s * .32, v = c.v;
+  if (tau < c.t1) return [c.p[0] + v[0] * tau, Math.max(yg, c.p[1] + v[1] * tau - G * tau * tau / 2), c.p[2] + v[2] * tau, c.w * tau];
+  const tb = tau - c.t1, vy1 = v[1] - G * c.t1, bo = -c.e * vy1, fl = 2 * bo / G, x1 = c.p[0] + v[0] * c.t1, z1 = c.p[2] + v[2] * c.t1;
+  if (tb < fl) return [x1 + v[0] * .5 * tb, yg + bo * tb - G * tb * tb / 2, z1 + v[2] * .5 * tb, c.w * (c.t1 + tb)];
+  const sl = .5 * fl + .15 * (1 - Math.exp(-6 * (tb - fl))) / 6;
+  return [x1 + v[0] * sl, yg, z1 + v[2] * sl, c.w * (c.t1 + fl)];
+}
+function updateCrumbs(s, b) {
+  EV.crumbs.forEach((c, i) => {
+    const tau = s - c.t0; if (tau < 0) { _m.makeScale(0, 0, 0); crumbMesh.setMatrixAt(i, _m); return; }
+    let [x, y, z, a] = crumbState(c, tau);
+    const r = Math.hypot(x, z); if (r < RST && s < EV.s_lift0 + .1) y = Math.min(y, b - c.s * .3);           // under the stamp: pressed into the powder
+    let sc = c.s; if (r < RST && s > EV.s_pay && y < .02) sc *= 1 - sm((s - EV.s_pay) / .12) * .85;
+    _ax.set(...c.ax).normalize(); _q.setFromAxisAngle(_ax, a); _p.set(x, Math.max(y, sc * .3), z); _s.set(sc, sc, sc); _m.compose(_p, _q, _s); crumbMesh.setMatrixAt(i, _m);
+  });
+  crumbMesh.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- chalk dust: motes (points) + a few big soft puffs ----------
+let MOTES = [], moteGeo, puffGeo, PUFFS = [];
+function pointsMat(soft) {
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 1 }, fogColor: { value: new THREE.Color('#26272b') } },
+    vertexShader: `attribute float aS; attribute float aA; attribute vec3 aC; varying float vA; varying vec3 vC; uniform float uScale;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, aS * uScale / -mv.z); vA = aA * min(1.0, aS * uScale / -mv.z / 1.5); vC = aC; }`,
+    fragmentShader: `varying float vA; varying vec3 vC;
+      void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = vA * ${soft ? '(1.0 - smoothstep(0.0, 1.0, d)) * (1.0 - smoothstep(0.0, 1.0, d))' : 'smoothstep(1.0, 0.45, d)'}; if (a < 0.003) discard; gl_FragColor = vec4(vC, a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` });
+}
+function makeDust() {
+  let seed = 1;
+  for (const b of EV.bursts) { const r = rng(seed++ * 977), base = Math.atan2(b.d[1], b.d[0]), col = new THREE.Color(b.c);
+    for (let j = 0; j < b.n; j++) { const a = base + (r() - .5) * 2 * b.spread * (.3 + .7 * r()), sp = b.spd * (.25 + .95 * r() ** 1.4), k = 2.2 + 2.5 * r();
+      MOTES.push({ t0: b.t0 + r() * .06, x: b.p[0] + (r() - .5) * .02, y: b.p[1] + (r() - .5) * .02, z: b.p[2] + (r() - .5) * .02, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: b.up * (r() - .2) * 2,
+        k, g: .55 + r() * .5, s: .0035 + r() ** 2 * .009, life: b.life * (.6 + .6 * r()), ph: r() * TAU, wa: .015 + r() * .03, c: col.clone().lerp(new THREE.Color('#ffffff'), .1 + .3 * r()).multiplyScalar(.82) }); }
+    if (b.big) for (let j = 0; j < 2; j++) PUFFS.push({ t0: b.t0 + j * .05, x: b.p[0], z: b.p[2], dx: b.d[0], dz: b.d[1], c: col.clone().lerp(new THREE.Color('#fff'), .25).multiplyScalar(.75), sz: .3 + j * .14 + r() * .1, far: .25 + j * .12 }); }
+  const mk = (n) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(n), 1)); g.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); return g; };
+  moteGeo = mk(MOTES.length); puffGeo = mk(PUFFS.length);
+  MOTES.forEach((m, i) => moteGeo.attributes.aC.array.set([m.c.r, m.c.g, m.c.b], i * 3)); PUFFS.forEach((m, i) => puffGeo.attributes.aC.array.set([m.c.r, m.c.g, m.c.b], i * 3));
+  const pm = new THREE.Points(moteGeo, pointsMat(false)), pp = new THREE.Points(puffGeo, pointsMat(true)); pm.frustumCulled = pp.frustumCulled = false; pm.renderOrder = 3; pp.renderOrder = 4;
+  station.add(pm, pp); scene.userData.pts = [pm, pp];
+}
+function updateDust(s, b) {
+  const P = moteGeo.attributes.position.array, S = moteGeo.attributes.aS.array, A = moteGeo.attributes.aA.array;
+  MOTES.forEach((m, i) => { const tau = s - m.t0; if (tau < 0 || tau > m.life) { A[i] = 0; return; }
+    const e = (1 - Math.exp(-m.k * tau)) / m.k, wob = m.wa * (1 - Math.exp(-tau * 1.5));
+    let x = m.x + m.vx * e + wob * Math.sin(tau * 2.1 + m.ph), z = m.z + m.vz * e + wob * Math.cos(tau * 1.7 + m.ph * 1.3);
+    let y = m.y + (m.vy + m.g / m.k) * e - m.g * tau / m.k; const fl = m.s * .4 + .002; const landed = y <= fl; y = Math.max(fl, y);
+    const r = Math.hypot(x, z); if (r < RST - .01 && s < EV.s_lift0 + .05) y = Math.min(y, b - .003);
+    P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z; S[i] = m.s;
+    A[i] = clamp(tau / .05) * (1 - sm((tau - m.life * .45) / (m.life * .55))) * (landed ? .55 : .9); });
+  moteGeo.attributes.position.needsUpdate = moteGeo.attributes.aS.needsUpdate = moteGeo.attributes.aA.needsUpdate = true;
+  const Q = puffGeo.attributes.position.array, QS = puffGeo.attributes.aS.array, QA = puffGeo.attributes.aA.array;
+  PUFFS.forEach((p, i) => { const tau = s - p.t0; if (tau < 0 || tau > 2.6) { QA[i] = 0; return; } const e = 1 - Math.exp(-tau * 2.4);
+    Q[i * 3] = p.x + p.dx * p.far * e; Q[i * 3 + 1] = .05 + .07 * e; Q[i * 3 + 2] = p.z + p.dz * p.far * e; QS[i] = p.sz * (.45 + .9 * e); QA[i] = .16 * clamp(tau / .08) * (1 - sm(tau / 2.6)); });
+  puffGeo.attributes.position.needsUpdate = puffGeo.attributes.aS.needsUpdate = puffGeo.attributes.aA.needsUpdate = true;
+}
+
+// ---------- powder: one heightfield that becomes the rosette ----------
+let PW;
+function makePowder() {
+  const N = 210, E = .98, geo = new THREE.PlaneGeometry(2 * E, 2 * E, N, N); geo.rotateX(-PI / 2);
+  const pos = geo.attributes.position, n = pos.count, r = rng(61);
+  const own = new Uint8Array(n), Wh = new Float32Array(n), Wp = new Float32Array(n), Wm = new Float32Array(n), Wd = new Float32Array(n), col = new Float32Array(n * 4), base = new Float32Array(n * 3);
+  const C = EV.sticks.map(st => new THREE.Color(st.col));
+  const vn = (x, z, f, s) => Math.sin(x * f + s) * Math.sin(z * f * 1.13 + s * 1.7) * .5 + Math.sin((x + z) * f * 2.1 + s * 3) * .25 + Math.sin((x - z) * f * 3.7 + s) * .12;
+  for (let i = 0; i < n; i++) { const x = pos.getX(i), z = pos.getZ(i), rad = Math.hypot(x, z); let best = -1, bw = 0, bh = 0, bp = 0, bm = 0, bd = 0;
+    EV.sticks.forEach((st, k) => { const ux = Math.cos(st.th), uz = Math.sin(st.th), rho = x * ux + z * uz, tg = -x * uz + z * ux; if (rho < 0) return;
+      const nz = vn(x, z, 23, k * 2.3), nz2 = vn(x, z, 61, k * 5.1);
+      // heap of crushed chalk around the stub
+      const dh = Math.hypot(x - st.x, z - st.z), h = Math.exp(-((dh / (.09 + .01 * nz)) ** 2) * 1.0);
+      // the pressed petal under the stamp: widening outward, a soft powdery edge
+      const R0 = EV.RING, wdt = .058 + .062 * clamp((rho - R0 + .16) / (RST - R0 + .16)) + .005 * nz2, p = clamp((1 - (Math.abs(tg) / wdt) ** 2.4) * 3) * sm((rho - R0 + .19 - .02 * nz) / .05) * (1 - sm((rho - RST + .004) / .006));
+      // squeezed-out ridge just past the stamp edge, and a thin fan of dust beyond it
+      const wm = .075 + .03 * clamp((rho - RST) / .12), m = Math.exp(-(((rho - RST - .028 - .01 * nz) / .034) ** 2)) * clamp((1 - (Math.abs(tg) / wm) ** 2) * 2) * (rho > RST - .005 ? 1 : 0);
+      const wd = .07 + .45 * clamp(rho - RST), d = (rho > RST ? 1 : 0) * Math.exp(-((Math.max(0, rho - RST - .06) / (.15 + .05 * nz)) ** 2)) * clamp(1 - (Math.abs(tg) / wd) ** 1.5) * (.55 + .45 * nz2);
+      const wsum = h + p + m + d; if (wsum > bw) { bw = wsum; best = k; bh = h; bp = p; bm = m; bd = d; } });
+    own[i] = Math.max(0, best); Wh[i] = bh; Wp[i] = bp; Wm[i] = bm; Wd[i] = Math.max(0, bd);
+    const c = C[own[i]].clone().lerp(new THREE.Color('#ffffff'), .08 + .12 * r()); c.multiplyScalar(.93 + .1 * r()); col.set([c.r, c.g, c.b, 0], i * 4);
+    base[i * 3] = x; base[i * 3 + 1] = 0; base[i * 3 + 2] = z; }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  const grainT = canvasTex(1024, 1024, (g, w, h) => { const r = rng(62); g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 900, 1, 6, r => r() < .5 ? 'rgba(255,255,255,.7)' : 'rgba(170,170,170,.5)'); grain(g, w, h, r, 40); }, { repeat: [5, 5] });
+  const grainB = canvasTex(1024, 1024, (g, w, h) => { const r = rng(63); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); blobs(g, w, h, r, 900, 1, 6, r => r() < .5 ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.6)'); grain(g, w, h, r, 90); }, { srgb: false, repeat: [5, 5] });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, map: grainT, bumpMap: grainB, bumpScale: 1.1, roughness: .97, envMapIntensity: .45 });
+  const uPress = { value: 0 }, uB = { value: 1 };
+  mat.onBeforeCompile = sh => { sh.uniforms.uPress = uPress; sh.uniforms.uB = uB;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vXZ; uniform float uPress, uB;').replace('#include <map_fragment>', `#include <map_fragment>
+      float rr = length(vXZ);
+      diffuseColor.rgb *= 1.0 - 0.85 * (1.0 - smoothstep(0.0, 0.4, uB)) * (1.0 - smoothstep(${(RST - .06).toFixed(3)}, ${(RST + .05).toFixed(3)}, rr));
+      float inside = (1.0 - smoothstep(${(RST - .012).toFixed(3)}, ${(RST - .004).toFixed(3)}, rr)) * uPress;
+      float g1 = 0.5 + 0.5 * sin(rr * 571.0 + 0.6 * sin(rr * 37.0)), g2 = 0.5 + 0.5 * sin(rr * 1499.0);
+      diffuseColor.rgb *= 1.0 - inside * (0.11 * g1 + 0.05 * g2 - 0.06);
+      float edge = smoothstep(${(RST - .02).toFixed(3)}, ${(RST - .004).toFixed(3)}, rr) * (1.0 - smoothstep(${(RST - .004).toFixed(3)}, ${(RST + .006).toFixed(3)}, rr)) * uPress;
+      diffuseColor.rgb *= 1.0 - 0.16 * edge;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.62 + 0.25 * g1, inside * 0.85);`); };
+  mat.customProgramCacheKey = () => 'powder';
+  const mesh = new THREE.Mesh(geo, mat); mesh.position.y = .0012; mesh.receiveShadow = true; mesh.renderOrder = 2; station.add(mesh);
+  PW = { geo, own, Wh, Wp, Wm, Wd, uPress, uB, n };
+}
+function updatePowder(s, bh) {
+  const { geo, own, Wh, Wp, Wm, Wd, n } = PW, P = geo.attributes.position.array, C = geo.attributes.color.array;
+  const gPay = sm((s - EV.s_pay) / .16), gD = sm((s - EV.s_pay - .1) / 1.6);
+  const g = EV.sticks.map(st => s < st.crush0 ? 0 : clamp((st.stub_top - bh) / (st.stub_top - BOT)) ** .8);
+  PW.uPress.value = gPay;
+  const lim = bh - .0012;
+  for (let i = 0; i < n; i++) { const k = own[i], gi = g[k];
+    let hIn = Math.max(Wh[i] * .052 * Math.min(1, gi * 1.6), Wp[i] * .0085 * gPay);
+    if (Wp[i] > 0 || Wh[i] > .01) hIn = Math.min(hIn, lim);
+    const hOut = Wm[i] * .03 * (.18 * gi + .82 * gPay), hD = Wd[i] * .0022 * gD;
+    const h = Math.max(hIn, hOut) + hD;
+    P[i * 3 + 1] = h; C[i * 4 + 3] = clamp(Math.max(hIn, hOut) / .0028) * .97 + Wd[i] * gD * .75 * (1 - clamp(Math.max(hIn, hOut) / .0028)); }
+  geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true; geo.computeVertexNormals();
+}
+
+// ---------- frame ----------
+let stampAO;
+function render(t) {
+  const s = frameVal(EV.sf, t), b = frameVal(EV.stamp, t), bh = frameVal(EV.bhist, t), trayX = frameVal(EV.tray, t), wrap = s >= EV.s_wrap;
+  const f = clamp(t * EV.fps, 0, EV.frames - 1), i0 = Math.floor(f), u = f - i0, c0 = EV.cam[i0], c1 = EV.cam[Math.min(EV.frames - 1, i0 + 1)], cv = j => lerp(c0[j], c1[j], u);
+  camera.position.set(cv(0), cv(1), cv(2)); camera.fov = cv(6); camera.updateProjectionMatrix(); camera.lookAt(cv(3), cv(4), cv(5)); camera.updateMatrixWorld();
+  const scale = H / (2 * Math.tan(camera.fov * PI / 360)); scene.userData.pts.forEach(p => p.material.uniforms.uScale.value = scale);
+  station.position.x = trayX;
+  for (const m of slateMaps) m.offset.x = -trayX / SLATE_TILE;
+  stamp.position.set(0, b, 0);
+  stampAO.material.opacity = .62 * (1 - sm((b - .02) / .5)); stampAO.visible = b < .55;
+  updateSticks(s, wrap, trayX, b); updateCrumbs(s, b); updateDust(s, b); updatePowder(s, bh); PW.uB.value = b;
+  renderer.render(scene, camera);
+  octx.drawImage(renderer.domElement, 0, 0);
+  // gentle lens vignette (same every frame)
+  octx.drawImage(VIG, 0, 0);
+}
+let VIG;
+function makeVignette() { VIG = document.createElement('canvas'); VIG.width = W; VIG.height = H; const g = VIG.getContext('2d');
+  const lg = g.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, 'rgba(8,8,10,.55)'); lg.addColorStop(.3, 'rgba(8,8,10,.12)'); lg.addColorStop(.5, 'rgba(8,8,10,0)'); lg.addColorStop(1, 'rgba(8,8,10,.25)'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  const gr = g.createRadialGradient(W * .47, H * .44, H * .2, W * .47, H * .44, H * .75); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.38)'); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+window.render = render;
+window.ready = (async () => {
+  EV = await (await fetch('events.json')).json(); G = EV.G; SH = EV.SH; SR = EV.SR; RST = EV.RST; PER = EV.PER; BOT = EV.BOT;
+  setupLook(); chalkTextures(); makeStamp(); makeSticks(); makeCrumbs(); makeDust(); makePowder(); makeVignette();
+  stampAO = aoDisc(RST * 2.9, .6); station.add(stampAO); stampAO.position.y = .0007;
+  render(0); window.DURATION = EV.duration;
+})();
+const q = new URLSearchParams(location.search);
+if (!q.has('headless')) { let t = parseFloat(q.get('t') || 0), playing = q.has('play'), last = performance.now();
+  window.ready.then(() => { const loop = now => { if (playing) t += (now - last) / 1000; last = now; if (t > EV.duration) t = 0; render(t); document.getElementById('ui').textContent = t.toFixed(2) + 's'; requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+  addEventListener('keydown', e => { if (e.key === ' ') playing = !playing; if (e.key === 'ArrowRight') t += 1; if (e.key === 'ArrowLeft') t = Math.max(0, t - 1); }); }
+</script></body></html>

@@ -10,11 +10,11 @@ Everything before t = 0 (the roller touching down and starting stroke 1) is ther
 
 Beats
   -1.0  roller swoops in from the left and touches down at the far end of stripe 1 (the last second of the video)
-  -1.0 - 1.6   stroke 1 (x=-0.48, toward camera)          hook: half-clean stripe, roller mid-stroke
-   2.15- 4.7   stroke 2 (x=-1.44, away)                    nap flips: silvery stripe next to a deep one
-   5.4 - 7.9   stroke 3 (x=+1.44, toward camera)
+  -1.0 - 1.6   stroke 1 (x=-0.43, toward camera)          hook: half-clean stripe, roller mid-stroke
+   2.15- 4.7   stroke 2 (x=-1.30, away)                    nap flips: silvery stripe next to a deep one
+   5.4 - 7.9   stroke 3 (x=+1.30, toward camera)
    8.1 -10.3   macro: the full sticky sheet is peeled off in one slow tacky tear (mid payoff, release 10.0)
-  10.3 -12.45  stroke 4 = the CENTRE stripe (x=+0.48, away); camera pushes in 8 %; stop 11.0-11.4 (breath) with the last
+  10.3 -12.45  stroke 4 = the CENTRE stripe (x=+0.43, away); camera pushes in 8 %; stop 11.0-11.4 (breath) with the last
                clump 0.45 ahead in the upper-middle third; last pass over it; lift-off 12.45 (PAYOFF), glides out left
   12.45-14.0   'just right': the whole cushion clean
   13.55-17.6   walnut clothes brush: touchdown 14.0, one slow arc to 17.0 swirls a silvery band, lifts off right
@@ -73,12 +73,13 @@ def trap(u, a=.12, b=.14):
     c = np.concatenate([[0], np.cumsum((v[1:] + v[:-1]) / 2)]); c /= c[-1]; _TRAP[(a, b)] = (s, c)
     return np.interp(np.clip(u, 0, 1), s, c)
 
-STROKES = [dict(x=-.48, z0=-2.15, z1=2.15, t0=-1.6, t1=.9),            # frame 1 lands at ~2/3 of stroke 1 (long clean stripe behind, roller mid-cushion)
-           dict(x=-1.44, z0=2.15, z1=-2.1, t0=2.15, t1=4.7),            # top ends stay ~.5 inside the far seam (the roller reads over velvet)
-           dict(x=1.36, z0=-2.1, z1=2.15, t0=5.4, t1=7.9),
-           dict(x=.48, z0=2.15, z1=-1.6, t0=9.0, t1=12.45, final=True)]   # the CENTRE stripe is last; lift-off well inside the cushion
+STROKES = [dict(x=-.43, z0=-1.95, z1=2.0, t0=-1.6, t1=.9),             # frame 1 lands at ~2/3 of stroke 1 (long clean stripe behind, roller mid-cushion)
+           dict(x=-1.30, z0=2.0, z1=-1.95, t0=2.15, t1=4.7),            # lanes and ends keep the roller's edge >= .2 inside the piped seam (A=2.0, B=2.7)
+           dict(x=1.30, z0=-1.95, z1=2.0, t0=5.4, t1=7.9),
+           dict(x=.43, z0=2.0, z1=-1.6, t0=9.0, t1=12.45, final=True)]   # the CENTRE stripe is last; lift-off well inside the cushion
 EXT = .9                                   # the finished stripe's clean band runs on past the stroke's end to the seam   # the CENTRE stripe is last; starts (virtually) during the macro shot
 S4_STOP, S4_T_STOP, S4_T_GO = -.42, 11.0, 11.4
+S4_T_REST = 12.2                            # the roller comes to rest .25 s before the payoff lift (room-tone breath before the hit)
 
 def stroke_z(i, t):
     s = STROKES[i]
@@ -86,7 +87,8 @@ def stroke_z(i, t):
         if t < S4_T_STOP:   # constant speed from the virtual start, smooth stop at the last patch
             u = (t - s['t0']) / (S4_T_STOP - s['t0']); return s['z0'] + (S4_STOP - s['z0']) * trap(u, 0, .22)
         if t < S4_T_GO: return S4_STOP
-        u = (t - S4_T_GO) / (s['t1'] - S4_T_GO); return S4_STOP + (s['z1'] - S4_STOP) * trap(u, .45, .35)
+        if t >= S4_T_REST: return s['z1']
+        u = (t - S4_T_GO) / (S4_T_REST - S4_T_GO); return S4_STOP + (s['z1'] - S4_STOP) * trap(u, .4, .25)
     return s['z0'] + (s['z1'] - s['z0']) * trap((t - s['t0']) / (s['t1'] - s['t0']))
 
 def pose(t):
@@ -146,9 +148,11 @@ def stroke_of(x):
     for i, s in enumerate(STROKES):
         if abs(x - s['x']) <= RW / 2 + .005: return i
     return None
+SEAM_KEEP = .25
 def lint_ok(x, z):
     u, v = to_uv(x, z)
-    if not (-1.9 <= x <= 1.84 and abs(z) <= 2.28): return False
+    if not (-1.75 <= x <= 1.75 and abs(z) <= 2.28): return False   # inside the outer lanes' reach (x = +-1.30 +- RW/2)
+    if min((1 - abs(u)) * CU['A'], (1 - abs(v)) * CU['B']) < SEAM_KEEP: return False   # lint never sits on the shoulder next to the piping
     i = stroke_of(x)
     if i is not None:   # nothing beyond the stroke's end (that bit is only swept clean by the band's run-on)
         s = STROKES[i]
@@ -173,7 +177,7 @@ for _ in range(18):
     cx, cz = U(-1.8, 1.8), U(-2.2, 2.2)
     for _ in range(int(U(8, 18))): add(int(rng.choice([0, 1, 3], p=[.5, .3, .2])), cx + rng.normal(0, .05), cz + rng.normal(0, .05), U(.8, 1.2))
 # THE LAST PATCH: a fluffy clump and two threads at the far end of stripe 4 (the payoff)
-LP = (.47, -.9)
+LP = (.43, -.9)
 for _ in range(26): add(3, LP[0] + rng.normal(0, .07), LP[1] + rng.normal(0, .06), U(1.1, 1.6))
 for _ in range(80): add(int(rng.choice([0, 1, 2])), LP[0] + rng.normal(0, .1), LP[1] + rng.normal(0, .08), U(.9, 1.3))
 add(4, LP[0] + .05, LP[1] + .02, 1.25, .35); add(4, LP[0] - .12, LP[1] - .04, 1.05, 2.4)
@@ -259,7 +263,7 @@ snd['lift'] = [[STROKES[0]['t1'], STROKES[0]['x'], .8], [STROKES[1]['t1'], STROK
 ev = dict(title='Velvet lint roller', fps=FPS, duration=D, T0=T0, TEND=TEND, CU=CU, RR=RR, RW=RW, LS=LS,
           CUT1=CUT1, CUT2=CUT2, PEEL=[PEEL_TAB, PEEL_T0, PEEL_T1], GAMMA_P=GAMMA_P, SEAM=[SEAM1, SEAM2],
           OUT=[OUT_T0, OUT_T1], RESET=[RESET_T0, RESET_T1], SLIDE=SLIDE, SWOOP_T0=SWOOP_T0, BRUSH=dict(C=BC, R=BR, hw=BHW, a0=BA0, a1=BA1, t=[BR_IN, BR_T0, BR_T1, BR_OUT]),
-          strokes=STROKES, EXT=EXT, S4=dict(stop=S4_STOP, t_stop=S4_T_STOP, t_go=S4_T_GO), payoff=12.45, last_patch=LP,
+          strokes=STROKES, EXT=EXT, S4=dict(stop=S4_STOP, t_stop=S4_T_STOP, t_go=S4_T_GO, t_rest=S4_T_REST), payoff=12.45, last_patch=LP,
           track=dict(mode=mode_f, x=fr(rx), z=fr(rz), lift=fr(rl), th=fr(th_disp), prog=prog, shf=shf,
                      peel=[round(peel_P(t), 4) for t in tf],
                      bv=[b[0] for b in bp], bx=[round(b[1], 4) for b in bp], bz=[round(b[2], 4) for b in bp], byaw=[round(b[3], 4) for b in bp], bl=[round(b[4], 4) for b in bp],
