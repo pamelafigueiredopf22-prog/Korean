@@ -238,6 +238,15 @@ export function drawCaption(g, t, timeline) {
       if (!best || w < best.w) best = { w, rows: [r1, r2] };
     }
     rows = best.rows;
+    if (best.w > maxW) { // a very long line: three balanced rows
+      let b3 = null;
+      for (let i = 1; i < words.length - 1; i++) for (let k = i + 1; k < words.length; k++) {
+        const rr = [words.slice(0, i).join(' '), words.slice(i, k).join(' '), words.slice(k).join(' ')];
+        const w = Math.max(...rr.map((r) => g.measureText(r).width));
+        if (!b3 || w < b3.w) b3 = { w, rows: rr };
+      }
+      rows = b3.rows;
+    }
   }
   const lh = 58, boxW = Math.max(...rows.map((r) => g.measureText(r).width)) + 70, boxH = rows.length * lh + 30;
   const cx = W / 2, cy = H - 70 - boxH / 2;

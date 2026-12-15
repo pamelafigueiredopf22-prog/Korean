@@ -21,7 +21,10 @@
 // (moonlight through the window, embers in the range). Set constants: HOME, KITCHEN (positions for staging).
 // Ambient life (functions of t), all smooth (no frame-to-frame jumps at 30 fps):
 //   home:    flicker, candleK, darkK, candleLight, drawCandle, candleMotes, moonMotes, candleShadow (for actors),
-//            drawNestFronts, councilSpot
+//            drawNestFronts, councilSpot, wickWisp (a thread of smoke still curling from the wick long after it went out)
+// Props: drawReel / reelPoint (the cotton reel is its own lit piece: it rocks on its rim; reelPoint gives where a point
+// on it goes, e.g. a mouse standing on top), drawSeat(g, kind, x, y) + SEATS (an upturned thimble or walnut shell to
+// sit on at the meeting; SEATS[kind].h is the height of its top)
 //   kitchen: drawCurtains, pendulum, embers, lampGlow, kettleSteam, kitchenMoon / moonPos, moth, mouseDoorGlow
 //
 // Scale: the home is drawn for mice about 160-220 px tall (makeMouse2 at ~1.2-1.6: the cotton reel is 150 px high);
@@ -503,8 +506,13 @@ function ladder(g, seed) {
   for (const rail of [railL, railR]) thing(g, ribbon(rail, 9, 8), '#c8a470', { seed: seed + 50 + rail[0][0], line: 1.3, sdx: 3, sw: 5 });
 }
 // ---- the cotton reel (red thread), with a paper label on its top
-function reel(g, seed) {
+function reel(g, seed, part = 'all') {
   const { x, y, rx, ry } = HOME.REEL, H1 = 150, th = 14, core = 50, sd = awayX(x) * 12;
+  if (part !== 'body') {
+    // the loose end of the thread, trailing across the floor (stays put when the reel wobbles)
+    ink(g, [[x + core + 14, y - 2], [x + core + 20, y + 4], [x + core + 70, y + 20], [x + core + 110, y + 14], [x + core + 150, y + 26]], { color: '#a8302c', width: 1.6, alpha: 0.85, seed: seed + 9 });
+    if (part === 'thread') return;
+  }
   pool(g, x, y + 3, rx * 1.25, ry * 1.6, '#2a1a10', 0.4);
   const bot = cyl(x, y, y - th, rx, ry), mid = cyl(x, y - th, y - H1 + th, core, core * ry / rx), topF = cyl(x, y - H1 + th, y - H1, rx, ry);
   const woodC = ['#d4ac74', '#c49a62', '#e0bc88'];
@@ -524,8 +532,8 @@ function reel(g, seed) {
   g.strokeStyle = rgba('#b8403a', 0.7); g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, y - H1, rx * 0.56, ry * 0.56, 0, 0, TAU); g.stroke();
   g.strokeStyle = rgba('#4a3a30', 0.5); g.lineWidth = 0.8; for (let k = 0; k < 10; k++) { const a = Math.PI * (0.15 + k * 0.07); g.beginPath(); g.moveTo(x + Math.cos(a) * rx * 0.42, y - H1 - Math.sin(a) * ry * 0.42); g.lineTo(x + Math.cos(a + 0.04) * rx * 0.42, y - H1 - Math.sin(a + 0.04) * ry * 0.42); g.stroke(); }
   wash(g, ellipse(x, y - H1, 10, 3, 14), { color: '#2a1a12', opacity: 0.95, seed: seed + 8, layers: 6 });
-  // the loose end of the thread, trailing down and across the floor
-  ink(g, [[x + core - 6, y - 60], [x + core + 6, y - 30], [x + core + 20, y + 4], [x + core + 70, y + 20], [x + core + 110, y + 14], [x + core + 150, y + 26]], { color: '#a8302c', width: 1.6, alpha: 0.85, seed: seed + 9 });
+  // the loose end of the thread, unwinding down the side to the floor
+  ink(g, [[x + core - 6, y - 60], [x + core + 6, y - 30], [x + core + 14, y - 2]], { color: '#a8302c', width: 1.6, alpha: 0.85, seed: seed + 9 });
 }
 // ---- the button table: a big wooden coat button on a cork, a bottle-cap plate of cheese and seed cake, thimble cups
 function buttonTable(g, seed) {
@@ -780,7 +788,7 @@ function homeObjects(g) {
   tm('h.nestsB', () => HOME.NESTS.forEach((n, i) => paintNest(g, n, 'back', i)));
   tm('h.table', () => buttonTable(g, 580));
   tm('h.seat', () => corkSeat(g, 600));
-  tm('h.reel', () => reel(g, 620));
+  tm('h.reel', () => reel(g, 620, 'thread'));   // the reel itself is its own piece (drawReel), so it can wobble
 }
 // the foreground: straw, a hazelnut and a feather in the left corner, a pin and a dropped seed in the right, a loose
 // strand of wool dangling from the beam in front (all low, soft and quiet so the captions read)
@@ -807,6 +815,76 @@ function homeFront(g) {
 }
 const HOME_FRONT_BOXES = [{ x0: -M, y0: 920, x1: 420, y1: H + MY }, { x0: 1620, y0: 940, x1: W + M, y1: H + MY }, { x0: 180, y0: -MY, x1: 260, y1: 270 }];
 const nestBox = (n) => (n.kind === 'teacup' ? { x0: n.x - 140, y0: n.y - 150, x1: n.x + 150, y1: n.y + 20 } : { x0: n.x - 110, y0: n.y - 90, x1: n.x + 110, y1: n.y + 16 });
+
+// ---- the cotton reel as its own piece: it rocks on its bottom rim when a mouse lands on it (ang: radians, + = toward +x)
+const REEL_BOX = { x0: HOME.REEL.x - 100, y0: HOME.REEL.top[1] - 40, x1: HOME.REEL.x + 100, y1: HOME.REEL.y + 40 };
+const reelPivot = (ang) => [HOME.REEL.x + Math.sign(ang) * HOME.REEL.rx * 0.96, HOME.REEL.y + 2];
+// where a point (px, py) on the reel goes when it is tilted by ang
+export function reelPoint(px, py, ang = 0) {
+  if (Math.abs(ang) < 1e-5) return [px, py];
+  const [ox, oy] = reelPivot(ang), c = Math.cos(ang), s = Math.sin(ang), dx = px - ox, dy = py - oy;
+  return [ox + dx * c - dy * s, oy + dx * s + dy * c];
+}
+// draw the reel (d: 0..1 dark mood); call it with the camera transform set, as drawHome does
+export function drawReel(g, d = 0, ang = 0) {
+  const L = homeLayers();
+  g.save();
+  if (Math.abs(ang) > 1e-5) { const [ox, oy] = reelPivot(ang); g.translate(ox, oy); g.rotate(ang); g.translate(-ox, -oy); }
+  if (d < 1) drawSprite(g, L.candle.reel); if (d > 0) drawSprite(g, L.dark.reel, d);
+  g.restore();
+}
+
+// ---- seats for the meeting: an upturned thimble (brass, dimpled) and half a walnut shell (upturned), standing on
+// the floor at (x, y). SEATS[kind].h: the height of the top (sit a mouse's root there). Drawn by the stager.
+export const SEATS = { thimble: { h: 56, rx: 30 }, walnut: { h: 38, rx: 46 } };
+const SEAT_SPR = {};
+function seatSprite(kind) {
+  if (SEAT_SPR[kind]) return SEAT_SPR[kind];
+  const { h, rx } = SEATS[kind];
+  const s = sprite({ x0: -rx - 14, y0: -h - 16, x1: rx + 14, y1: 14, w: rx * 2 + 28, h: h + 30 }, RES, (g) => {
+    if (kind === 'thimble') {
+      const ry = 7, rt = rx * 0.82;
+      const c = cyl(0, 0, -h + 8, rx, ry, 24, rt);
+      const dome = smooth([[-rt, -h + 8], [-rt * 0.92, -h + 1], [-rt * 0.6, -h - 4], [0, -h - 6], [rt * 0.6, -h - 4], [rt * 0.92, -h + 1], [rt, -h + 8], [0, -h + 12]]);
+      thing(g, c.side, '#c8a050', { seed: 1301, line: 1.4, blooms: ['#e0bc68', '#a88038', '#d4ac58'], sdx: 10, sw: 16, sa: 0.45, hi: [-rt * 0.45, -h * 0.5, 6, h * 0.32], hiCol: '#fff0c0', hiA: 0.6 });
+      thing(g, dome, '#d4ac5c', { seed: 1302, line: 1.3, hi: [-6, -h - 1, 10, 3], hiCol: '#fff4d0', hiA: 0.6 });
+      // the dimples, row on row
+      g.fillStyle = rgba('#6a4a18', 0.45);
+      for (let row = 0; row < 5; row++) { const yy = -h + 16 + row * 7, rr = lerp(rt, rx, (yy + h - 8) / (h - 8)); for (let k = -4; k <= 4; k++) { const xx = (k / 4.6) * rr; g.beginPath(); g.ellipse(xx + (row % 2) * 2.5, yy, 1.3, 1.1, 0, 0, TAU); g.fill(); } }
+      for (let k = 0; k < 9; k++) { const a = k / 9 * TAU; g.beginPath(); g.ellipse(Math.cos(a) * rt * 0.45, -h - 2 + Math.sin(a) * 2, 1.2, 0.8, 0, 0, TAU); g.fill(); }
+      // the rolled rim at the bottom
+      penLine(g, half(0, -2, rx, ry * 0.9, true, 20), { color: '#5a3e14', w: 1.6, alpha: 0.7, seed: 1303 });
+    } else {
+      const body = []; for (let i = 0; i <= 30; i++) { const a = Math.PI + (i / 30) * Math.PI; const k = 1 + 0.04 * Math.sin(i * 2.3); body.push([Math.cos(a) * rx * k, Math.sin(a) * h * k * Math.pow(Math.abs(Math.sin(a)), -0.15)]); }
+      const shell = smooth(body.concat([[rx * 0.7, 4], [0, 6], [-rx * 0.7, 4]]), true, 2);
+      thing(g, shell, '#9a6a3e', { seed: 1311, line: 1.8, blooms: ['#a8784a', '#86582f', '#b48454'], sdx: 12, sw: 22, sa: 0.5, hi: [-rx * 0.35, -h * 0.6, 14, 8], hiCol: '#d8a878' });
+      g.save(); path(g, shell); g.clip();
+      for (let k = 0; k < 9; k++) { const u = -0.85 + k * 0.21, pts = []; for (let q = 0; q <= 5; q++) { const v = q / 5; pts.push([u * rx * (0.4 + 0.6 * v) + Math.sin(v * 4 + k) * 3, -h * (1 - v) + 2]); }
+        penLine(g, pts, { color: '#4a2e18', w: 1.8, alpha: 0.5, seed: 1320 + k }); ink(g, pts.map(([px, py]) => [px + 3, py]), { color: '#d8a878', width: 1.1, alpha: 0.35, seed: 1340 + k }); }
+      g.restore();
+    }
+  }, { grain: 0.12, seed: 1350 + kind.length });
+  return (SEAT_SPR[kind] = s);
+}
+export function drawSeat(g, kind, x, y, s = 1) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  pool(g, 0, 2, SEATS[kind].rx * 1.3, 7, '#2a1a10', 0.35);
+  drawSprite(g, seatSprite(kind)); g.restore();
+}
+
+// A thin thread of smoke still curling from the wick long after the candle went out (the sleepy tail): it rises,
+// sways and unravels, thinning away over `life` seconds. t0: when the candle went out.
+export function wickWisp(g, t, t0, life = 150, k = 1) {
+  const age = t - t0; if (age < 4 || age > life) return;
+  const a0 = clamp((age - 4) / 3) * clamp((life - age) / (life * 0.6)) * k, [x, y] = C0.wick;
+  g.save(); g.lineCap = 'round';
+  for (let s = 0; s < 2; s++) {
+    const pts = [], L = 150 + 40 * Math.sin(t * 0.13 + s), ph = s * 2.3;
+    for (let i = 0; i <= 26; i++) { const u = i / 26; pts.push([x + Math.sin(u * 4.4 - t * 0.55 + ph) * (1 + u * u * 20) + (noise1(u * 2 + t * 0.08, 40 + s) - 0.5) * 30 * u * u, y - 2 - u * L]); }
+    for (let i = 1; i < pts.length; i++) { const u = i / pts.length; g.strokeStyle = `rgba(214,214,232,${a0 * Math.pow(1 - u, 1.4) * (s ? 0.16 : 0.32)})`; g.lineWidth = 1.2 + u * u * 7; g.beginPath(); g.moveTo(...pts[i - 1]); g.lineTo(...pts[i]); g.stroke(); }
+  }
+  g.restore();
+}
 
 // the candle-lit and dark light passes for the home
 const HOME_CASTERS = () => [
@@ -879,6 +957,7 @@ export function homeLayers() {
   const ob = tm('h.objects', () => hpaint(homeObjects));
   const nf = tm('h.nestFronts', () => hpaint((g) => HOME.NESTS.forEach((n, i) => paintNest(g, n, 'front', i))));
   const fr = tm('h.front', () => hpaint(homeFront));
+  const rl = tm('h.reelBody', () => hpaint((g) => reel(g, 620, 'body')));
   HOMEL = {};
   for (const mood of ['candle', 'dark']) {
     const back = hcanvas(), g = back.getContext('2d');
@@ -891,11 +970,11 @@ export function homeLayers() {
     if (mood === 'dark') moonThread(g); else crackGlow(g);
     g.setTransform(1, 0, 0, 1, 0, 0); tm('h.granulate', () => granulate(g, back.width, back.height, 0.2, 5));
     const lit = (src, sd) => { const c = hcanvas(false); c.getContext('2d').drawImage(src, 0, 0); lightPass(c, { ...HOME_LIGHT[mood], mask: true, seed: sd }); return c; };
-    const nl = lit(nf, 21), fl = lit(fr, 22);
-    HOMEL[mood] = { back: to8(back), nests: pieces(nl, HOME.NESTS.map(nestBox)), front: pieces(fl, HOME_FRONT_BOXES), mood };
-    free(back); free(nl); free(fl);
+    const nl = lit(nf, 21), fl = lit(fr, 22), rlit = lit(rl, 23);
+    HOMEL[mood] = { back: to8(back), nests: pieces(nl, HOME.NESTS.map(nestBox)), front: pieces(fl, HOME_FRONT_BOXES), reel: pieces(rlit, [REEL_BOX])[0], mood };
+    free(back); free(nl); free(fl); free(rlit);
   }
-  free(bd); free(ob); free(nf); free(fr);
+  free(bd); free(ob); free(nf); free(fr); free(rl);
   return HOMEL;
 }
 
@@ -1075,7 +1154,8 @@ export function drawNestFronts(g, d = 0, which = null) {
 //   outAt   time the candle is blown out (then the dark mood fades in, smoke rises); or dark: 0..1 set directly
 //   behind(g)   actors behind the candle (after the back layer); sleepers(g) mice in the nests (before the nest fronts)
 //   actors(g)   actors in front of the candle; after(g) on top of everything (after the light)
-//   motes (default true), blow: 0..1 (the flame leaning from someone's breath)
+//   motes (default true), blow: 0..1 (the flame leaning from someone's breath; negative leans the other way)
+//   reelTilt: radians (the cotton reel rocking), wispAt / wispLife: the lingering smoke thread from the wick
 export function drawHome(g, t, c, o = {}) {
   const L = homeLayers(), d = o.dark ?? darkK(t, o.outAt), k = o.outAt != null ? candleK(t, o.outAt) : clamp(1 - d * 3);
   if (d < 1) drawH(g, c, L.candle.back);
@@ -1084,7 +1164,9 @@ export function drawHome(g, t, c, o = {}) {
   if (o.behind) o.behind(g);
   if (o.sleepers) o.sleepers(g);
   drawNestFronts(g, d);
+  drawReel(g, d, o.reelTilt || 0);
   drawCandle(g, t, { outAt: o.outAt, dark: d, blow: o.blow });
+  if (o.wispAt != null) wickWisp(g, t, o.wispAt, o.wispLife);
   if (o.actors) o.actors(g);
   if (d < 1) drawPieces(g, L.candle.front);
   if (d > 0) drawPieces(g, L.dark.front, d);
@@ -1878,7 +1960,7 @@ export function mouseDoorGlow(g, t, k = 1) {
 // The whole kitchen for one frame. c: camera (see view()). mood: 'evening' | 'night'. o:
 //   actors(g)  the cat, mice (after the room, before the foreground chair and basket); after(g): on top of all
 //   lamp: 0..1 (default 1 evening, 0 night); fire: 0..1; curtains: sway amount (default 1); moon: 0..1 (night)
-//   doorGlow: 0..1 (the candle's light under the mouse door; default 1 evening)
+//   doorGlow: 0..1 (the candle's light under the mouse door; default 1 evening, 0 night)
 export function drawKitchen(g, t, c, mood = 'evening', o = {}) {
   const L = kitchenLayers()[mood];
   drawH(g, c, L.back);
@@ -1888,7 +1970,8 @@ export function drawKitchen(g, t, c, mood = 'evening', o = {}) {
   drawPieces(g, L.table);
   embers(g, t, mood, o.fire ?? 1);
   pendulum(g, t, mood);
-  if (mood === 'evening') { kettleSteam(g, t, o.steam ?? 1); mouseDoorGlow(g, t, o.doorGlow ?? 1); }
+  if (mood === 'evening') kettleSteam(g, t, o.steam ?? 1);
+  mouseDoorGlow(g, t, o.doorGlow ?? (mood === 'evening' ? 1 : 0));   // at night too, while the mice meet by the candle
   if (o.actors) o.actors(g);
   drawPieces(g, L.front);
   const lampK = o.lamp ?? (mood === 'evening' ? 1 : 0);
