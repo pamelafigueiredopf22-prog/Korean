@@ -113,17 +113,21 @@ place(mix, wood_tap(.16), K['t_touch'], pan_x(np.cos(K['phi0']) * .058, K['t_tou
 # the trace: a thin, soft scrape round the rim (tip speed follows the trace easing), with compacted grit
 a, b = K['t_touch'], K['t_trace1']; n = secs(b - a); u = np.arange(n) / n
 sp = np.sin(np.pi * u) ** .7 * (.8 + .2 * lp(np.abs(noise(n)), 12, 2) * 8)
-scr = (bp(noise(n), 650, 2400) * .5 + bp(noise(n, 'pink'), 300, 900) * .35) * lp(np.abs(noise(n)), 70, 2) * 3.2
-scr = lp(scr * sp * .11 + stream(n, 30 + 160 * sp, 800, 2800, (.0002, .0008), .06 * sp), 4000)
+scr = (bp(noise(n), 500, 1600) * .3 + bp(noise(n, 'pink'), 300, 900) * .35) * lp(np.abs(noise(n)), 70, 2) * 3.2
+scr = lp(scr * sp * .11 * .3 + stream(n, 30 + 160 * sp, 800, 2200, (.0002, .0008), .06 * sp), 2400)   # thin and soft: the grit is the texture
 phi = np.linspace(K['phi0'], K['phi1'], 64)
 place_moving(mix, fade(scr, .02, .08), a, lambda s: float(np.clip(2.6 * .058 * np.cos(np.interp(s / (b - a), np.linspace(0, 1, 64), phi)), -.3, .3)), 1.0)
 for t0, ph, s in ev['flakes']:
     place(mix, tiny_tick(1500, 2800, .025 * U(.7, 1.2), .002), t0 + .22, pan_x(np.cos(ph) * .06, t0))
 # the wedge: faint compaction crackle and a very soft low creak as the pick levers (stops dead at the breath)
 a, b = K['t_trace1'], K['t_wedge1']; n = secs(b - a); u = np.arange(n) / n
-cr = stream(n, 20 + 140 * u ** 2, 600, 2200, (.0003, .0012), (.03 + .07 * u ** 1.5).astype(np.float32))
-f = 150 - 30 * u; saw = 2 * ((np.cumsum(f) / SR) % 1.0) - 1
-creak = lp(bp(saw.astype(np.float32), 120, 900), 1200) * (lp(np.abs(noise(n)), 25, 2) * 4) * .02 * np.sin(np.pi * u) ** .5
+cr = stream(n, 15 + 220 * u ** 2.2, 600, 2200, (.0003, .0012), (.012 + .03 * u ** 1.5).astype(np.float32))   # crackle builds toward the breath
+# fibre creak: band-passed noise chopped by a random 25-40 Hz gate (wood fibres slipping), no pitch
+gate = np.zeros(n, np.float32); k = 0
+while k < n:
+    w = secs(1 / U(25, 40)); on = int(w * U(.3, .6)); gate[k:k + on] = U(.3, 1.0); k += w
+gate = lp(gate, 160, 2)
+creak = bp(noise(n), 200, 700) * gate * .006 * np.sin(np.pi * u) ** .5 * (.4 + .6 * u)
 place(mix, fade(cr + creak, .02, .03), a, pan_x(np.cos(K['phi1']) * .055, a))
 # (breath: K['t_wedge1'] .. t_pop is left to room tone)
 
@@ -134,9 +138,10 @@ def plug_pop():
     for fr, tau, g in [(U(2400, 2800), .006, .45), (U(3900, 4500), .004, .25)]:
         r = ring(fr, tau, g); x[:len(r)] += r[:n]
     body = np.zeros(n, np.float32)
-    for fr, tau, g in [(U(330, 380), .05, .8), (U(520, 580), .035, .45), (U(810, 880), .022, .3)]:   # compacted body: dark, compact
+    for fr, tau, g in [(U(330, 380), .018, .45), (U(520, 580), .016, .25), (U(810, 880), .015, .15)]:   # short rings: no 'boink'
         r = ring(fr, tau, g); body[:len(r)] += r[:n]
-    x += body * .9 + bp(noise(n), 200, 900) * np.exp(-t / .03) * .5
+    thock = bp(noise(n), 250, 1200) * np.exp(-t / .02) * 1.1                                         # the compacted-dust thock is the body
+    x += body * .7 + thock + bp(noise(n), 200, 900) * np.exp(-t / .03) * .3
     tail = micro(.12, 900, 900, 3500, (.0003, .001), .2, lambda u: (1 - u) ** 2); x[secs(.004):secs(.004) + len(tail)] += tail
     return fade(lp(x, 10000), .0005, .05)
 place(mix, plug_pop(), P['t_land'] - P['t_fly'], pan_x(0, K['t_pop']), 1.45)
@@ -176,6 +181,13 @@ for k, (a, b, xa, xb) in enumerate(segs):
 td = lp(noise(secs(.2)), 700) * np.exp(-t_axis(secs(.2)) / .035) * .14; th = thump(170, 95, .06, .1); td[:len(th)] += th
 place(mix, td, O['t_down'], pan_x(O['x0']))
 place_wide(mix, lambda: lp(noise(secs(.2)), 1500) * np.exp(-t_axis(secs(.2)) / .05) * .05, O['t_up'], pan_x(O['x0']), 1.0, .2)
+# the cloth is set down off frame (left) after it leaves, then a faint linen settle under the overhead hold
+n = secs(.3); u = np.arange(n) / n
+setdown = lp(bp(noise(n, 'pink'), 150, 1100), 1400) * np.exp(-t_axis(n) / .05) * .05
+th = thump(140, 90, .05, .025); setdown[:len(th)] += th[:n]
+place(mix, setdown, O['t_out'] + .2, -.62)
+n = secs(.9); u = np.arange(n) / n
+place_wide(mix, lambda: lp(bp(noise(n, 'pink'), 200, 1400), 1600) * np.sin(np.pi * u) ** 2 * (1 - u) * .018, O['t_out'] + .32, -.55, 1.0, .25)
 # crumbs swept up into the cloth: a few soft ticks as the leading edge reaches them
 for c in ev['crumbs'][::3]:
     t0, px, py, pz, vx, vy, vz, s, t1 = c[:9]

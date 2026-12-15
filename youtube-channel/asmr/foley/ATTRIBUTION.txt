@@ -1,0 +1,71 @@
+Sound effects (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) from Freesound.org via the FSD50K dataset,
+edited (trimmed, resampled, EQ, level-normalized):
+
+"219 - Acoustic Memory - Snaps_02.wav" by AcousticMemory - freesound.org/s/371663/
+"226 - Acoustic Memory - SnapClap.wav" by AcousticMemory - freesound.org/s/371625/
+"Breaking bones.wav" by apolloaiello - freesound.org/s/333910/
+"Floor Squeak" by apolloaiello - freesound.org/s/328156/
+"Metallic Tumble.wav" by barrigan - freesound.org/s/60643/
+"snap snapping breadsticks grissini crunch munch crack eating.wav" by bulbastre - freesound.org/s/126988/
+"ae.Packaging Tape.aif" by Bunyi - freesound.org/s/45657/
+"Despegando cinta transparente (Taking off transparent tape).wav" by cdangels - freesound.org/s/403192/
+"Light Bulb Pop.mp3" by CGEffex - freesound.org/s/92642/
+"Shell_.22_Remington_02.wav" by CGEffex - freesound.org/s/158991/
+"Shell_9mm_luger_04.wav" by CGEffex - freesound.org/s/159005/
+"Store_Crinkling Bag3.mp3" by CGEffex - freesound.org/s/89580/
+"Store_Crinkling Bag2.mp3" by CGEffex - freesound.org/s/89579/
+"Glasses clinked in a toast.mp3" by CGEffex - freesound.org/s/92638/
+"creaky 06.wav" by Corsica_S - freesound.org/s/144450/
+"Drawer-Wooden-Empty-Close-03.wav" by D W - freesound.org/s/152304/
+"metal clink" by daenerys - freesound.org/s/260721/
+"Tape!!!" by danehager - freesound.org/s/235708/
+"sfx-creaks-1.wav" by davilca - freesound.org/s/158199/
+"Popcorn_revisited_crush.wav" by digifishmusic - freesound.org/s/59713/
+"Sticky Tape Unroll and Cut 2.wav" by digifishmusic - freesound.org/s/30653/
+"Metal_BeltBuckle_Jingle_003.wav" by duckduckpony - freesound.org/s/204045/
+"Metal_Canteen_Rattle_002.wav" by duckduckpony - freesound.org/s/204047/
+"Footstep_Dirt.wav" by FallujahQc - freesound.org/s/403164/
+"wine glasses 2.wav" by FreqMan - freesound.org/s/31373/
+"wine glasses.wav" by FreqMan - freesound.org/s/31374/
+"WALNUT_BREAKING_016.aiff" by fridobeck - freesound.org/s/234613/
+"two thumps.aif" by gpenn76 - freesound.org/s/235689/
+"MEDICINE_ Popping Pills out of Package Cracking Plastic Package(SFX).wav" by GuntherDorksen - freesound.org/s/328063/
+"Walnut4.aif" by jcbatz - freesound.org/s/114245/
+"LETTUCE_SNAP_CRUNCH_LONG_002.wav" by JoelAudio - freesound.org/s/135462/
+"Dropping glass shard 5" by jorickhoofd - freesound.org/s/179263/
+"strip off duct tape" by lebcraftlp - freesound.org/s/253711/
+"Tearing tape 01 090420.wav" by LG - freesound.org/s/71435/
+"Tearing tape 02 090420.wav" by LG - freesound.org/s/71436/
+"Wood Block.wav" by lostphosphene - freesound.org/s/250386/
+"Adhesive_Tape.wav" by MaxDemianAGL - freesound.org/s/130042/
+"Squeaky Appliance Door" by Nightflame - freesound.org/s/397603/
+"Small Thuds" by Nightflame - freesound.org/s/397601/
+"golpes copa cucharilla - glass teaspoon clinks" by pepotx - freesound.org/s/417339/
+"Sellotape Dispensed.MP3" by Percy Duke - freesound.org/s/23633/
+"Clinking Glasses" by redafs - freesound.org/s/379506/
+"1240_walnut_crack.WAV" by reinsamba - freesound.org/s/65420/
+"crystal_glass.wav" by reinsamba - freesound.org/s/35631/
+"Brush Writing SFX" by runirasmussen - freesound.org/s/178445/
+"Person Eating Chips" by RuonVNiekerk - freesound.org/s/327916/
+"Putting coat on and off with zippers.wav" by ryanconway - freesound.org/s/260743/
+"beer_glass_to_beer_glass_dry_hits.wav" by sarana - freesound.org/s/110459/
+"1clack drop 2.wav" by sforsman - freesound.org/s/382238/
+"props duct tape using short pulls mono 8040.wav" by Soundholder - freesound.org/s/425641/
+"creaking door_3.mp3" by suhral - freesound.org/s/346154/
+"Tape_Pull_Rip_2.aif" by SunnySideSound - freesound.org/s/66815/
+"Tape_Pull_Rip_1.aif" by SunnySideSound - freesound.org/s/66814/
+"lunch_of_monster03(bones).mp3" by Taira Komori - freesound.org/s/216919/
+"duct tape.aif" by Tomlija - freesound.org/s/75368/
+"beer bottle break.wav" by Tomlija - freesound.org/s/98378/
+"wine bottle break 1.wav" by Tomlija - freesound.org/s/98054/
+"wine bottle break 2.wav" by Tomlija - freesound.org/s/98055/
+"candy wrapper crinkle big A.wav" by volivieri - freesound.org/s/37172/
+"candy wrapper crinkle big B.wav" by volivieri - freesound.org/s/37173/
+"candy wrapper crinkle B.wav" by volivieri - freesound.org/s/37167/
+"candy wrapper crinkle short A.wav" by volivieri - freesound.org/s/37176/
+"candy wrapper crinkle C.wav" by volivieri - freesound.org/s/37168/
+"candy wrapper crinkle big D.wav" by volivieri - freesound.org/s/37175/
+"CracklesAfterCrunch.wav" by zimbot - freesound.org/s/244481/
+"CowFleckCrunch.wav" by zimbot - freesound.org/s/244482/
+
+Additional sounds are CC0 (public domain) from Freesound.org / FSD50K.

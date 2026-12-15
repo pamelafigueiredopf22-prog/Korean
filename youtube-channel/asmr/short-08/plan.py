@@ -112,9 +112,10 @@ blur = ndimage.gaussian_filter(rd, 6)
 cav = np.clip(blur - rd, 0, None)                           # cavity: >0 inside grooves
 n1, n2, n3, n4 = fbm(ND, 11), fbm(ND, 21), fbm(ND, 31, ((40, 1), (90, .6), (180, .4))), fbm(ND, 41)
 fill = np.minimum(-.0025 + .003 * n1, -.0006)                                   # the dust fills the pockets almost flush, with a soft uneven top
-fillmask = np.clip(.75 + .6 * n2, 0, 1)
+fillmask = np.clip(.85 + .5 * n2, .45, 1)                     # never a bare hole in a pocket
 thick = np.clip(fill - rd, 0, None) * fillmask
 thick += np.where(thick > .0005, .0012 * np.clip(n3, 0, None) ** 2, 0)                   # clumps
+thick = np.maximum(thick, np.where(cav > .0015, np.clip(fill - rd, 0, None) * .45, 0))   # a thin floor of dust in every pocket
 inner = np.hypot(Xd, Zd) < .057
 thick[inner] = 0                                               # the eye holds the compacted plug (its own mesh)
 edge = np.maximum(np.abs(Xd), np.abs(Zd)) > HALF - .034          # nothing on the roundover
@@ -144,9 +145,10 @@ def trap(u, a=.18, b=.2):
     c = np.concatenate([[0], np.cumsum((v[1:] + v[:-1]) / 2)]); c /= c[-1]
     return float(np.interp(np.clip(u, 0, 1), s, c))
 
-BW = .54                                    # brush (bristle) width
-PERIOD, CONTACT, S0 = 1.2, .8, -.2
-ANG = [225, 270, 315, 0, 45, 90, 135, 180]   # atan2(z, x) in degrees: screen-clockwise from the upper left (away from the camera)
+BW = .42                                    # brush (bristle) width at the root; the tips fan out as the stroke rides outward
+FAN = .07                                   # extra half-width per unit of distance from the centre
+PERIOD, CONTACT, S0 = .92, .64, -.2
+ANG = [216, 252, 288, 324, 0, 36, 72, 108, 144, 180]   # atan2(z, x) in degrees: screen-clockwise from the upper left (away from the camera)
 STROKES = []
 for i, a in enumerate(ANG):
     th = math.radians(a); c, s = math.cos(th), math.sin(th)
@@ -158,10 +160,13 @@ def front(i, t):
     if t < S['t0']: return None
     return S['r0'] + (S['r1'] - S['r0']) * trap((t - S['t0']) / (S['t1'] - S['t0']))
 
+CUT_B0 = 9.2
 BR_OUT0, BR_OUT1 = STROKES[-1]['t1'], STROKES[-1]['t1'] + .5     # brush leaves after the last stroke
 SWOOP0 = T0                                                       # brush comes in over the last 0.8 s of the video
 def brush_pose(t):
     """(vis, x, z, lift, yaw (stroke angle), press 0..1, speed along the stroke)"""
+    if CUT_B0 <= t:                                               # off camera from the macro cut on: hidden (no phantom shadow)
+        return 0, 0, 0, 3, 0, 0, 0
     for i, S in enumerate(STROKES):
         if S['t0'] <= t <= S['t1']:
             a = front(i, t); u = (t - S['t0']) / (S['t1'] - S['t0'])
@@ -177,9 +182,9 @@ def brush_pose(t):
             da = ((nxt['a'] - S['a'] + 180) % 360) - 180
             return 1, ax + (bx - ax) * m, az + (bz - az) * m, max(0.0, lift), S['a'] + da * m, 0.0, 0.0
     S = STROKES[-1]
-    if BR_OUT0 < t < BR_OUT0 + 1.0:                              # after the last stroke: lift and leave toward the upper right
+    if BR_OUT0 < t < BR_OUT0 + 1.0:                              # after the last stroke: lift and leave toward the upper right (clear of the dish)
         u = (t - BR_OUT0) / .9; m = float(ease(u)) ** 1.4
-        return 1, S['c'] * S['r1'] + 1.6 * m, S['s'] * S['r1'] - 2.6 * m, .05 + 1.4 * m, S['a'], 0.0, 0.0
+        return 1, S['c'] * S['r1'] + 1.2 * m, S['s'] * S['r1'] - 2.6 * m, .05 + 1.8 * m, S['a'] + 30 * m, 0.0, 0.0
     S = STROKES[0]
     if SWOOP0 <= t < S['t0']:                                   # swoop in from the upper left, decelerating, touchdown at the centre
         u = (t - SWOOP0) / (S['t0'] - SWOOP0); k = (1 - float(ease(u))) ** 1.6
@@ -190,7 +195,7 @@ def brush_pose(t):
 cov = np.zeros_like(thick, bool)
 for S in STROKES:
     a = Xd * S['c'] + Zd * S['s']; b = -Xd * S['s'] + Zd * S['c']
-    cov |= (np.abs(b) < BW / 2 - .02) & (a > S['r0'] - .04) & (a < S['r1'] + .1)
+    cov |= (np.abs(b) < BW / 2 - .02 + FAN * np.clip(a, 0, None)) & (a > S['r0'] - .04) & (a < S['r1'] + .1)
 dusty = (thick > .0003) | (haze > .2)
 dusty &= np.maximum(np.abs(Xd), np.abs(Zd)) < HALF - .004
 miss = (dusty & ~cov).sum()
@@ -232,7 +237,7 @@ for i, S in enumerate(STROKES):
             p = [x, TOP + U(.004, .02), z]
             tl, land = mote_path(p, v, k, G_DUST)
             motes.append([round(t + U(0, dt), 4), *[round(q, 4) for q in p], *[round(q, 4) for q in v], round(k, 3), round(tl, 4),
-                          round(U(.9, 1.8) if not big else U(3, 6), 2), round(U(.25, .7) if not big else U(.08, .18), 3), round(U(0, 1), 3)])
+                          round(U(.9, 1.8) if not big else U(3, 5.5), 2), round(U(.35, .8) if not big else U(.15, .3), 3), round(U(0, 1), 3)])
         # grit: a few heavier crumbs skitter out ahead of the bristles (each one ticks when it lands)
         if U() < dsum * da * .9:
             x, z = c * (a1 + .04), s * (a1 + .04)
@@ -242,24 +247,25 @@ for i, S in enumerate(STROKES):
             if land: grit.append([round(t, 4), *[round(q, 4) for q in p], *[round(q, 4) for q in v], 2.0, round(tl, 4), round(U(.006, .011), 4)])
     # the flick at the end: a soft puff thrown off the edge
     te = S['t1'] - .06
-    for _ in range(70):
-        b = U(-BW / 2, BW / 2); a = S['r1'] - .05
+    # the puff is born along the last few cm of the stroke (where the tips release), rises 2-4 cm and drifts back down
+    for _ in range(220):
+        hw = BW / 2 + FAN * S['r1']; b = U(-hw, hw); a = S['r1'] - U(.04, .22)
         x, z = c * a - s * b, s * a + c * b
-        vf = U(.6, 1.6); v = [c * vf - s * U(-.3, .3), U(.4, 1.3), s * vf + c * U(-.3, .3)]
-        p = [x, TOP + U(.01, .03), z]; k = U(3, 6); tl, land = mote_path(p, v, k, G_DUST)
-        big = U() < .15
-        motes.append([round(te + U(0, .08), 4), *[round(q, 4) for q in p], *[round(q, 4) for q in v], round(k, 3), round(tl, 4),
-                      round(U(1, 2) if not big else U(3.5, 7), 2), round(U(.25, .6) if not big else U(.07, .15), 3), round(U(0, 1), 3)])
+        vf = U(.1, .7); vu = U(.8, 1.8); v = [c * vf - s * U(-.35, .35), vu, s * vf + c * U(-.35, .35)]
+        p = [x, TOP + U(.005, .03), z]; k = U(2.5, 4.5); tl, land = mote_path(p, v, k, G_DUST)
+        big = U() < .18
+        motes.append([round(te - .03 + U(0, .12), 4), *[round(q, 4) for q in p], *[round(q, 4) for q in v], round(k, 3), round(tl, 4),
+                      round(U(1, 2.2) if not big else U(3.5, 6.5), 2), round(U(.6, 1.0) if not big else U(.35, .55), 3), round(U(0, 1), 3)])
 print(f"{len(motes)} motes, {len(grit)} grit")
 
 # ======================================================================================
 # 4. the pick and the plug (macro shot)
 # ======================================================================================
-CUT_B0, CUT_B1 = 9.2, 13.0
+CUT_B1 = 13.0
 PK = dict(t_touch=9.45, t_trace1=11.0, t_wedge1=11.6, t_pop=PAYOFF, t_away0=12.45, t_away1=13.0)
 PLUG = dict(r=.054, h=.033, g=10.0, y0=TOP - .0345 + .0165, y1=TOP + .0165)   # centre height in the eye / lying on the tile
 PHI0, PHI1 = math.radians(-30), math.radians(-30 + 250)          # the tip traces 250 deg around the rim, ending at the wedge point
-pop_v = [-.36, 1.45, .56]; pop_w = 1.0                           # lands flipped (half a turn about an axis in the table plane)
+pop_v = [.33, 1.45, .44]; pop_w = 1.0                           # lands flipped (half a turn about an axis in the table plane)
 gq = PLUG['g'] / 2; t_fly = (pop_v[1] + math.sqrt(pop_v[1] ** 2 - 4 * gq * (PLUG['y1'] - PLUG['y0']))) / (2 * gq)
 T_LAND = round(PAYOFF + t_fly, 4)
 LAND = [round(pop_v[0] * t_fly, 4), round(pop_v[2] * t_fly, 4)]
@@ -312,7 +318,7 @@ track['dust'] = dustload
 
 def vid(t): return t + D if t < 0 else t
 ev = dict(title='Carved walnut dust brush', fps=FPS, duration=D, T0=T0, TEND=TEND, HALF=HALF, TOP=TOP, G_DUST=G_DUST, payoff=PAYOFF,
-          maps=maps, BW=BW, strokes=STROKES, track=track, motes=motes, grit=grit,
+          maps=maps, BW=BW, FAN=FAN, strokes=STROKES, track=track, motes=motes, grit=grit,
           pick=dict(**PK, phi0=PHI0, phi1=PHI1, cut=[CUT_B0, CUT_B1]), plug=dict(**PLUG, v=pop_v, w=pop_w, t_fly=round(t_fly, 4), t_land=T_LAND, land=LAND, chunks=chunks),
           crumbs=crumbs, flakes=flakes, cloth=CL, oil=OIL, cam=CAM)
 json.dump(ev, open(os.path.join(HERE, 'events.json'), 'w'), separators=(',', ':'))

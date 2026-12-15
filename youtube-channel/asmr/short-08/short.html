@@ -121,7 +121,7 @@ function props() {
       for (const side of [-1, 1]) { const m = new THREE.Mesh(leafGs[Math.floor(r() * 3)], leafMat); m.scale.setScalar(s); m.rotation.set(-Math.PI / 2 + (r() - .5) * .3, 0, side * (1.0 + r() * .4) + (r() - .5) * .2);
         m.position.set(pp.x + side * .02, pp.y + .01 + r() * .03, pp.z + side * s * .45); m.castShadow = true; m.receiveShadow = true; grp.add(m); } }
     grp.position.set(x, 0, z); grp.rotation.y = ry; grp.scale.setScalar(sc); scene.add(grp); };
-  sprig(-2.75, -1.25, .3, 6, 3, .8); sprig(-2.5, -1.75, -.08, 5, 9, .8);
+  sprig(.05, -1.0, .32, 6, 3, .62); sprig(.25, -1.3, -.12, 5, 9, .58);
   const linen = canvasTex(1024, 1024, (g, w, h) => { const r = rng(4); g.fillStyle = '#ece5da'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < w; i += 3) { g.fillStyle = `rgba(150,130,110,${.05 + r() * .08})`; g.fillRect(i, 0, 1.2, h); g.fillRect(0, i, w, 1.2); }
     for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(120,100,80,${.05 + r() * .1})`; g.fillRect(r() * w, r() * h, 1 + r() * 8, 1); } }, [3, 2]);
@@ -129,7 +129,7 @@ function props() {
   const terry = noiseField(1024, [[256, 1], [512, .8], [128, .3]], 41); TERRY = normalTex(1024, terry, 9, [10, 5]);
   const towelM = new THREE.MeshStandardMaterial({ map: linen, roughness: 1, roughnessMap: GRAIN0(), normalMap: TERRY, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .6 });
   const lip = [[0, -1.2], [.3, -1.2], [.37, -1.195], [.405, -1.175], [.42, -1.14], [.42, 1.14], [.405, 1.175], [.37, 1.195], [.3, 1.2], [0, 1.2]].map(([r, y]) => new THREE.Vector2(r, y));
-  const towel = new THREE.Mesh(new THREE.LatheGeometry(lip, 64), towelM); towel.rotation.z = Math.PI / 2; towel.rotation.y = -.35; towel.position.set(2.05, .42, -2.15); towel.castShadow = towel.receiveShadow = true; scene.add(towel);
+  const towel = new THREE.Mesh(new THREE.LatheGeometry(lip, 64), towelM); towel.rotation.z = Math.PI / 2; towel.rotation.y = -.95; towel.scale.setScalar(.5); towel.position.set(.95, .42 * .5, -1.5); towel.castShadow = towel.receiveShadow = true; scene.add(towel);
   const endT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#e8e0d4'; g.fillRect(0, 0, w, h); const r = rng(8);
     for (let k = 0; k < 7; k++) { const sh = 205 + r() * 30; g.strokeStyle = `rgb(${sh + 18},${sh + 10},${sh - 4})`; g.lineWidth = 15; g.beginPath(); for (let a = k * TAU; a <= (k + 1) * TAU + .01; a += .04) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }
     g.strokeStyle = 'rgba(120,100,80,.55)'; g.lineWidth = 4; g.filter = 'blur(1px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .04) { const rr = 12 + (a + Math.PI) / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); });
@@ -138,12 +138,14 @@ function props() {
   // sage ceramic dish holding a little pool of amber oil
   const dishG = new THREE.LatheGeometry([[0, 0], [.42, 0], [.5, .02], [.56, .08], [.6, .17], [.6, .19], [.57, .195], [.53, .12], [.45, .07], [0, .065]].map(([r, y]) => new THREE.Vector2(r, y)), 64);
   const dish = new THREE.Mesh(dishG, new THREE.MeshPhysicalMaterial({ color: '#9db39a', roughness: .32, clearcoat: .6, clearcoatRoughness: .12, roughnessMap: GRAIN0(), envMapIntensity: .9 }));
-  dish.position.set(.95, 0, -1.25); dish.scale.setScalar(.6); dish.castShadow = dish.receiveShadow = true; scene.add(dish);
-  const oil = new THREE.Mesh(new THREE.CircleGeometry(.47, 48), new THREE.MeshPhysicalMaterial({ color: '#3a1a05', roughness: .05, clearcoat: 1, clearcoatRoughness: .02, envMapIntensity: 1.6, emissive: '#4a2004', emissiveIntensity: .12 }));
-  oil.rotation.x = -Math.PI / 2; oil.position.set(.95, .057, -1.25); oil.scale.setScalar(.6); scene.add(oil);
-  { const b = BLOB(1.5, 1.5, .3, .3); b.position.set(.98, .001, -1.22); b.scale.setScalar(.6); scene.add(b); }
+  dish.position.set(-.98, 0, -1.18); dish.scale.setScalar(.6); dish.castShadow = dish.receiveShadow = true; scene.add(dish);
+  // gold-amber oil: lighter where it is shallow over the glaze, deeper toward the middle; a clear glassy coat on top
+  const oilT = canvasTex(256, 256, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, '#9a5e14'); gr.addColorStop(.6, '#b5761e'); gr.addColorStop(.9, '#d39a44'); gr.addColorStop(1, '#e2bf7a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  const oil = new THREE.Mesh(new THREE.CircleGeometry(.47, 48), new THREE.MeshPhysicalMaterial({ map: oilT, roughness: .08, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.3, emissive: '#b5761e', emissiveMap: oilT, emissiveIntensity: .18 }));
+  oil.rotation.x = -Math.PI / 2; oil.position.set(-.98, .057, -1.18); oil.scale.setScalar(.6); scene.add(oil);
+  { const b = BLOB(1.5, 1.5, .3, .3); b.position.set(-.95, .001, -1.15); b.scale.setScalar(.6); scene.add(b); }
   const stoneM = new THREE.MeshPhysicalMaterial({ color: '#3d3a37', roughness: .38, clearcoat: .3, clearcoatRoughness: .3, roughnessMap: GRAIN0(), envMapIntensity: .9 });
-  for (const [x, z, s] of [[-.62, 1.0, .17], [-.38, 1.16, .12]]) { const st = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), stoneM); st.scale.set(s, s * .45, s * .8); st.position.set(x, s * .44, z); st.castShadow = st.receiveShadow = true; scene.add(st); }
+  for (const [x, z, s] of [[-.36, .86, .15], [-.13, .98, .105]]) { const st = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), stoneM); st.scale.set(s, s * .45, s * .8); st.position.set(x, s * .44, z); st.castShadow = st.receiveShadow = true; scene.add(st); }
 }
 let LINEN, TERRY;
 
@@ -210,14 +212,34 @@ function walnutMaps() {   // 2K walnut: colour (grain along x), a grain height -
   const hd = hg.getImageData(0, 0, N, N).data, h = new Float32Array(N * N); for (let i = 0; i < h.length; i++) h[i] = hd[i * 4] / 255;
   return { map, normal: normalTex(N, h, 2.2, null), rough };
 }
+const WALNUT_GLSL = `
+// procedural walnut in tile space (1 = 10 cm): flat-sawn rings from a log axis slightly tilted to the board (cathedral
+// arcs and shifts on the groove walls), broad figure, pore streaks along the grain and small medullary flecks. Linear rgb.
+vec3 walnutCol(vec3 p, sampler2D nz, out float pore, out float late) {
+  float n1 = texture2D(nz, p.xz * vec2(.11, .3)).r - .5;
+  float n2 = texture2D(nz, p.xz * vec2(.25, .7) + .31).g - .5;
+  vec2 q = vec2(p.z + 2.1 - .09 * p.x + n1 * .07, p.y + 1.25 + .05 * p.x);
+  float ph = length(q) * 15. + n2 * .45;
+  float f = fract(ph);
+  late = smoothstep(.5, .9, f) * (1. - smoothstep(.93, 1., f));
+  float fig = texture2D(nz, p.xz * vec2(.35, .2) + .7).r - .5;
+  vec3 light = vec3(.140, .088, .059), dark = vec3(.058, .034, .022);
+  vec3 c = mix(light, dark, clamp(.15 + late * .5 + fig * .35, 0., 1.));
+  pore = smoothstep(.62, .8, texture2D(nz, vec2(p.x * .3 + p.z * .9, p.z * 5. + p.y * 2.)).b);
+  c *= 1. - .42 * pore;
+  float fl = texture2D(nz, vec2(p.x * 6.5 + .2, p.z * 1.9 + p.y)).g;
+  c *= 1. + .1 * smoothstep(.72, .86, fl) * (1. - late);
+  return c;
+}`;
 const TILE_VERT = `
-uniform sampler2D tH, tNoise, tR2; uniform vec4 uS[8]; uniform float uBW, uHalf, uTop;
+uniform sampler2D tH, tNoise, tR2; uniform vec4 uS[10]; uniform float uBW, uFan, uHalf, uTop;
 varying vec2 vP;
 float cleanAt(vec2 p) {
   float e = (texture2D(tNoise, p * 1.7).g - .5) * .05 + (texture2D(tNoise, p * 6.).b - .5) * .02, c = 0.;
-  for (int i = 0; i < 8; i++) { vec4 S = uS[i]; if (S.w < -5.) continue;
+  for (int i = 0; i < 10; i++) { vec4 S = uS[i]; if (S.w < -5.) continue;
     float a = dot(p, S.xy), b = dot(p, vec2(-S.y, S.x));
-    float wb = 1. - smoothstep(uBW * .5 - .02, uBW * .5 + .02, abs(b) + e);
+    float hw = uBW * .5 + uFan * max(a, 0.);
+    float wb = 1. - smoothstep(hw - .02, hw + .02, abs(b) + e);
     float wa = (1. - smoothstep(S.w - .05, S.w + .012, a + e * .5)) * smoothstep(S.z - .12, S.z - .04, a);
     c = max(c, wb * wa); }
   return c;
@@ -226,23 +248,26 @@ function tileMaterial(Uf) {
   const m = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .6, metalness: 0, specularIntensity: 1, envMapIntensity: 1.0, map: WOOD.map });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, Uf);
-    sh.vertexShader = 'uniform float uSwept;\n' + TILE_VERT + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+    sh.vertexShader = 'uniform float uSwept; varying float vY;\n' + TILE_VERT + '\n' + sh.vertexShader.replace('#include <begin_vertex>', `
       vP = position.xz;
       vec2 uv0 = (position.xz + uHalf) / (2. * uHalf);
       vec4 hh = texture2D(tH, uv0);
       float edge = step(uHalf - .0005, max(abs(position.x), abs(position.z)));
-      vec3 transformed = vec3(position.x, uTop + mix(texture2D(tR2, uv0).r + hh.g * (uSwept > .5 ? 0. : 1. - cleanAt(position.xz)), -.027, edge), position.z);`);
+      vec3 transformed = vec3(position.x, uTop + mix(texture2D(tR2, uv0).r + hh.g * (uSwept > .5 ? 0. : 1. - cleanAt(position.xz)), -.027, edge), position.z);
+      vY = transformed.y;`);
     sh.fragmentShader = `
-uniform sampler2D tH, tNoise, tN, tDN, tWN, tWR; uniform vec4 uS[8]; uniform float uBW, uHalf, uTop, uT;
+uniform sampler2D tH, tNoise, tN, tDN, tWN, tWR; uniform vec4 uS[10]; uniform float uBW, uFan, uHalf, uTop, uT;
 uniform vec4 uOa[2]; uniform vec4 uOb[2]; uniform float uSwept;
-varying vec2 vP;
-` + TILE_VERT.split('varying vec2 vP;')[1] + `
+varying vec2 vP; varying float vY;
+` + TILE_VERT.split('varying vec2 vP;')[1] + WALNUT_GLSL + `
 float oilPass(int k, vec2 p, out float age) {
   vec4 A = uOa[k], B = uOb[k]; age = 99.;
   if (B.y < .5) return 0.;
-  float dir = A.w, en = (texture2D(tNoise, p * 2.3).r - .5) * .05;
-  float zb = 1. - smoothstep(.30, .325, abs(p.y - A.x) + en * .5);
-  float cov = smoothstep(.0, .025, (A.y - p.x) * dir + en);
+  // a soaked, uneven boundary: the oil wicks out past the cloth edge by a few mm, more along the grain
+  float en = (texture2D(tNoise, p * vec2(.7, 1.3) + float(k) * .37).r - .5) * .11 + (texture2D(tNoise, p * vec2(2.4, 5.2)).g - .5) * .06 + (texture2D(tNoise, p * 13.).b - .5) * .025;
+  float dir = A.w;
+  float zb = 1. - smoothstep(.295, .325, abs(p.y - A.x) + en * .7);
+  float cov = smoothstep(.0, .02, (A.y - p.x) * dir + en);
   age = max(0., (A.z - p.x) * dir + en) / B.x;
   return zb * cov;
 }
@@ -258,13 +283,12 @@ float oilPass(int k, vec2 p, out float age) {
       if (dCov + hRem > 0.) { gnz = texture2D(tNoise, vP * 9.).b; gnz2 = texture2D(tNoise, vP * 31.).g; }
       float a1, a2; float o1 = oilPass(0, vP, a1), o2 = oilPass(1, vP, a2);
       float oil = max(o1, o2), age = min(o1 > .01 ? a1 : 99., o2 > .01 ? a2 : 99.);
-      float wet = oil * exp(-age / .9);
+      float wetB = oil * exp(-age / .55);                       // the fresh wet band right behind the cloth: glassy, then it soaks in
       vec2 wuv = vec2(vP.x, vP.y) / (2. * uHalf) + .5;
-      vec3 wood = texture2D(map, wuv).rgb;
+      float pore, late; vec3 dry = walnutCol(vec3(vP.x, (vY - uTop) * .35, vP.y), tNoise, pore, late);
       float cav = 1. - hh.a;
-      vec3 dry = wood * vec3(1.18, 1.10, 1.02) + vec3(.018, .014, .012);
-      vec3 oiled = pow(wood, vec3(1.12)) * vec3(.78, .66, .56) * 1.02;
-      vec3 col = mix(dry, oiled, oil);
+      vec3 oiled = dry * vec3(.40, .29, .22) * (1. + .35 * (1. - late)) * (1. - .25 * pore);   // warm and deep, the rings keep their contrast
+      vec3 col = mix(dry, oiled, oil) * (1. + .22 * wetB);
       col *= mix(1., hh.a, .55);
       vec3 hazeC = vec3(.235, .22, .205) * (.9 + .2 * gnz);
       col = mix(col, hazeC, clamp(hRem * .55, 0., 1.));
@@ -272,7 +296,7 @@ float oilPass(int k, vec2 p, out float age) {
       col = mix(col, dustC * mix(1., hh.a, .25), dCov);
       diffuseColor.rgb = col;
       float wr = texture2D(tWR, wuv).r;
-      float myR = mix(wr * .35 + .5, mix(.2, .07, exp(-age / .9)) + wr * .06, oil);
+      float myR = mix(wr * .3 + .52 + .12 * pore, mix(.26, .04, wetB / max(oil, .001)) + wr * .05, oil);
       myR = mix(myR, .96, max(dCov, clamp(hRem * .9, 0., 1.)));
       float myAO = hh.a;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = myR;')
@@ -280,7 +304,7 @@ float oilPass(int k, vec2 p, out float age) {
       vec3 nR = texture2D(tN, uv0).rbg * 2. - 1.; nR = vec3(nR.x, nR.y, nR.z);
       vec3 nD = dCov > 0. ? texture2D(tDN, uv0).rbg * 2. - 1. : nR;
       vec3 nWd = texture2D(tWN, wuv).rgb * 2. - 1.;
-      vec3 nw = normalize(mix(nR, nD, dCov) + vec3(nWd.x, 0., -nWd.y) * .35 * (1. - dCov) * (1. - .5 * oil));
+      vec3 nw = normalize(mix(nR, nD, dCov) + vec3(nWd.x, 0., -nWd.y) * .12 * (1. - dCov) * (1. - .5 * oil));
       normal = normalize((viewMatrix * vec4(nw, 0.)).xyz);`)
             .replace('#include <aomap_fragment>', `
       reflectedLight.indirectDiffuse *= myAO; reflectedLight.indirectSpecular *= mix(1., myAO, .85);
@@ -291,7 +315,7 @@ float oilPass(int k, vec2 p, out float age) {
 }
 function tileUniforms() {
   return { tR2: { value: TR2 }, tH: { value: TH }, tNoise: { value: TNOISE }, tN: { value: TN }, tDN: { value: TDN }, tWN: { value: WOOD.normal }, tWR: { value: WOOD.rough },
-    uS: { value: [...Array(8)].map(() => new THREE.Vector4(1, 0, 0, -9)) }, uBW: { value: EV.BW }, uHalf: { value: HALF }, uTop: { value: TOP }, uT: { value: 0 },
+    uS: { value: [...Array(10)].map(() => new THREE.Vector4(1, 0, 0, -9)) }, uBW: { value: EV.BW }, uFan: { value: EV.FAN }, uHalf: { value: HALF }, uTop: { value: TOP }, uT: { value: 0 },
     uOa: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uSwept: { value: 0 }, uOb: { value: [new THREE.Vector4(), new THREE.Vector4()] } };
 }
 const TU = {}, TU2 = {};
@@ -309,7 +333,15 @@ function makeTile() {
   Object.assign(TU, tileUniforms()); Object.assign(TU2, tileUniforms());
   TMAT = tileMaterial(TU); TMAT2 = tileMaterial(TU2);
   // sides: walnut end grain, with the same 3 mm roundover drop at the top
-  const sideM = new THREE.MeshStandardMaterial({ map: WOOD.map, color: '#a88f80', roughness: .7, roughnessMap: WOOD.rough, normalMap: WOOD.normal, normalScale: new THREE.Vector2(.4, .4) });
+  // sides: the same procedural walnut in object space, so the front shows edge grain and the left/right faces end grain
+  const sideM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .62, roughnessMap: WOOD.rough, normalMap: WOOD.normal, normalScale: new THREE.Vector2(.25, .25) });
+  sideM.onBeforeCompile = sh => { sh.uniforms.tNoise = { value: TNOISE }; sh.uniforms.uOffY = { value: (TOP - .025) / 2 - TOP };
+    sh.vertexShader = 'varying vec3 vOP; uniform float uOffY;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOP = position + vec3(0., uOffY, 0.);');
+    sh.fragmentShader = 'varying vec3 vOP; uniform sampler2D tNoise;\n' + WALNUT_GLSL + '\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      float pore, late; vec3 wc = walnutCol(vec3(vOP.x, vOP.y * .35, vOP.z + vOP.y * 1.6), tNoise, pore, late);
+      float endg = smoothstep(.55, .7, abs(normalize(vOP).x) * step(.59, abs(vOP.x)));
+      diffuseColor.rgb = wc * (1. - .18 * endg) * 1.05;`); };
+  sideM.customProgramCacheKey = () => 'side8';
   const build = (mat) => { const grp = new THREE.Group();
     const top = new THREE.Mesh(g, mat); top.receiveShadow = true; top.frustumCulled = false; grp.add(top);
     const side = new THREE.Mesh(new RoundedBoxGeometry(2 * HALF - .0006, TOP - .025, 2 * HALF - .0006, 3, .012), sideM); side.position.y = (TOP - .025) / 2; side.castShadow = true; side.receiveShadow = true; grp.add(side);
@@ -344,9 +376,9 @@ function makeBrush() {
   BRUSH = new THREE.Group(); scene.add(BRUSH);
   const head = new THREE.Group(); BRUSH.add(head); BRUSH_HEAD = head;    // head frame: origin = bristle root centre, x across, +z = travel, y up
   // bristles
-  const NS = 2200, SEG = 5, SIDES = 3, r = rng(31), pos = [], sA = [], rootA = [], rndA = [], idx = [];
+  const NS = 1800, SEG = 5, SIDES = 3, r = rng(31), pos = [], sA = [], rootA = [], rndA = [], idx = [];
   for (let k = 0; k < NS; k++) {
-    const rx = (r() * 2 - 1) * .262, rz = (r() * 2 - 1) * .034 * Math.sqrt(1 - (rx / .27) ** 8), len = BL * (.9 + r() * .14), rad = .0021 + r() * .0008, rnd = r();
+    const rx = (r() * 2 - 1) * .196, rz = (r() * 2 - 1) * .032 * Math.sqrt(1 - (rx / .204) ** 8), len = BL * (.9 + r() * .14), rad = .0021 + r() * .0008, rnd = r();
     const base = pos.length / 3;
     for (let s = 0; s <= SEG; s++) for (let q = 0; q < SIDES; q++) { const a = q / SIDES * TAU, u = s / SEG, rr = rad * (1 - .6 * u);
       pos.push(Math.cos(a) * rr, -u * len, Math.sin(a) * rr); sA.push(u); rootA.push(rx, rz); rndA.push(rnd); }
@@ -355,10 +387,10 @@ function makeBrush() {
   const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('s', new THREE.Float32BufferAttribute(sA, 1));
   bg.setAttribute('root', new THREE.Float32BufferAttribute(rootA, 2)); bg.setAttribute('rnd', new THREE.Float32BufferAttribute(rndA, 1)); bg.setIndex(idx); bg.computeVertexNormals();
   bg.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -.15, 0), .6);
-  BRISTLE_U = { uPress: { value: 0 }, uDrag: { value: 0 }, uDusty: { value: 0 }, uLen: { value: BL } };
+  BRISTLE_U = { uPress: { value: 0 }, uDrag: { value: 0 }, uDusty: { value: 0 }, uLen: { value: BL }, uFanS: { value: 0 } };
   const bm = new THREE.MeshStandardMaterial({ color: '#efe4d0', roughness: .55, envMapIntensity: .8 });
   bm.onBeforeCompile = sh => { Object.assign(sh.uniforms, BRISTLE_U);
-    sh.vertexShader = 'attribute float s; attribute vec2 root; attribute float rnd; uniform float uPress, uDrag, uDusty, uLen; varying float vS; varying float vR;\n' + sh.vertexShader
+    sh.vertexShader = 'attribute float s; attribute vec2 root; attribute float rnd; uniform float uPress, uDrag, uDusty, uLen, uFanS; varying float vS; varying float vR;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', `
         vS = s; vR = rnd;
         float L = uLen * (.9 + rnd * .14);
@@ -367,7 +399,7 @@ function makeBrush() {
         vec3 transformed = vec3(position.x + root.x, position.y, position.z + root.y);
         transformed.y = -s * L * (1. - .42 * uPress * s2) + .5 * L * bend * .25 * s2 * s;
         transformed.z += -L * bend * .55 * s2 + (rnd - .5) * .006 * s;
-        transformed.x += root.x * (.14 * uPress + .03) * s2 + sin(rnd * 40.) * .004 * s2;`);
+        transformed.x += root.x * (.14 * uPress + .03 + uFanS) * s2 + sin(rnd * 40.) * .004 * s2;`);
     sh.fragmentShader = 'uniform float uDusty; varying float vS; varying float vR;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= .82 + .3 * vR - .18 * (1. - vS);
@@ -377,15 +409,15 @@ function makeBrush() {
   // brass ferrule
   const brassN = noiseField(512, [[4, 1], [256, .7], [128, .4]], 3);
   const BRASS = new THREE.MeshStandardMaterial({ color: '#b08d57', metalness: 1, roughness: .32, normalMap: normalTex(512, brassN.map((v, i) => v * .3 + Math.sin(i % 512 * .9) * .04), 2, [2, 1]), envMapIntensity: 1.25 });
-  const fer = new THREE.Mesh(new RoundedBoxGeometry(.575, .15, .1, 4, .03), BRASS); fer.position.y = .055; fer.castShadow = true; head.add(fer);
-  const crimp = new THREE.Mesh(new RoundedBoxGeometry(.585, .018, .108, 2, .008), BRASS); crimp.position.y = .11; head.add(crimp);
+  const fer = new THREE.Mesh(new RoundedBoxGeometry(.44, .14, .09, 4, .028), BRASS); fer.position.y = .055; fer.castShadow = true; head.add(fer);
+  const crimp = new THREE.Mesh(new RoundedBoxGeometry(.448, .018, .097, 2, .008), BRASS); crimp.position.y = .11; head.add(crimp);
   // beech paddle handle
   const beech = canvasTex(1024, 1024, (g, w, h) => { const rr = rng(19); g.fillStyle = '#d9b88f'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 160; i++) { g.strokeStyle = `rgba(${rr() < .5 ? '150,105,65' : '240,215,180'},${.08 + rr() * .14})`; g.lineWidth = .6 + rr() * 2; const x = rr() * w; g.beginPath(); for (let y = 0; y <= h; y += 32) g.lineTo(x + Math.sin(y * .006 + i) * 7, y); g.stroke(); }
     for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(140,90,55,${.08 + rr() * .12})`; g.fillRect(rr() * w, rr() * h, 1.5, 4 + rr() * 8); } });
   const shp = new THREE.Shape(); shp.moveTo(-.235, 0); shp.lineTo(.235, 0); shp.bezierCurveTo(.23, .25, .15, .42, .15, .62); shp.bezierCurveTo(.15, .74, .09, .8, 0, .8); shp.bezierCurveTo(-.09, .8, -.15, .74, -.15, .62); shp.bezierCurveTo(-.15, .42, -.23, .25, -.235, 0);
   const hole = new THREE.Path(); hole.absarc(0, .66, .035, 0, TAU, true); shp.holes.push(hole);
-  shp.getPoints(); const hg = new THREE.ExtrudeGeometry(shp, { depth: .036, bevelEnabled: true, bevelThickness: .016, bevelSize: .016, bevelSegments: 5, curveSegments: 40 }); hg.translate(0, 0, -.018); hg.scale(.82, .68, .9);
+  shp.getPoints(); const hg = new THREE.ExtrudeGeometry(shp, { depth: .036, bevelEnabled: true, bevelThickness: .016, bevelSize: .016, bevelSegments: 5, curveSegments: 40 }); hg.translate(0, 0, -.018); hg.scale(.6, .68, .85);
   { const p = hg.attributes.position, uv = hg.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * 1.1 + .5, p.getY(i) * 1.1); }
   const handle = new THREE.Mesh(hg, new THREE.MeshPhysicalMaterial({ map: beech, roughness: .42, clearcoat: .35, clearcoatRoughness: .3, roughnessMap: GRAIN0() })); handle.position.y = .125; handle.castShadow = true; head.add(handle);
 }
@@ -393,7 +425,11 @@ function placeBrush(t) {
   const vis = atI(TR.bv, t); BRUSH.visible = !!vis; if (!vis) return null;
   const x = at(TR.bx, t), z = at(TR.bz, t), lift = at(TR.bl, t), yawD = at(TR.byaw, t), press = at(TR.bpress, t), sp = at(TR.bsp, t);
   const th = yawD * Math.PI / 180, dx = Math.cos(th), dz = Math.sin(th);
-  const pitch = .38 + .12 * press;                         // the handle leans back against the travel
+  // the handle always leans away from the camera (back, a little right), whatever the stroke direction, so the bristle
+  // front (not the handle or the ferrule face) is what sits over the rosette; pressing adds a little drag lean
+  const LX = .42, LZ = -.91, LEAN = .78, back = -(LX * dx + LZ * dz);
+  const pitch = Math.atan2(Math.sin(LEAN) * back, Math.cos(LEAN)) + .1 * press;
+  BRISTLE_U.uFanS.value = .33 * Math.hypot(x, z) * press;
   BRISTLE_U.uPress.value = press; BRISTLE_U.uDrag.value = clamp(sp / 1.4) * .35 * press;
   let dusty = 0; EV.strokes.forEach(S => { dusty += .07 * clamp((t - S.t0) / (S.t1 - S.t0)); }); BRISTLE_U.uDusty.value = Math.min(.55, dusty);
   // root height so the (bent) tips just reach the surface
@@ -422,19 +458,30 @@ function makePickPlug() {
   PLUGG = new THREE.ExtrudeGeometry(ps, { depth: P.h - .008, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 3, curveSegments: 48 });
   PLUGG.rotateX(-Math.PI / 2); PLUGG.translate(0, -P.h / 2 + .004, 0);
   { const p = PLUGG.attributes.position, r = rng(4); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), rr = Math.hypot(x, z); if (y > 0) p.setY(i, y + .003 * (1 - (rr / P.r) ** 2) + (r() - .5) * .0012); p.setX(i, x * (1 + (r() - .5) * .03)); p.setZ(i, z * (1 + (r() - .5) * .03)); } PLUGG.computeVertexNormals(); }
-  PLUGMAT = dustMat('#8e8579'); PLUGMAT.normalScale.set(.45, .45);
+  { const p = PLUGG.attributes.position, col = new Float32Array(p.count * 3);           // chalky top, a slightly darker, denser side band
+    for (let i = 0; i < p.count; i++) { const k = p.getY(i) > P.h / 2 - .0015 ? 1 : .8 + .2 * sm((p.getY(i) + P.h / 2) / P.h) - .06; col.set([k, k, k], i * 3); }
+    PLUGG.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+  { const n = noiseField(256, [[64, 1], [128, .8], [32, .25]], 13);
+    PLUGMAT = new THREE.MeshStandardMaterial({ color: '#9b9387', vertexColors: true, roughness: .97, normalMap: normalTex(256, n, 2.2, [5, 5]), normalScale: new THREE.Vector2(.3, .3), envMapIntensity: .5 }); }
   PLUG = new THREE.Mesh(PLUGG, PLUGMAT); PLUG.castShadow = true; PLUG.receiveShadow = true; scene.add(PLUG);
-  const crack = canvasTex(512, 512, (g, w, h) => { g.clearRect(0, 0, w, h); const r = rng(9); g.strokeStyle = 'rgba(40,32,24,.9)'; g.lineCap = 'round';
-    const branch = (x, y, a, len, wd) => { g.lineWidth = wd; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 8; i++) { a += (r() - .5) * .6; x += Math.cos(a) * len / 8; y += Math.sin(a) * len / 8; g.lineTo(x, y); } g.stroke(); if (wd > 1.6) branch(x, y, a + (r() - .5) * 1.4, len * .55, wd * .6); };
-    for (const a of [.3, 2.4, 4.4]) branch(256 + Math.cos(a) * 20, 256 + Math.sin(a) * 20, a, 230, 5);
-    g.lineWidth = 3; g.beginPath(); g.arc(256, 256, 22, 0, TAU); g.stroke(); });
-  PLUGCR = new THREE.Mesh(new THREE.CircleGeometry(P.r - .003, 48), new THREE.MeshBasicMaterial({ map: crack, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  // 2-3 irregular hairline cracks, drawn as narrow recessed grooves: a height map -> normal map (the groove walls catch the
+  // key on one side) plus a soft AO-dark core; no coloured lines, no centre mark
+  const crackDraw = (g, w, h, mode) => { const r = rng(9); g.fillStyle = mode ? '#fff' : '#000'; g.fillRect(0, 0, w, h); g.lineCap = g.lineJoin = 'round';
+    const branch = (x, y, a, len, wd) => { const pts = [[x, y]]; for (let i = 0; i < 14; i++) { a += (r() - .5) * .9; x += Math.cos(a) * len / 14; y += Math.sin(a) * len / 14; pts.push([x, y]); }
+      for (const [blur, lw, c] of mode ? [[5, wd * 2.4, 'rgba(0,0,0,.45)'], [2, wd * .9, '#000']] : [[4, wd * 2.2, 'rgba(255,255,255,.35)'], [1.5, wd * .7, 'rgba(255,255,255,.85)']]) { g.filter = `blur(${blur}px)`; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); pts.forEach(([px, py]) => g.lineTo(px, py)); g.stroke(); }
+      g.filter = 'none'; if (wd > 2.2) branch(x - Math.cos(a) * len * .4, y - Math.sin(a) * len * .4, a + (r() < .5 ? -1 : 1) * (.6 + r() * .6), len * .45, wd * .6); };
+    for (const [a, l] of [[.5, 250], [2.75, 215], [4.6, 160]]) { const s0 = 30 + r() * 40; branch(256 + Math.cos(a + 1.4) * s0, 256 + Math.sin(a + 1.4) * s0, a, l, 8); } };
+  const crackH = (() => { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); crackDraw(g, 512, 512, 1);
+    const d = g.getImageData(0, 0, 512, 512).data, h = new Float32Array(512 * 512); for (let i = 0; i < h.length; i++) h[i] = d[i * 4] / 255; return h; })();
+  const crackA = canvasTex(512, 512, (g, w, h) => crackDraw(g, w, h, 0), null, false);
+  PLUGCR = new THREE.Mesh(new THREE.CircleGeometry(P.r - .0035, 48), new THREE.MeshStandardMaterial({ color: '#7a7266', roughness: 1, alphaMap: crackA, normalMap: normalTex(512, crackH, 5, null), normalScale: new THREE.Vector2(1.2, 1.2), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
   PLUGCR.rotation.x = -Math.PI / 2; PLUGCR.position.y = P.h / 2 + .0035; PLUG.add(PLUGCR);
   // three chunks along the crack lines (sector extrusions with jagged cut faces)
   P.chunks.forEach((C, k) => { const s = new THREE.Shape(), r = rng(30 + k), a0 = C.a0, a1 = a0 + TAU / 3, R = P.r - .004;
     s.moveTo(0, 0); for (let i = 1; i <= 6; i++) { const u = i / 6; s.lineTo(Math.cos(a0) * R * u + (r() - .5) * .006, Math.sin(a0) * R * u + (r() - .5) * .006); }
     s.absarc(0, 0, R, a0, a1); for (let i = 5; i >= 1; i--) { const u = i / 6; s.lineTo(Math.cos(a1) * R * u + (r() - .5) * .006, Math.sin(a1) * R * u + (r() - .5) * .006); }
     const g = new THREE.ExtrudeGeometry(s, { depth: P.h - .008, bevelEnabled: true, bevelThickness: .003, bevelSize: .002, bevelSegments: 2, curveSegments: 16 }); g.rotateX(-Math.PI / 2); g.translate(0, -P.h / 2 + .004, 0);
+    { const p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const kk = .78 + .22 * sm((p.getY(i) + P.h / 2) / P.h); col.set([kk, kk, kk], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
     const m = new THREE.Mesh(g, PLUGMAT); m.castShadow = true; m.receiveShadow = true; m.visible = false; scene.add(m); CHUNKS.push(m); });
   // crumbs + grit: instanced little lumps
   const lump = new THREE.DodecahedronGeometry(.5, 0); { const p = lump.attributes.position, r = rng(2); for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (.8 + r() * .4), p.getY(i) * (.6 + r() * .4), p.getZ(i) * (.8 + r() * .4)); lump.computeVertexNormals(); }
@@ -455,13 +502,18 @@ function makePickPlug() {
         float tt = min(tau, tl), e = (1. - exp(-k * tt)) / k;
         vec3 p = vec3(a0.y + a1.x * e, a0.z + (a1.y + uG / k) * e - uG / k * tt, a0.w + a1.z * e);
         vec4 mv = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv;
-        float sz = a2.y * uScale * 5.4 / -mv.z;
-        gl_PointSize = max(1., sz);
-        vA = a2.z * smoothstep(0., .05, tau) * exp(-tau / 2.2) * (1. - smoothstep(tl, tl + .9, tau)) * min(1., sz * sz);
+        float sz = a2.y * uScale * 27. / -mv.z;
+        gl_PointSize = max(2., sz);
+        // small motes fade a little faster than the big soft ones; all of them settle and vanish after landing
+        vA = a2.z * smoothstep(0., .04, tau) * exp(-tau / 2.6) * (1. - smoothstep(tl, tl + .9, tau)) * min(1., sz / 3.);
         vR = a2.w; }`,
     fragmentShader: `varying float vA; varying float vR;
-      void main() { float d = length(gl_PointCoord - .5); float a = vA * (1. - smoothstep(.22, .5, d));
-        gl_FragColor = vec4(vec3(.80, .76, .70) * (.82 + .3 * vR), a); }` }));
+      void main() { vec2 q = gl_PointCoord - .5; float d = length(q);
+        float a = vA * (1. - smoothstep(.15, .5, d)) * (.55 + .45 * (1. - smoothstep(0., .25, d)));
+        float lit = clamp(dot(q, vec2(-.7, -.7)) * 2.2, 0., 1.) * smoothstep(.12, .42, d);   // faint rim on the key side (upper left)
+        float sh = clamp(dot(q, vec2(.7, .7)) * 2.2, 0., 1.) * smoothstep(.1, .4, d);
+        vec3 c = vec3(.58, .54, .49) * (.85 + .25 * vR) * (1. - .28 * sh) + vec3(.24, .22, .18) * lit;   // lit rim key side, shaded far side
+        gl_FragColor = vec4(c, a); }` }));
   MOTES.frustumCulled = false; MOTES.renderOrder = 5; scene.add(MOTES);
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _ax = new THREE.Vector3(), _e = new THREE.Euler();
@@ -476,11 +528,12 @@ function clothCovers(x, z, t) {   // has the oil cloth passed over (and picked u
 function updatePlug(t, tileX) {
   const P = EV.plug, K = EV.pick;
   const yc0 = P.y0;
-  PLUGCR.material.opacity = .85 * sm((t - (K.t_trace1 - .5)) / 1.0);
+  PLUGCR.material.opacity = .9 * sm((t - (K.t_trace1 - .6)) / 1.1);
   if (t < P.t_land - 0 && t < K.t_pop) {   // in the eye (tilting up a little while the pick levers)
     const lev = sm((t - K.t_trace1) / (K.t_wedge1 - K.t_trace1)), trem = t > K.t_wedge1 ? Math.sin(t * 90) * .0004 * sm((t - K.t_wedge1) / .1) : 0;
-    PLUG.visible = true; PLUG.position.set(tileX, yc0 + .002 * lev + trem, 0);
-    const ax = new THREE.Vector3(-Math.sin(K.phi1), 0, Math.cos(K.phi1)); PLUG.quaternion.setFromAxisAngle(ax, -.07 * lev);
+    const give = sm((t - (K.t_pop - .05)) / .033);                                   // two frames before the pop the pried edge gives
+    PLUG.visible = true; PLUG.position.set(tileX + Math.cos(K.phi1) * .001 * give, yc0 + .002 * lev + .0025 * give + trem, Math.sin(K.phi1) * .001 * give);
+    const ax = new THREE.Vector3(-Math.sin(K.phi1), 0, Math.cos(K.phi1)); PLUG.quaternion.setFromAxisAngle(ax, -.07 * lev - .06 * give);
   } else if (t < P.t_land) {               // the pop: a short arc, half a turn
     const tau = t - K.t_pop, ax = new THREE.Vector3(P.v[2], 0, -P.v[0]).normalize();
     PLUG.visible = true; PLUG.position.set(tileX + P.v[0] * tau, yc0 + P.v[1] * tau - P.g / 2 * tau * tau, P.v[2] * tau);
@@ -524,54 +577,86 @@ function placePick(t) {
   const tr = clamp((t - K.t_touch) / (K.t_trace1 - K.t_touch)), phi = lerp(K.phi0, K.phi1, trapJS(tr, .25, .3));
   let r = .0585, y = TOP - .009, lever = 0;
   if (t < K.t_touch) { const u = sm((t - K.cut[0]) / (K.t_touch - K.cut[0])); y = lerp(TOP + .16, TOP - .006, u) ; r = .0585 + .03 * (1 - u); }
-  if (t > K.t_trace1) { const u = sm((t - K.t_trace1) / (K.t_wedge1 - K.t_trace1)); y = TOP - .009 - .006 * u; r = .0585 - .003 * u; lever = u; }
-  if (t > K.t_pop) { const u = sm((t - K.t_pop) / .12); lever = 1 + .6 * u; y = TOP - .015 + .012 * u; }
+  let wz = 0;
+  if (t > K.t_trace1) { const u = sm((t - K.t_trace1) / (K.t_wedge1 - K.t_trace1)); y = TOP - .009 - .006 * u; r = .0585 - .0025 * u; lever = u; wz = u; }
+  // the pop: the tip stays at the rim and flicks up and outward as the plug leaves (it never sinks into the plug face)
+  if (t > K.t_pop) { const u = sm((t - K.t_pop) / .12); lever = 1 + .6 * u; y = TOP - .015 + .016 * u; r = .056 + .008 * u; }
   if (t > K.t_away0) { const u = sm((t - K.t_away0) / (K.t_away1 - K.t_away0)); y += .5 * u * u; r += .25 * u; }
   const tip = new THREE.Vector3(Math.cos(phi) * r, y, Math.sin(phi) * r);
   // the stick leans out from the rim toward the upper right of the frame; levering pushes the handle down
-  const az = phi + .25, out = new THREE.Vector3(Math.cos(az), 0, Math.sin(az)).multiplyScalar(.3).add(new THREE.Vector3(.85, 0, -.15)).normalize();
+  const az = phi + .25, out0 = new THREE.Vector3(Math.cos(az), 0, Math.sin(az)).multiplyScalar(.3).add(new THREE.Vector3(.85, 0, -.15)).normalize();
+  // while it wedges, the stick swings to lean out over the rim (away from the plug), so it pries from the edge
+  const out1 = new THREE.Vector3(Math.cos(phi) * .7, 0, Math.sin(phi) * .7 - .5).normalize(), out = out0.lerp(out1, wz).normalize();
   const elev = .72 - .14 * lever;
   const dir = new THREE.Vector3(out.x * Math.cos(elev), Math.sin(elev), out.z * Math.cos(elev));
   PICK.position.copy(tip); PICK.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   PICK.rotateY(phi);
 }
 
-// ---------- the oil cloth: a folded linen pad, darker where it is soaked ----------
-let CLOTH;
+// ---------- the oil cloth: a soft sage linen napkin that drapes and presses into the carving ----------
+// A subdivided sheet; the vertex shader samples the relief under every vertex and lets the cloth sag into the grooves
+// (bridging the deep parts), adds a few low folds, a rolled leading edge and a slight lag skew along the travel.
+let CLOTH, CLOTH_U;
 function makeCloth() {
-  // a folded sage linen napkin: a soft pillowy pad with a fold ridge, a hem line and small wrinkles (no box edges)
-  const CL = EV.cloth, NX = 44, NZ = 64, pos = [], uv = [], idx = [], nf = noiseField(64, [[4, 1], [8, .5], [16, .25]], 3);
-  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-    const u = i / NX * 2 - 1, v = j / NZ * 2 - 1, x = u * CL.w / 2, z = v * CL.d / 2;
-    const e = Math.pow(clamp(1 - (Math.abs(u) ** 7 + Math.abs(v) ** 7)), .28);
-    const n = nf[Math.min(63, Math.floor((v * .5 + .5) * 63)) * 64 + Math.min(63, Math.floor((u * .5 + .5) * 63))];
-    const fold = .006 * Math.exp(-(((u * .55 + v * .3 - .12) / .07) ** 2)), hem = .0025 * Math.exp(-(((Math.max(Math.abs(u), Math.abs(v)) - .9) / .025) ** 2));
-    pos.push(x * (1 + .02 * n), (CL.h * .8 + .007 * n + fold + hem) * e, z); uv.push(i / NX, j / NZ); }
+  const CL = EV.cloth, NX = 40, NZ = 60, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) { pos.push((i / NX - .5) * CL.w, 0, (j / NZ - .5) * CL.d); uv.push(i / NX, j / NZ); }
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((v, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
   const sage = canvasTex(512, 512, (gg, w, h) => { const r = rng(4); gg.fillStyle = '#a3b89f'; gg.fillRect(0, 0, w, h);
     for (let i = 0; i < w; i += 2) { gg.fillStyle = `rgba(60,80,58,${.05 + r() * .08})`; gg.fillRect(i, 0, 1, h); gg.fillRect(0, i, w, 1); }
     for (let i = 0; i < 700; i++) { gg.fillStyle = `rgba(${r() < .5 ? '70,90,66' : '215,228,210'},${.06 + r() * .1})`; gg.fillRect(r() * w, r() * h, 1 + r() * 7, 1); }
     for (let i = 0; i < 6; i++) { const x = r() * w, y = r() * h, rad = 40 + r() * 70; const gr = gg.createRadialGradient(x, y, 0, x, y, rad); gr.addColorStop(0, 'rgba(120,90,30,.22)'); gr.addColorStop(1, 'rgba(120,90,30,0)'); gg.fillStyle = gr; gg.fillRect(0, 0, w, h); } });
   const wN = noiseField(256, [[128, 1], [64, .4]], 8);
-  CLOTH = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ map: sage, roughness: .92, sheen: .6, sheenRoughness: .6, sheenColor: new THREE.Color('#e2eddc'), normalMap: normalTex(256, wN.map((v, i) => v + .5 * Math.sin((i % 256) * 1.6) * Math.sin(Math.floor(i / 256) * 1.6)), 3, [6, 8]), normalScale: new THREE.Vector2(.6, .6), envMapIntensity: .55 }));
-  CLOTH.castShadow = true; CLOTH.receiveShadow = true; scene.add(CLOTH);
+  const m = new THREE.MeshPhysicalMaterial({ map: sage, roughness: .92, sheen: .6, sheenRoughness: .6, sheenColor: new THREE.Color('#e2eddc'), side: THREE.DoubleSide,
+    normalMap: normalTex(256, wN.map((v, i) => v + .5 * Math.sin((i % 256) * 1.6) * Math.sin(Math.floor(i / 256) * 1.6)), 3, [6, 8]), normalScale: new THREE.Vector2(.6, .6), envMapIntensity: .55 });
+  CLOTH_U = { tR2: { value: TR2 }, uHalf: { value: HALF }, uTop: { value: TOP }, uContact: { value: 1 }, uDir: { value: 1 }, uLag: { value: 0 }, uW: { value: CL.w }, uD: { value: CL.d } };
+  m.onBeforeCompile = sh => { Object.assign(sh.uniforms, CLOTH_U);
+    sh.vertexShader = `uniform sampler2D tR2; uniform float uHalf, uTop, uContact, uDir, uLag, uW, uD;
+vec3 clothP(vec2 lp) {
+  float u = lp.x / (uW * .5), v = lp.y / (uD * .5);
+  float e = pow(clamp(1. - (pow(abs(u), 6.) + pow(abs(v), 6.)), 0., 1.), .3);
+  vec2 q = lp + vec2(-uDir * uLag * (.012 * v * v + .006 * (1. - u * uDir)), 0.);          // corners and the back edge trail a little
+  vec4 wp = modelMatrix * vec4(q.x, 0., q.y, 1.);
+  vec2 tp = wp.xz; float d = max(abs(tp.x), abs(tp.y));
+  float rel = d < uHalf ? texture2D(tR2, (tp + uHalf) / (2. * uHalf)).r : -.03 - min(.06, (d - uHalf) * .9);
+  float pad = .0045 + .0055 * e;                                                         // folded layers, thinner at the hem
+  float sag = .011 * e;                                                                  // pressed into the grooves, bridging the deep parts
+  float yb = max(rel, -sag) + .0015;
+  float folds = .0045 * exp(-pow((u * .62 + v * .38 - .18) / .16, 2.)) + .0032 * exp(-pow((-u * .3 + v * .86 + .42) / .12, 2.)) + .0022 * exp(-pow((u * .9 - v * .2 + .55) / .1, 2.));
+  float lead = clamp((u * uDir - .62) / .38, 0., 1.);
+  float roll = .0045 * lead * lead * abs(uDir);                                          // the leading edge rolls up 3-5 mm
+  float onT = yb + pad + folds + roll;
+  float air = pad + folds - .022 * (u * u + v * v) * .5;
+  return vec3(q.x, mix(air, onT, uContact), q.y);
+}
+` + sh.vertexShader
+      .replace('#include <beginnormal_vertex>', `
+        vec3 cP = clothP(position.xz);
+        vec3 cPx = clothP(position.xz + vec2(.006, 0.)), cPz = clothP(position.xz + vec2(0., .006));
+        vec3 objectNormal = normalize(cross(cPz - cP, cPx - cP));`)
+      .replace('#include <begin_vertex>', 'vec3 transformed = cP;');
+  };
+  m.customProgramCacheKey = () => 'cloth8';
+  CLOTH = new THREE.Mesh(g, m); CLOTH.frustumCulled = false; CLOTH.castShadow = true; CLOTH.receiveShadow = true; scene.add(CLOTH);
 }
 function placeCloth(t) {
-  const O = EV.oil, CL = EV.cloth; let x, z, lift = 0, tilt = 0;
+  const O = EV.oil, CL = EV.cloth; let x, z, lift = 0, contact = 1, dir = 0, lag = 0;
   if (t < O.t_in || t > O.t_out) { CLOTH.visible = false; return null; }
   CLOTH.visible = true;
-  if (t < O.t_down) { const u = sm((t - O.t_in) / (O.t_down - O.t_in)), k = (1 - u) ** 1.5; x = O.x0 - 1.4 * k; z = O.z1 - 1.6 * k; lift = 1.2 * k; tilt = .3 * k; }
-  else if (t < O.p1[1]) { const u = clamp((t - O.p1[0]) / (O.p1[1] - O.p1[0])); x = O.x0 + (O.x1 - O.x0) * u; z = O.z1; tilt = -.04; }
+  if (t < O.t_down) { const u = sm((t - O.t_in) / (O.t_down - O.t_in)), k = (1 - u) ** 1.5; x = O.x0 - 1.4 * k; z = O.z1 - 1.6 * k; lift = 1.2 * k; contact = sm((u - .55) / .45); }
+  else if (t < O.p1[1]) { const u = clamp((t - O.p1[0]) / (O.p1[1] - O.p1[0])); x = O.x0 + (O.x1 - O.x0) * u; z = O.z1; dir = 1; lag = sm(u / .1) * sm((1 - u) / .1); }
   else if (t < O.p2[0]) { const u = sm((t - O.turn[0]) / (O.turn[1] - O.turn[0])); x = O.x1; z = O.z1 + (O.z2 - O.z1) * u; }
-  else if (t < O.p2[1]) { const u = clamp((t - O.p2[0]) / (O.p2[1] - O.p2[0])); x = O.x1 + (O.x0 - O.x1) * u; z = O.z2; tilt = .04; }
-  else { const u = sm((t - O.t_up) / (O.t_out - O.t_up)); x = O.x0 - 1.3 * u * u; z = O.z2 - 1.8 * u * u; lift = 1.4 * u * u; tilt = .3 * u; }
-  CLOTH.position.set(x, TOP - .002 + lift, z); CLOTH.rotation.set(0, .02 * Math.sin(t * 2.1), tilt);
+  else if (t < O.p2[1]) { const u = clamp((t - O.p2[0]) / (O.p2[1] - O.p2[0])); x = O.x1 + (O.x0 - O.x1) * u; z = O.z2; dir = -1; lag = sm(u / .1) * sm((1 - u) / .1); }
+  else { const u = sm((t - O.t_up) / (O.t_out - O.t_up)); x = O.x0 - 1.3 * u * u; z = O.z2 - 1.8 * u * u; lift = 1.4 * u * u; contact = 1 - sm(u / .35); }
+  CLOTH.position.set(x, TOP + lift, z); CLOTH.rotation.set(0, .02 * Math.sin(t * 2.1), 0);
+  CLOTH_U.uContact.value = contact; CLOTH_U.uDir.value = dir; CLOTH_U.uLag.value = lag;
   return { x, z, lift };
 }
 
 // ---------- camera: A (34 deg, close), B (macro on the eye), C (overhead) ----------
-function camA(t) { return { el: 40, az: -3 + 2.2 * Math.sin(t * .23), dist: 5.9 * (1 - .012 * Math.sin(t * .19)), tx: .12, ty: TOP, tz: .36 }; }
+function camA(t) { return { el: 27, az: -2 + 2.2 * Math.sin(t * .23), dist: 6.7 * (1 - .012 * Math.sin(t * .19)), tx: 0, ty: TOP, tz: .44 }; }
 function camC(t) { const p = sm((t - EV.cam.hold[0]) / (EV.cam.hold[1] - EV.cam.hold[0])); return { el: 89.9, az: 0, dist: 6.85 * (1 - .03 * p), tx: .06, ty: TOP, tz: .2 * (1 - .03 * p) }; }
 function camB(t) { const u = clamp((t - EV.pick.cut[0]) / (EV.pick.cut[1] - EV.pick.cut[0])); return { el: 36, az: -9 + 3 * u, dist: 2.7 * (1 - .05 * sm(u)), tx: -.02, ty: TOP, tz: .17 }; }
 function mixCam(a, b, u) { const o = {}; for (const k in a) o[k] = lerp(a[k], b[k], u); return o; }
@@ -594,14 +679,15 @@ function render(v) {
   setCamera(t);
   // the reset: the oiled tile slides out right while an identical dusty one slides in from the left
   const S = EV.cam.swap; let tx = 0, t2x = null;
-  if (t > S[0]) { const u = sm((t - S[0]) / (S[1] - S[0])); tx = 2.2 * u; t2x = -2.2 * (1 - u); }
+  if (t > S[0]) { const u = sm((t - S[0]) / (S[1] - S[0])); tx = 1.55 * u; t2x = tx - 1.55; }   // a short train: the gap between them stays 3.5 mm-wide
   TILE.children[0].geometry = (t >= EV.pick.cut[0] && t < EV.pick.cut[1]) ? GHI : GLO;
   TILE.position.x = tx; setTileUniforms(TU, t);
   TILE2.visible = t2x !== null; if (TILE2.visible) { TILE2.position.x = t2x; setTileUniforms(TU2, -9); }
   // the plug lives with the dusty tile during the reset
   updatePlug(TILE2.visible ? -9 : t, TILE2.visible ? t2x : tx);
   updateGrit(t, tx);
-  placeBrush(t); placePick(t); placeCloth(t);
+  placeBrush(t); if (t >= EV.pick.cut[0] && t < EV.pick.cut[1]) BRUSH.visible = false;
+  placePick(t); placeCloth(t);
   MOTE_U.uT.value = t; MOTES.visible = t < 16.9;
   KEY.target.position.set(0, 0, 0); KEY.position.copy(KEYDIR);
   renderer.render(scene, camera);
