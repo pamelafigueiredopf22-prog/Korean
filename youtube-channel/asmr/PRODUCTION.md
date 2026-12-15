@@ -46,3 +46,11 @@ Only one full render may run at a time on this machine (4 cores, software GL).
 - `node asmr/bench.js asmr/short-NN 2,8,14` (with `NODE_PATH=$(npm root -g)`): milliseconds per frame. The "encode" number is the real GPU cost; keep it under ~2500 ms.
 - `python3 asmr/qc.py short-NN`: loudness, true peak, centroid, L/R correlation, mono loss, loudest moment, edge levels, and (after a render) loop SSIM.
 - Read `CHANNEL.md` (style and sound bible), `SLATE.md` (ideas with critic fixes) and `RESEARCH.md` before building.
+
+## Sound rules v2 (owner feedback, Dec 15)
+Owner verdict on the synthesized audio: "sounds fake/synthetic, not crunchy/crisp enough, doesn't match the action" and "it's not very quiet in the background".
+- Every primary contact sound is REAL recorded foley from `asmr/foley/` (licensed CC0 / CC-BY, see foley/LICENSES.csv), loaded with `foley.py`, onset sample-locked to the event frame from events.json, varied per hit (sample, pitch, gain).
+- Material match is mandatory: candy = crisp crunch, thin glass = crackle + tinkle, chalk = dry snap + crumble, film/tape = tacky peel, fabric = soft brush, felt = dull thud.
+- Quiet background: no hiss, noise bed, hum or drone. Room tone is optional, ≤ -66 dBFS. In every gap ≥ 150 ms the 50 ms RMS must be below -55 dBFS after mastering. Textures play only while something moves.
+- Synthesis is allowed only for sub-bass weight under the payoff.
+- Credit CC-BY clips in notes.md under "## Sound credits".
