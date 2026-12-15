@@ -436,3 +436,29 @@ def warmth(mix, amount=.35):
     """close-mic proximity warmth; call after reverb, before write."""
     for ch in ('L', 'R'):
         x = getattr(mix, ch); setattr(mix, ch, (x + lp(x, 250, 2) * amount).astype(np.float32))
+
+
+def place_moving(mix, x, at, pan_of_t, gain=1.0, block=2048):
+    """a mono sound whose binaural position moves: pan_of_t(seconds since `at`) -> -1..1.
+    Overlap-adds 50%-overlapping Hann blocks, each placed with binaural() at its own pan."""
+    x = np.asarray(x, np.float32) * gain; hop = block // 2
+    win = (0.5 - 0.5 * np.cos(2 * np.pi * np.arange(block) / block)).astype(np.float32)   # periodic Hann: sums to 1 at 50%
+    pad = np.concatenate([np.zeros(hop, np.float32), x, np.zeros(block, np.float32)])
+    L = np.zeros(len(pad) + secs(.002), np.float32); R = np.zeros_like(L)
+    for i in range(0, len(pad) - block, hop):
+        bl, br = binaural(pad[i:i + block] * win, pan_of_t(i / SR))   # block centre = original sample i
+        L[i:i + len(bl)] += bl; R[i:i + len(br)] += br
+    mix.add_stereo(L[hop:], R[hop:], at)
+
+
+def loop_bed(dur, level=1.0, xfade=0.5):
+    """'studio air' room tone (brown noise LP 900 Hz + faint 3 kHz air) that loops seamlessly:
+    the tail is crossfaded into the head, so the last sample flows into the first. Returns (L, R)."""
+    n, m = secs(dur), secs(xfade)
+    def one():
+        b = np.cumsum(rng.standard_normal(n + m)).astype(np.float32); b = hp(b, 20, 2); b = lp(b, 900, 2); b /= np.sqrt(np.mean(b ** 2)) + 1e-9
+        a = bp(noise(n + m), 2400, 3800, 2); a /= np.sqrt(np.mean(a ** 2)) + 1e-9
+        y = b + a * 10 ** (-12 / 20)
+        f = np.linspace(0, np.pi / 2, m, dtype=np.float32); out = y[:n].copy(); out[:m] = y[:m] * np.sin(f) + y[n:n + m] * np.cos(f)   # equal power
+        return out * level
+    return one(), one()
