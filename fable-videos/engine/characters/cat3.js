@@ -40,6 +40,8 @@
 //   bigYawn 0..1   PHASE (~2.6 s) of an ENORMOUS comic yawn: a stretch forward into a bow, head up, the mouth opens
 //                  into one huge round 'O' (the jaw drops: the chin comes down with it), eyes squeezed shut, the
 //                  tongue curls; a little smack as it closes, then sleepy eyes. No teeth at all.
+//   sleepTalk 0..1 with sleep: let the mouth move (talking in her sleep); default 0 (asleep, the mouth is still)
+//   glint 0..1     the whiskers shine like silver threads (a pale line along each, a glint running to the tip)
 //   snore 0..1     with sleep: slow deep breaths, the mouth puffs a little on the out-breath, little 'z's drift up
 //   peek 0..1      with sleep: a lazy one-eye-open peek (the near eye opens under a sleepy lid, an ear lifts)
 //   drawCushion(g, x, y, s, part)  a plump velvet cushion with a tassel at each corner, standing on y. Draw part
@@ -193,7 +195,7 @@ function solve(st, dl = 0) {
   const sit = clamp(v('sit')), sleep = clamp(v('sleep')), creep = clamp(v('creep')), wa = clamp(v('walkAmt'));
   const blink = v('blink'), yawn = v('yawn'), stretch = v('stretch'), pounce = v('pounce'), purr = Math.max(clamp(v('purr')), sleep);
   const pad = clamp(v('pad')), bigYawn = v('bigYawn'), snore = clamp(v('snore')), peek = clamp(v('peek'));
-  P.lid = Math.max(clamp(v('sleepy')), pad); P.bigY = 0; P.snoreFx = 0; P.peekN = 0; P.puff = 0;
+  P.lid = Math.max(clamp(v('sleepy')), pad); P.glint = clamp(v('glint')); P.bigY = 0; P.snoreFx = 0; P.peekN = 0; P.puff = 0;
   const busy = clamp(Math.max(wa * 0.7, on(yawn), on(stretch), on(pounce), on(bigYawn), sleep, creep));
   const life = clamp(v('life')) * (1 - busy);
   // idle: breathing, glances, a slow blink now and then, ear twitches, tail curling and swaying
@@ -278,7 +280,7 @@ function solve(st, dl = 0) {
     const k = key(sleep, [[0, 0], [0.75, 1]]);
     P.sleep = k; P.by = lerp(P.by, 92, k); P.pitch = lerp(P.pitch, 0.06, k); P.bx = lerp(P.bx, -10, k); P.sx *= 1 - 0.14 * k; P.sy *= 1 + 0.05 * k;
     P.nvx = lerp(P.nvx, -36, k); P.nvy = lerp(P.nvy, 118, k); P.ha = lerp(P.ha, -0.16, k); P.hturn *= 1 - k;
-    P.eye *= 1 - key(sleep, [[0, 0], [0.45, 1]]); P.happy = lerp(P.happy, 0.0, k); P.big *= 1 - sleep; P.mouth *= 1 - k; P.smile = lerp(P.smile, 0.75, k);
+    P.eye *= 1 - key(sleep, [[0, 0], [0.45, 1]]); P.happy = lerp(P.happy, 0.0, k); P.big *= 1 - sleep; P.mouth *= 1 - k * (1 - clamp(v('sleepTalk'))); P.smile = lerp(P.smile, 0.75, k);
     P.tWrap = Math.max(P.tWrap, k); P.tCurl *= 1 - k; P.tSway *= 1 - 0.8 * k; P.earBack = lerp(P.earBack, 0.25, k);
   }
   // snoring (with sleep): deeper slow breaths, a little puff on the out-breath, 'z's; peek: one eye opens lazily
@@ -497,6 +499,13 @@ export function makeCatRig(res = 1, seed = 61) {
     for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) {
       const el = 0.4 + i * 0.07, r0 = H(sd * 0.3, el, 1.08), m = H(sd * 0.95, el + (i - 1) * 0.08 + wt, 1.32), q = H(sd * (sd < 0 ? 1.25 : 1.5), el + (i - 1) * 0.2 + wt, sd < 0 ? 1.42 : 1.62);
       g.beginPath(); g.moveTo(r0.x, r0.y); g.quadraticCurveTo(m.x, m.y, q.x, q.y); g.stroke();
+      if (P.glint > 0.01) { // silver threads: a pale shine along the whisker and a glint travelling out to its tip
+        g.save(); g.strokeStyle = `rgba(240,246,255,${0.95 * P.glint})`; g.lineWidth = 2.2; g.stroke();
+        const u = ((P.tt || 0) * 0.8 + i * 0.31 + (sd > 0 ? 0.5 : 0)) % 1, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+        const gx = a * r0.x + b * m.x + c * q.x, gy = a * r0.y + b * m.y + c * q.y, gr = g.createRadialGradient(gx, gy, 0, gx, gy, 9);
+        gr.addColorStop(0, `rgba(255,255,255,${0.95 * P.glint * Math.sin(u * Math.PI)})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(gx, gy, 9, 0, 7); g.fill(); g.restore();
+      }
     }
     g.restore();
     g.restore();

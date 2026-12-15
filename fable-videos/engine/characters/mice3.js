@@ -52,6 +52,7 @@
 //                  front of the start root. The rig moves itself; when climb reaches 1, move your root by
 //                  climbOffset(1, dist, height) (= [-dist, -height], facing left) and drop climb to 0.
 //   sit     0..1   sit down on the bottom (feet out in front, toes up, tail round)
+//   perch   units  with sit, on a raised seat: the legs hang this far down over its front edge, the tail drops round it
 //   sleep   0..1   curl up asleep (in a nest): a round ball, head tucked, tail wrapped round, slow breathing.
 //                  feet: false hides the feet
 //   arms (weights): wave, point (pointUp -1..1), explain, clap (clapPhase cycles, auto from t), cheer, shrug,
@@ -341,6 +342,10 @@ function solve(st, out, dl = 0) {
 
   // -- sit down
   if (sit > 0) { P.sq += sit * 0.16; P.lean -= sit * 0.1; P.by += sit * 1; P.tFlat += sit; W.sitW = sit; P.nvx -= sit * 2; P.ha += sit * 0.05; }
+  // perched on a seat (a thimble, a cotton reel): the bottom settles onto it, the legs hang forward over the edge and the
+  // tail drops down round the seat instead of lying along the floor
+  const perch = v('perch') / sz;
+  if (sit > 0 && perch > 0) { const k = ease(sit); P.A.perch = perch * k; P.sq += 0.12 * k; P.by += 6 * k; P.tFlat -= sit; P.tLift -= 1.25 * k; P.tCurl += 0.35 * k; }
 
   // -- looking at the toes / up at the ceiling / sheepish / listen
   const toes = clamp(v('toes')), ceil = clamp(v('ceiling')), shp = clamp(v('sheepish')), listen = clamp(v('listen'));
@@ -635,6 +640,7 @@ export function makeMouseRig(res = 1, seed = 51, outfit = {}) {
         y -= dance * 12 * k ** 1.3; x += dance * 10 * k ** 1.3; pitch += dance * 0.5 * k;
       }
       if (sit > 0) { const sx = isNearRole ? 30 : 22; x = lerp(x, sx, ease(sit)); y -= 6 * Math.sin(Math.PI * clamp(sit)); pitch = lerp(pitch, -0.22, ease(sit)); }
+      if (raw.A.perch > 0) { const pk = raw.A.perch; x += isNearRole ? 4 : 0; y += pk * (isNearRole ? 1 : 0.86); pitch -= 0.25 * clamp(pk / 30); }
       if (sleepK > 0) { x = lerp(x, isNearRole ? 6 : -4, sleepK); pitch = lerp(pitch, 0.1, sleepK); }
       // climbing: planted on the ground, scrabbling in the air, then planted on top
       const c = raw.A.climb;

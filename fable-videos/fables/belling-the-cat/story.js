@@ -255,11 +255,11 @@ let homeCast, backCast;
 const worry = (t) => bump(t, WORD.worry - 0.7, WORD.worry + 0.2, 47.7, 48.6);
 function makeHomeCast() {
   const mother = actor({ name: 'mother', rig: MICE.mother, s: HS, x0: 1420, y: 838, face0: -1,
-    moves: [{ t0: 20.4, t1: 26.4, to: 1130 }],
+    moves: [{ t0: 20.4, t1: 26.4, to: 1190 }],
     pose: (t) => ({ smile: 0.65, headTurn: 0.45 * bump(t, 26.8, 27.5, 29.6, 30.4) + 0.5 * worry(t), happy: 0.5 * bump(t, 27.0, 27.5, 29.4, 30.0),
       earsBack: 0.5 * worry(t), sad: 0.5 * worry(t), gaze: 0.2 * worry(t), nod: 0.6 * bump(t, 28.0, 28.3, 29.2, 29.6) }) });
   const baby = actor({ name: 'baby', rig: MICE.baby, s: HS, x0: 1520, y: 864, face0: -1,
-    moves: [{ t0: 20.6, t1: 26.7, to: 1222 }],
+    moves: [{ t0: 20.6, t1: 26.7, to: 1284 }],
     pose: (t) => ({ hop: hopsAt(t, [27.4, 28.4]), hopHeight: 28, happy: 0.7 * bump(t, 27.3, 27.6, 29.5, 30.0),
       headTurn: 0.3 * bump(t, 22.6, 23.2, 24.6, 25.2) + 0.35 * worry(t), earsBack: 0.4 * worry(t), sad: 0.6 * worry(t), shy: 0.6 * worry(t) }) });
   const plump = actor({ name: 'plump', rig: MICE.plump, s: HS, x0: 724, y: 834, face0: 1,
@@ -272,17 +272,17 @@ function makeHomeCast() {
     pose: (t) => ({ bounce: 0.8 * (1 - worry(t)), hop: hopsAt(t, [WORD.reel - 0.35, WORD.bounced - 0.4, WORD.bounced + 0.5, WORD.bounced + 1.4]), hopHeight: 34,
       happy: 0.6 * bump(t, WORD.bounced - 0.2, WORD.bounced + 0.2, 42.6, 43.2) + 0.4 * bump(t, 26.0, 26.4, 27.2, 27.8),
       headTurn: 0.45 * bump(t, 26.6, 27.1, 28.0, 28.6) + 0.45 * worry(t), earsBack: 0.4 * worry(t), sad: 0.45 * worry(t), eyeBig: 0.4 * worry(t) }) });
-  const shy = actor({ name: 'shy', rig: MICE.shy, s: HS, x0: 372, y: 900, face0: -1,
+  const shy = actor({ name: 'shy', rig: MICE.shy, s: HS, x0: 330, y: 900, face0: -1,
     pose: (t) => ({ yawn: phase(t, WORD.yawned - 0.8, 2.4), explain: 0.6 * bump(t, 23.6, 24.2, 26.2, 27.0), lean: 0.08 * bump(t, 23.6, 24.2, 26.2, 27.0),
       happy: 0.5 * bump(t, 40.4, 40.8, 42.0, 42.6), headTurn: 0.5 * worry(t), earsBack: 0.4 * worry(t), sad: 0.5 * worry(t) }) });
   // the elder dozing on his stool (one paw on his stick), waking at the worry
   const elder = actor({ name: 'elder', rig: MICE.elder, s: HS, x0: 1338, y: SEATY, dy: () => SEAT_TOP - SEATY, face0: -1, ground: () => SEATY + 1,
-    pose: (t) => ({ sit: 1, stickLean: 0, happy: 0.45 * (1 - worry(t)), nod: 0.35 * bump(t, 30, 31, 34, 35), headTilt: -0.1 + 0.04 * Math.sin(t * 0.5) + 0.12 * worry(t),
+    pose: (t) => ({ sit: 1, perch: 52, stickLean: 0, happy: 0.45 * (1 - worry(t)), nod: 0.35 * bump(t, 30, 31, 34, 35), headTilt: -0.1 + 0.04 * Math.sin(t * 0.5) + 0.12 * worry(t),
       eyeBig: 0.4 * worry(t), headTurn: 0.3 * worry(t), sad: 0.3 * worry(t), smile: 0.65 }) });
   homeCast = [mother, baby, plump, young, shy, elder];
 
   // ---- back home (n06, y01): the young one just inside the door, puffing; mother comes over to see
-  const yb = actor({ name: 'young', rig: MICE.young, s: HS, x0: 1172, y: 792, face0: -1,
+  const yb = actor({ name: 'young', rig: MICE.young, s: HS, x0: 1192, y: 792, face0: -1,
     pose: (t) => { const puff = 1 - sm(t, 88.4, 89.6);
       return { crouch: 0.32 * puff, lean: 0.22 * puff, bodyY: 2.5 * Math.sin(t * 13) * puff, headY: 1.5 * Math.sin(t * 13 + 0.6) * puff,
         mouth: Math.max(0.22 * puff * (0.6 + 0.4 * Math.sin(t * 13)), say('y01', t) * 0.95), eye: 1 - 0.5 * puff * bump(t, 82, 82.5, 85.5, 86.5),
@@ -290,13 +290,13 @@ function makeHomeCast() {
         explain: 0.8 * hold(t, WORD.thatcat, 91.3, 0.3) + 0.6 * hold(t, 92.3, 93.9, 0.3), whisper: 0.8 * hold(t, WORD.quiet, 92.2, 0.25),
         shake: 0.7 * hold(t, WORD.whisker, 96.0, 0.3), point: 0.5 * hold(t, WORD.whisker + 0.3, 96.2, 0.3), pointUp: 0.3,
         eyeBig: 0.5 * hold(t, WORD.thatcat - 0.1, 90.6, 0.2), headTurn: 0.35 * hold(t, 89.4, 96.4), sad: 0.3 * puff, smile: 0.4 + 0.2 * (1 - puff) }; } });
-  const mb = actor({ name: 'mother', rig: MICE.mother, s: HS, x0: 1030, y: 830, face0: 1, moves: [{ t0: 83.0, t1: 85.2, by: 40 }],
+  const mb = actor({ name: 'mother', rig: MICE.mother, s: HS, x0: 1054, y: 830, face0: 1, moves: [{ t0: 83.0, t1: 85.2, by: 40 }],
     pose: (t) => ({ listen: 0.8 * hold(t, 86.6, 96.6), eyeBig: 0.4 * bump(t, 82.3, 82.6, 83.4, 84.0), sad: 0.4 * hold(t, 84, 89), nod: 0.6 * bump(t, 93.3, 93.6, 94.4, 94.8),
       tummy: 0.5 * hold(t, 86.8, 88.8), smile: 0.6 }) });
-  const bb = actor({ name: 'baby', rig: MICE.baby, s: HS, x0: 830, y: 862, face0: 1, moves: [{ t0: 83.2, t1: 86.2, by: 52 }],
+  const bb = actor({ name: 'baby', rig: MICE.baby, s: HS, x0: 880, y: 856, face0: 1,
     pose: (t) => ({ shy: hold(t, 87.0, 96.6, 0.5), eyeBig: 0.6 * hold(t, 89.5, 91.0, 0.3), listen: 0.6 * hold(t, 87, 96) }) });
   const eb = actor({ name: 'elder', rig: MICE.elder, s: HS, x0: 1338, y: SEATY, dy: () => SEAT_TOP - SEATY, face0: -1, ground: () => SEATY + 1,
-    pose: (t) => ({ sit: 1, stickLean: 0, headTurn: 0.2, listen: 0.6 * hold(t, 89.6, 96.4), nod: 0.5 * bump(t, 95.4, 95.7, 96.4, 96.8), browUp: 0.4 * hold(t, 91.6, 94), smile: 0.6 }) });
+    pose: (t) => ({ sit: 1, perch: 52, stickLean: 0, headTurn: 0.2, listen: 0.6 * hold(t, 89.6, 96.4), nod: 0.5 * bump(t, 95.4, 95.7, 96.4, 96.8), browUp: 0.4 * hold(t, 91.6, 94), smile: 0.6 }) });
   backCast = [yb, mb, bb, eb];
 }
 const camHome1 = (t) => camPath(t, view(1215, 660, 2.0), [
@@ -305,8 +305,8 @@ const camHome1 = (t) => camPath(t, view(1215, 660, 2.0), [
   [WORD.reel - 0.3, WORD.reel + 0.9, view(590, 700, 1.75)],   // a cotton reel
   [WORD.button - 0.3, WORD.button + 0.9, view(770, 680, 2.0)], // a button for a table
   [WORD.crumbs - 0.2, WORD.cheese + 0.3, view(745, 650, 2.25)],
-  [WORD.cake - 0.4, WORD.cake + 0.8, view(705, 668, 2.35)],    // the seed cake, and the plump mouse nibbling it
-  [WORD.yawned - 1.2, WORD.yawned - 0.2, view(380, 815, 2.0)], // the shy mouse yawning
+  [WORD.cake - 0.4, WORD.cake + 0.8, view(740, 650, 2.6)],     // the seed cake, and the plump mouse nibbling it
+  [WORD.yawned - 1.2, WORD.yawned - 0.2, view(350, 815, 2.0)], // the shy mouse yawning
   [WORD.bounced - 1.0, WORD.bounced, view(620, 790, 1.85)],    // the young mouse bouncing by the reel
   [44.0, 46.0, view(960, 650, 1.22)],                          // "But they all had one big worry."
 ]);
@@ -362,7 +362,7 @@ function makeKitchenCast() {
       eyeBig: 0.7 * bump(t, 64.6, 65.1, 66.0, 66.6) + 0.5 * bump(t, 67.6, 68.0, 69.4, 70.0) + 0.9 * bump(t, WORD.oh - 0.1, WORD.oh + 0.1, 76.3, 76.8),
       eye: 0.86 - 0.28 * bump(t, WORD.pity - 0.2, WORD.pity + 0.2, 79.0, 79.6),
       earsBack: 0.45 * bump(t, WORD.pity - 0.2, WORD.pity + 0.2, 79.1, 79.7),
-      mouth: say('t01', t) * 0.9,
+      mouth: say('t01', t) * 0.9, glint: bump(t, WORD.whiskers - 0.3, WORD.whiskers + 0.3, 53.7, 54.3),
       tailCurl: 0.6 * Math.sin(t * 1.6) * bump(t, 50.2, 50.8, 52.0, 52.6) + 0.5 * bump(t, 79.8, 80.4, 81.4, 82.0),
       tailLift: 0.12 * bump(t, 50.2, 50.8, 52.0, 52.6) + 0.1 * bump(t, 64.6, 65.2, 66.2, 66.8) + 0.1 * bump(t, 70, 70.6, 72.6, 73.0),
       headTilt: 0.08 * bump(t, 50.2, 50.8, 52.0, 52.6) + 0.06 * bump(t, 52.2, 52.6, 53.6, 54.0) - 0.06 * bump(t, 68.5, 69.1, 72.6, 73.0)
@@ -411,48 +411,43 @@ function drawKitchenCat(g, t) {
       CAT.drawAt(h, kitCat.poseFn, t, { since: 47.8 });
       h.restore();
     },
-    after: (h) => {
-      const k = bump(t, WORD.whiskers + 0.1, WORD.whiskers + 0.5, 53.6, 54.2);
-      if (k > 0) { // the whiskers glint like silver threads: twinkles travelling out along them
-        const m = CAT.mouthAt(kitCat.poseFn, t, kitCat.tf(t));
-        for (let i = 0; i < 3; i++) { const u = ((t - WORD.whiskers) * 0.7 + i / 3) % 1;
-          const sd = i === 1 ? 1 : -1;
-          twinkle(h, m.x + sd * (22 + u * 55), m.y - 10 + (i - 1) * 5 + u * (i - 1) * 7, 7, k * Math.sin(u * Math.PI) * 0.9); }
-      }
-    },
   });
 }
 
 // ================================================================ THE MEETING BY THE CANDLE (n07 .. n16)
 const CQ = 99.8;                       // the place's start (follow-through since)
 const CS = 0.9;                        // mice size at the meeting
-const RING = { x: 960, y: 814, rx: 300, ry: 64 };                  // the dance round the candle
+const RING = { x: 960, y: 800, rx: 300, ry: 100 };                  // the dance round the candle
 const ringAt = (a) => ({ x: RING.x + Math.cos(a) * RING.rx, y: RING.y + Math.sin(a) * RING.ry });
 const depthS = (y) => 0.86 + 0.14 * (y - (RING.y - RING.ry)) / (2 * RING.ry);
-const DANCE = { t0: WORD.danced + 0.05, P: 0.54, N: 20 };           // one whole lap round the candle in N skipping hops
-const DSTEP = TAU / DANCE.N, DANCE_END = DANCE.t0 + DANCE.N * DANCE.P;
+// one whole lap round the candle in N skipping hops each. The dancers set off one after another (LAG hops apart) from
+// their places along the front, so once all are going they are a quarter of the ring apart and never overlap; the
+// last one is home just as the elder waits "until everyone was still".
+const DANCE = { t0: WORD.danced + 0.05, P: 0.5, N: 20, LAG: 4 };
+const DSTEP = TAU / DANCE.N, dStart = (j) => DANCE.t0 + j * DANCE.LAG * DANCE.P, dEnd = (j) => dStart(j) + DANCE.N * DANCE.P;
+const DANCE_END = dEnd(0);
 // the audience sits in a half circle on the left of the candle (front row: thimbles; back row: walnut shells),
 // facing the elder on his stool across the flame
 const SEAT_AT = { young: { kind: 'thimble', x: 430, y: 858 }, shy: { kind: 'thimble', x: 606, y: 882 }, mother: { kind: 'walnut', x: 690, y: 778 },
   baby: { kind: 'thimble', x: 790, y: 892 }, plump: { kind: 'walnut', x: 852, y: 790 } };
-const A0 = { plump: Math.PI / 2 - 0.25, baby: Math.PI / 2 + 0.35, mother: Math.PI / 2 + 0.9, shy: Math.PI / 2 + 1.4 };  // ring places (a = PI/2: front)
+const A0 = { plump: Math.PI / 2 - 0.25, baby: Math.PI / 2 + 0.1, mother: Math.PI / 2 + 0.45, shy: Math.PI / 2 + 0.8 };  // ring places (a = PI/2: front)
 const REEL_TOP = { x: HOME.REEL.top[0], y: HOME.REEL.top[1] + 2 };
 const JUMP = { t0: WORD.jumped - 0.44, len: 1.3 };                 // from his thimble up onto the reel
 const REEL_SIT = { a: WORD.slowly, b: 224.8, up0: 246.3, up1: 247.1 };
 const REEL_DOWN = { t0: 260.6, len: 1.1, to: { x: 652, y: 884 } };
 const ELDER_DOWN = { t0: 258.6, len: 1.0, dx: -46 };
 // how far round the ring the dance has gone: { om (radians), u (the current hop's phase, 0 if none), n (hop index) }
-function danceProg(t) {
-  const v = (t - DANCE.t0) / DANCE.P;
+function danceProg(t, j = 0) {
+  const v = (t - dStart(j)) / DANCE.P;
   if (v <= 0) return { om: 0, u: 0, n: -1 };
   if (v >= DANCE.N) return { om: TAU, u: 0, n: DANCE.N };
   const n = Math.floor(v), u = v - n;
   return { om: DSTEP * (n + hopX(u)), u, n };
 }
 // the hops in which a dancer starting at a0 passes an end of the ring (it turns round in the air there)
-function danceTurns(a0) {
-  const out = [];
-  for (let m = 0; m < 3; m++) { const oc = a0 - m * Math.PI; if (oc > 0 && oc < TAU) { const n = Math.min(DANCE.N - 1, Math.floor(oc / DSTEP)); out.push({ n, a: DANCE.t0 + n * DANCE.P, swap: DANCE.t0 + (n + 0.92) * DANCE.P }); } }
+function danceTurns(a0, j) {
+  const out = [], t0 = dStart(j);
+  for (let m = 0; m < 3; m++) { const oc = a0 - m * Math.PI; if (oc > 0 && oc < TAU) { const n = Math.min(DANCE.N - 1, Math.floor(oc / DSTEP)); out.push({ n, a: t0 + n * DANCE.P, swap: t0 + (n + 0.92) * DANCE.P }); } }
   return out;
 }
 // the reel's rocking: a jolt when he lands, wobbling away ("so fast that it wobbled"); a little sway as he dances
@@ -498,42 +493,48 @@ function crowd(t, i) {
 }
 // an audience mouse: walks in beside its seat, hops up and sits; (a dancer) hops down, claps, dances one lap of the
 // ring round the candle, and stays there for the question.
-function audience(name, i, j, extra = () => ({}), step = 0) {
+function audience(name, i, j, extra = () => ({}), step = 0, walk2 = null) {
   const rig = MICE[name], seat = SEAT_AT[name], sh = SEATS[seat.kind].h, half = 0.5 * rig.STRIDE * CS;
   const inD = Math.round(220 / half) * half, xs = seat.x - 26, tIn = 100.15 + 0.22 * i, tInE = tIn + 3.5, tUp = 105.4 + 0.42 * i, UPL = 1.0;
-  const tDn = 164.45 + 0.13 * j, DNL = 0.9, spot = ringAt(A0[name]), turns = danceTurns(A0[name]);
+  const tDn = 164.45 + 0.13 * j, DNL = 0.9, spot = ringAt(A0[name]), turns = danceTurns(A0[name], j), D0 = dStart(j), D1 = dEnd(j);
+  const w2D = walk2 ? walk2.d * rig.STRIDE * CS : 0, w2 = (t) => (walk2 ? walkDist(clamp((t - walk2.t0) / (walk2.t1 - walk2.t0))) : 0);
+  const perch = (seat.kind === 'thimble' ? 44 : 30);
   const stepD = step * rig.STRIDE * CS, ST = { t0: WORD.close + 0.1 * i, t1: WORD.close + 1.3 + 0.1 * i };
   const upK = (t) => hopX(clamp((t - tUp) / UPL)), dnK = (t) => hopX(clamp((t - tDn) / DNL));
-  const ringPos = (t) => ringAt(A0[name] - danceProg(t).om);
+  const ringPos = (t) => ringAt(A0[name] - danceProg(t, j).om);
   const A = {
     name, rig, s: CS,
     x(t) {
       if (t < tUp) return xs - inD + inD * walkDist(clamp((t - tIn) / (tInE - tIn)));
       if (t < tDn) return xs + 26 * upK(t);
-      if (t < DANCE.t0) return lerp(seat.x, spot.x, dnK(t));
-      return ringPos(t).x + stepD * walkDist(clamp((t - ST.t0) / (ST.t1 - ST.t0)));
+      if (t < D0) return lerp(seat.x, spot.x, dnK(t));
+      return ringPos(t).x + stepD * walkDist(clamp((t - ST.t0) / (ST.t1 - ST.t0))) + w2D * w2(t);
     },
     y(t) {
       if (t < tUp) return seat.y;
       if (t < tDn) { const k = upK(t); return seat.y - sh * (1 - (1 - k) * (1 - k)); }
-      if (t < DANCE.t0) { const k = dnK(t); return lerp(seat.y - sh, spot.y, k * k); }
+      if (t < D0) { const k = dnK(t); return lerp(seat.y - sh, spot.y, k * k); }
       return ringPos(t).y;
     },
-    ground(t) { return t < tUp + 0.4 ? seat.y : t < tDn ? seat.y + 0.5 : t < DANCE.t0 ? lerp(seat.y + 0.5, spot.y, s5(dnK(t) * 1.5)) : A.y(t); },
+    ground(t) { return t < tUp + 0.4 ? seat.y : t < tDn ? seat.y + 0.5 : t < D0 ? lerp(seat.y + 0.5, spot.y, s5(dnK(t) * 1.5)) : A.y(t); },
     sc(t) { return CS * (t < tDn ? 1 : lerp(1, depthS(A.y(t)), dnK(t))); },
     face(t) { let f = 1; for (const T of turns) if (t >= T.swap) f = -f; return f; },
     since(t, s0) { let s = s0; for (const T of turns) if (t >= T.swap) s = Math.max(s, T.swap); return s; },
     visible: () => true,
     st(t) {
-      const c = crowd(t, i), dp = danceProg(t);
+      const c = crowd(t, i), dp = danceProg(t, j);
       let turn = 0; for (const T of turns) if (t >= T.a && t < T.swap) turn = sm(t, T.a + 0.12 * DANCE.P, T.a + 0.8 * DANCE.P);
       const walkIn = inD * walkDist(clamp((t - tIn) / (tInE - tIn))) / (CS * rig.STRIDE), stepW = step * walkDist(clamp((t - ST.t0) / (ST.t1 - ST.t0)));
-      const dancing = t > DANCE.t0 && t < DANCE_END;
+      const dancing = t > D0 && t < D1;
+      const w2W = walk2 ? walk2.d * w2(t) : 0;
       return { t, ...c,
-        walk: walkIn + stepW, walkAmt: bump(t, tIn - 0.15, tIn + 0.3, tInE - 0.3, tInE + 0.1) + (step ? bump(t, ST.t0 - 0.1, ST.t0 + 0.3, ST.t1 - 0.3, ST.t1 + 0.1) : 0),
+        walk: walkIn + stepW + w2W, walkAmt: bump(t, tIn - 0.15, tIn + 0.3, tInE - 0.3, tInE + 0.1) + (step ? bump(t, ST.t0 - 0.1, ST.t0 + 0.3, ST.t1 - 0.3, ST.t1 + 0.1) : 0)
+          + (walk2 ? bump(t, walk2.t0 - 0.1, walk2.t0 + 0.4, walk2.t1 - 0.4, walk2.t1 + 0.1) : 0),
         turn,
-        hop: phase(t, tUp, UPL) || phase(t, tDn, DNL) || (dancing ? dp.u : 0), hopHeight: dancing ? 22 : t > 150 ? 30 : 34,
-        sit: sm(t, tUp + 0.72, tUp + 1.3) * (1 - sm(t, WORD.cheered - 0.6 + 0.1 * j, WORD.cheered - 0.1 + 0.1 * j)),
+        hop: phase(t, tUp, UPL) || phase(t, tDn, DNL) || (dancing ? dp.u : 0), hopHeight: dancing ? 26 : t > 150 ? 30 : 34,
+        dance: bump(t, D0 - 0.3, D0 + 0.1, D1 - 0.1, D1 + 0.4), dancePhase: (t - D0) / DANCE.P + i * 0.25,
+        clap: Math.max(c.clap, 0.9 * hold(t, 165.3, D0 - 0.2, 0.25)), clapPhase: (t - WORD.clapped) * 2.6 + i * 0.3,
+        sit: sm(t, tUp + 0.72, tUp + 1.3) * (1 - sm(t, WORD.cheered - 0.6 + 0.1 * j, WORD.cheered - 0.1 + 0.1 * j)), perch,
         ...extra(t, c) };
     },
   };
@@ -552,7 +553,7 @@ function makeCouncil() {
     dy: (t) => { const k = hopX(clamp((t - ELDER_DOWN.t0) / ELDER_DOWN.len)); return (SEAT_TOP - SEATY) * (1 - k * k); },
     ground: (t) => SEATY + (t < ELDER_DOWN.t0 + 0.6 ? 1 : 0),
     pose: (t) => ({
-      sit: 1 - sm(t, WORD.stood - 0.6, WORD.stood + 0.4), stickLean: 0,
+      sit: 1 - sm(t, WORD.stood - 0.6, WORD.stood + 0.4), perch: 52, stickLean: 0,
       mouth: say5(t) * 0.9 + 0.3 * bump(t, WORD.cough - 0.05, WORD.cough + 0.05, WORD.cough + 0.15, WORD.cough + 0.35),
       hop: phase(t, ELDER_DOWN.t0, ELDER_DOWN.len), hopHeight: 24,
       whisper: 0.85 * hold(t, WORD.smoothed, 113.1, 0.35) + 0.9 * hold(t, WORD.cough - 0.3, WORD.cough + 0.6, 0.3),
@@ -603,7 +604,7 @@ function makeCouncil() {
       return { t, ...c,
         walk: inD * walkDist(clamp((t - yIn.t0) / (yIn.t1 - yIn.t0))) / (CS * R.young.STRIDE), walkAmt: bump(t, yIn.t0 - 0.15, yIn.t0 + 0.3, yIn.t1 - 0.3, yIn.t1 + 0.1),
         hop: phase(t, yUp.t0, yUp.len) || phase(t, JUMP.t0, JUMP.len) || phase(t, REEL_DOWN.t0, REEL_DOWN.len), hopHeight: t < 120 ? 34 : t < 150 ? 46 : 22,
-        sit: sm(t, yUp.t0 + 0.72, yUp.t0 + 1.3) * (1 - sm(t, 140.2, 141.0)) + sm(t, REEL_SIT.a, REEL_SIT.b) * (1 - sm(t, REEL_SIT.up0, REEL_SIT.up1)),
+        sit: sm(t, yUp.t0 + 0.72, yUp.t0 + 1.3) * (1 - sm(t, 140.2, 141.0)) + sm(t, REEL_SIT.a, REEL_SIT.b) * (1 - sm(t, REEL_SIT.up0, REEL_SIT.up1)), perch: t < 141 ? 44 : 56,
         crouch: 0.35 * bump(t, REEL_SIT.a + 0.3, REEL_SIT.b, 225.6, 227.0),
         mouth: talk * 0.9,
         // the wobble: windmilling arms, leaning against the tilt
@@ -646,7 +647,7 @@ function makeCouncil() {
       shy: cake * (1 - c.dance) * (1 - hold(t, WORD.hooray - 0.2, 177.6, 0.3)) * (1 - c.cheer), mouth: cake * chew(t, 4) * hold(t, 189.0, 197.8, 0.4),
       gaze: c.gaze - 0.6 * look, headTilt: c.headTilt - 0.25 * look, eyeBig: Math.max(c.eyeBig, 0.6 * look), headX: -3 * look,
       tailCurl: 0.6 * look };
-  });
+  }, 0, { t0: 251.7, t1: 255.9, d: 4 });
   // he stands to tell it (the seat stays under him)
   const pst = plump.st; plump.st = (t) => { const s = pst(t); s.sit *= 1 - hold(t, WORD.plump + 0.2, 139.3, 0.5); return s; };
   plumpC = plump;
@@ -655,10 +656,10 @@ function makeCouncil() {
 }
 // the thought bubbles: the plump one's (the cat with a saucer of cream, too full ... never too full for a game!) and the
 // young one's (the belled cat: she comes near, the bell goes jingle, jingle)
-const BUBC = { x: 1000, y: 392, w: 560, h: 330, t0: 125.5, t1: 140.2 };
-const BUB = { x: 1010, y: 392, w: 580, h: 350, t0: WORD.bell - 0.4, t1: 161.5 };
+const BUBC = { x: 1000, y: 392, w: 660, h: 410, t0: 125.5, t1: 140.2 };
+const BUB = { x: 1010, y: 392, w: 660, h: 410, t0: WORD.bell - 0.4, t1: 161.5 };
 const bubK = (t, B) => sm(t, B.t0, B.t0 + 1.3) * (1 - sm(t, B.t1 - 0.9, B.t1));
-const CC = { s: 0.38, x: BUBC.x + 70, y: BUBC.y + 92 };
+const CC = { s: 0.56, x: BUBC.x + 90, y: BUBC.y + 118 };
 function creamCatSt(t) {
   const full = sm(t, WORD.full - 0.4, WORD.full + 0.8) * (1 - sm(t, WORD.never, WORD.never + 0.5));
   return { t, sit: (1 - full) * (1 - sm(t, 137.0, 137.2)), sleep: 0.55 * full, happy: 0.7 * full + 0.4 * bump(t, 127, 127.5, 131, 131.6), purr: full,
@@ -670,8 +671,8 @@ function drawCreamBubble(g, t) {
   const hd = plumpC.rig.headAt(plumpC.poseFn, t, plumpC.tf(t));
   drawThoughtBubble(g, BUBC.x, BUBC.y, BUBC.w, BUBC.h, t, k, { tail: [hd.x + 30, hd.y - 50], inside: (h) => {
     // the saucer of cream (it goes down as she laps), then the cat
-    const sx = BUBC.x - 80, sy = BUBC.y + 96, lvl = 1 - sm(t, 126.8, 131.6);
-    h.save(); h.fillStyle = '#eef0f4'; h.strokeStyle = rgba(INK, 0.7); h.lineWidth = 1.6;
+    const sx = BUBC.x - 118, sy = BUBC.y + 118, lvl = 1 - sm(t, 126.8, 131.6);
+    h.save(); h.translate(sx, sy); h.scale(1.35, 1.35); h.translate(-sx, -sy); h.fillStyle = '#eef0f4'; h.strokeStyle = rgba(INK, 0.7); h.lineWidth = 1.6;
     h.beginPath(); h.ellipse(sx, sy, 52, 13, 0, 0, TAU); h.fill(); h.stroke();
     h.fillStyle = '#8aa8c8'; h.beginPath(); h.ellipse(sx, sy - 1, 44, 9, 0, 0, TAU); h.globalAlpha = 0.35; h.fill(); h.globalAlpha = 1;
     if (lvl > 0.02) { h.fillStyle = '#fff8e4'; h.beginPath(); h.ellipse(sx, sy - 2, 38 * (0.5 + 0.5 * lvl), 7 * (0.5 + 0.5 * lvl), 0, 0, TAU); h.fill(); }
@@ -679,7 +680,7 @@ function drawCreamBubble(g, t) {
     h.save(); h.translate(CC.x, CC.y); h.scale(CC.s, CC.s); CAT.shadow(h, creamCatSt(t), 0); CAT.drawAt(h, creamCatSt, t, { since: 125 }); h.restore();
   } });
 }
-const BC = { s: 0.38, x0: BUB.x + 105, y: BUB.y + 90, walk: { t0: WORD.near - 0.7, t1: WORD.near + 1.6, d: 2.0 } };
+const BC = { s: 0.56, x0: BUB.x + 80, y: BUB.y + 118, walk: { t0: WORD.near - 0.7, t1: WORD.near + 1.6, d: 1.5 } };
 function bubbleCatX(t) { return BC.x0 - BC.walk.d * CAT.STRIDE * BC.s * walkDist(clamp((t - BC.walk.t0) / (BC.walk.t1 - BC.walk.t0))); }
 function bubbleCatSt(t) {
   const w = BC.walk;
@@ -701,9 +702,10 @@ const camCouncil = (t) => camPath(t, view(760, 690, 1.35), [
   [124.0, 126.2, view(880, 560, 1.32)],                              // the plump one's idea (and its bubble)
   [139.4, 141.2, view(560, 640, 1.65)],                              // the young one leaps up onto the reel
   [WORD.know - 0.2, 149.4, view(790, 550, 1.3)],                     // "I know!" and the bell bubble
-  [161.0, 163.0, view(930, 690, 1.28)],                              // cheering, clapping, dancing round the candle
-  [169.6, 171.0, view(950, 690, 1.42)],                              // ... until the flame flickered
-  [172.0, 173.6, view(800, 660, 1.36)],                              // "Jingle, jingle!" (him on the reel and the ring)
+  [161.0, 163.0, view(930, 690, 1.28)],                              // cheering and clapping
+  [164.9, 166.6, view(985, 750, 1.9)],                               // dancing round the candle (the reel at the left edge)
+  [169.6, 171.2, view(970, 748, 2.0)],                               // ... until the flame flickered
+  [172.2, 174.0, view(985, 750, 1.9)],
   [179.4, 181.4, view(1290, 640, 1.8)],                              // the wise old mouse didn't dance
   [182.8, 185.2, view(980, 670, 1.28)],                              // he waited until everyone was still
   [187.0, 188.4, view(1310, 630, 1.9)],                              // a little cough
@@ -711,9 +713,9 @@ const camCouncil = (t) => camPath(t, view(760, 690, 1.35), [
   [197.8, 201.0, view(1325, 620, 2.35)],                             // "Who will put the bell on the cat?"
   { cut: 202.25, v: view(900, 690, 1.3) },                           // wide: the room goes very, very quiet
   [207.4, 208.6, view(870, 720, 1.5)],                               // a crumb drops
-  { cut: 210.0, v: view(855, 765, 2.2) },                            // one looks at his toes ...
-  [212.9, 214.0, view(740, 750, 2.1)],                               // ... another at the ceiling
-  [214.9, 216.0, view(1025, 775, 2.15)],                             // the plump one and his seed cake
+  { cut: 210.0, v: view(930, 800, 2.2) },                            // one looks at his toes ...
+  [212.9, 214.0, view(830, 790, 2.1)],                               // ... another at the ceiling
+  [214.9, 216.0, view(1030, 800, 2.15)],                             // the plump one and his seed cake
   [WORD.slowly - 1.4, WORD.slowly - 0.2, view(580, 600, 2.0)],       // the young one slowly sits back down
   [234.8, 236.4, view(1290, 640, 1.9)],                              // "That's quite all right."
   [245.8, 247.4, view(820, 670, 1.32)],                              // "Then we'll all stay close together"
@@ -750,7 +752,7 @@ function drawBelledCat(g, x, y, s, poseFn, t, since) {
   g.save(); g.translate(x, y); g.scale(s, s); CAT.shadow(g, poseFn(t), 0); CAT.drawAt(g, poseFn, t, { since }); g.restore();
   const n = CAT.neckAt(poseFn, t, { x, y, scale: s, face: 1 });
   // a red ribbon round the neck (its near half, from the throat back to the nape), the bell hanging at the throat
-  const r = 34 * s, k = s * 2.2;
+  const r = 34 * s, k = s * 2.6;
   const p0 = [n.x - r * 0.45, n.y + r * 0.42], pc = [n.x + r * 0.2, n.y + r * 0.62], p1 = [n.x + r * 0.95, n.y - r * 0.2];
   g.save(); g.lineCap = 'round';
   g.strokeStyle = rgba('#3a1c18', 0.7); g.lineWidth = 7.4 * k;
@@ -758,7 +760,7 @@ function drawBelledCat(g, x, y, s, poseFn, t, since) {
   g.strokeStyle = '#c8443c'; g.lineWidth = 5.4 * k; g.stroke();
   g.strokeStyle = 'rgba(255,190,170,0.6)'; g.lineWidth = 1.2 * k; g.beginPath(); g.moveTo(p0[0], p0[1] - 1.2 * k); g.quadraticCurveTo(pc[0], pc[1] - 1.2 * k, p1[0], p1[1] - 1.2 * k); g.stroke();
   // the bell
-  const bx = n.x - r * 0.2, by = n.y + r * 0.55, a = bellSwing(t), L = 12 * s * 2.2, R = 9 * s * 2.2;
+  const bx = n.x - r * 0.2, by = n.y + r * 0.55, a = bellSwing(t), L = 12 * s * 2.4, R = 14 * s * 2.2;
   const cx = bx + Math.sin(a) * L, cy = by + Math.cos(a) * L;
   g.strokeStyle = rgba('#5a3a18', 0.8); g.lineWidth = 1.4; g.beginPath(); g.moveTo(bx, by); g.lineTo(cx, cy - R * 0.7); g.stroke();
   const gr = g.createRadialGradient(cx - R * 0.35, cy - R * 0.35, 1, cx, cy, R * 1.1); gr.addColorStop(0, '#fff2b0'); gr.addColorStop(0.45, '#e8c050'); gr.addColorStop(1, '#a87a20');
@@ -767,9 +769,9 @@ function drawBelledCat(g, x, y, s, poseFn, t, since) {
   g.strokeStyle = rgba('#4a3020', 0.7); g.lineWidth = 1; g.beginPath(); g.moveTo(cx - R * 0.9, cy + R * 0.05); g.lineTo(cx + R * 0.9, cy + R * 0.05); g.stroke();
   // "jingle": little ringing marks
   for (const [w0, k0] of [[WORD.jingle1, 0], [WORD.jingle2, 1]]) {
-    const u = (t - w0) / 0.7; if (u <= 0 || u >= 1) continue;
+    const u = (t - w0) / 1.0; if (u <= 0 || u >= 1) continue;
     const al = Math.sin(u * Math.PI) * 0.85;
-    g.strokeStyle = `rgba(150,110,40,${al})`; g.lineWidth = 2.2;
+    g.strokeStyle = `rgba(150,110,40,${al})`; g.lineWidth = 3.4;
     for (let q = 0; q < 3; q++) {
       const ang = -1.9 + q * 0.55 + k0 * 0.25, d0 = R * (1.6 + u * 1.4), d1 = d0 + R * 0.9;
       g.beginPath(); g.moveTo(cx + Math.cos(ang) * d0, cy + Math.sin(ang) * d0); g.lineTo(cx + Math.cos(ang) * d1, cy + Math.sin(ang) * d1); g.stroke();
@@ -794,7 +796,7 @@ function makeSleepers() {
     mk('baby', N[0].sleep[0] - 30, N[0].sleep[1] + SINK + 4, 1, NS, 0.5),
     mk('young', N[1].sleep[0] + 4, N[1].sleep[1] + SINK, 1, NS * 0.9, 0.3, (t) => {
       const awake = hold(t, 275.8, 284.3, 0.6);
-      return { sleep: lerp(0.35, 1, sm(t, 270.5, 274.6)) * (1 - 0.5 * awake), yawn: phase(t, 275.6, 1.9), mouth: say('y07', t) * 0.85,
+      return { sleep: lerp(0.35, 1, sm(t, 270.5, 274.6)) * (1 - 0.75 * awake), yawn: phase(t, 275.6, 1.9), mouth: clamp(say('y07', t) * 1.2), headTilt: 0.15 * awake,
         happy: 0.4 * hold(t, 280.2, 284.2), eye: 1 - 0.45 * awake, smile: 0.7 };
     }),
     mk('elder', N[2].sleep[0] - 4, N[2].sleep[1] + SINK, -1, NS * 0.9, 1.0, () => ({ stickLean: 0 })),
@@ -804,7 +806,7 @@ function makeSleepers() {
 }
 function drawSleep(g, t, c) {
   S.paperBg(g);
-  const draw = (h, list) => { for (const A of list) tinted(h, '#1e2250', 0.45, (hh) => drawActor(hh, A, t, 270)); };
+  const draw = (h, list) => { for (const A of list) tinted(h, '#1e2250', 0.26, (hh) => drawActor(hh, A, t, 270)); };
   const [cx, cy0] = HOME.DOOR.crack;
   drawHome(g, t, c, {
     outAt: OUT_AT, wispAt: OUT_AT, wispLife: 240,
@@ -814,6 +816,10 @@ function drawSleep(g, t, c) {
       zzz(h, t, HOME.NESTS[2].sleep[0] - 50, HOME.NESTS[2].sleep[1] - 80, 273.0, 1e9);
       zzz(h, t, HOME.NESTS[0].sleep[0] + 40, HOME.NESTS[0].sleep[1] - 90, 287.0, 1e9);
       purrMarks(h, t, cx - 4, cy0 + 120, sm(t, 292, 300));
+      // soft moonlight lying across the sleepers (so they read in the dark), breathing very slightly
+      h.save(); h.globalCompositeOperation = 'lighter';
+      for (const [i, n] of HOME.NESTS.entries()) pool(h, n.sleep[0], n.sleep[1] - 10, 170, 90, '#9aa8ec', (0.2 + 0.03 * Math.sin(t * 0.7 + i)) * sm(t, 270.4, 272.5));
+      h.restore();
     },
   });
 }
@@ -823,16 +829,21 @@ const camNests = (t) => camPath(t, view(420, 690, 1.95), [
   [283.6, 286.0, view(700, 650, 1.35)],
 ]);
 const camNests2 = (t) => camPath(t, view(430, 670, 1.8), [[313.0, 316.4, view(450, 680, 1.95)]]);    // "The mice are sleeping."
-const camTail = (t) => camPath(t, view(960, 610, 1.12), [[319.4, 323.0, view(960, 600, 1.15)], [323.0, 500, view(960, 640, 1.3)]]);
+const camTail = (t) => camPath(t, view(760, 640, 1.3), [[320.5, 327.0, view(415, 590, 2.8)], [327.0, 356, view(420, 585, 3.0)]]);  // mother and baby, nose to tail
+const camTail2 = (t) => camPath(t, view(1440, 772, 2.05), [[352, 388, view(1430, 770, 2.2)]]);                            // the cat by the stove
+const camTail3 = (t) => camPath(t, view(1600, 730, 2.3), [[384, 420, view(1605, 735, 2.45)]]);                            // the elder; plump and shy
+const camTail4 = (t) => camPath(t, view(265, 775, 3.0), [[416, 452, view(260, 772, 3.2)]]);                              // the young one
+const camTail5 = (t) => camPath(t, view(760, 650, 1.35), [[478, 510, view(720, 650, 1.5)]]);                              // all of them
 
 // ================================================================ THE KITCHEN AT NIGHT (n07 establishing; n17 .. n18; n19)
 const NCS = 0.58;
 const NCAT = { x: KITCHEN.CAT[0] + 30, y: KITCHEN.CAT[1] };
 function nightCatSt(t) {
   const c = WORD.curled;
-  return { t, sit: 1 - sm(t, c - 0.3, c + 1.5), sleep: sm(t, c, c + 2.0), yawn: phase(t, 285.8, 2.3), blink: phase(t, 288.6, 1.6),
+  const talk = hold(t, 294.3, 301.6, 0.5);
+  return { t, sit: 1 - sm(t, c - 0.3, c + 1.5), sleep: sm(t, c, c + 2.0) * (1 - 0.3 * talk), headTilt: 0.12 * talk, yawn: phase(t, 285.8, 2.3), blink: phase(t, 288.6, 1.6),
     purr: sm(t, WORD.purred - 0.4, WORD.purred + 0.6), headTurn: 0.3 * bump(t, 288.3, 288.9, 289.6, 290.2),
-    mouth: say('t02', t) * 0.85, happy: 0.4 * hold(t, 294.6, 301.4), smile: 0.75 };
+    mouth: clamp(say('t02', t) * 1.3), sleepTalk: talk, happy: 0.4 * hold(t, 294.6, 301.4), smile: 0.75 };
 }
 function drawNightKitchen(g, t, c, o = {}) {
   S.paperBg(g);
@@ -840,11 +851,15 @@ function drawNightKitchen(g, t, c, o = {}) {
     doorGlow: o.doorGlow || 0,
     actors: (h) => {
       if (!o.cat) return;
-      tinted(h, '#262a5c', 0.38, (hh) => {
+      // the embers' warm glow on the rug and on her fur (the stove is right behind her)
+      h.save(); h.globalCompositeOperation = 'lighter'; const em = 0.9 + 0.1 * Math.sin(t * 1.3) * Math.sin(t * 0.7);
+      pool(h, NCAT.x - 20, NCAT.y - 10, 330, 90, '#ff9040', 0.14 * em); h.restore();
+      tinted(h, '#262a5c', 0.2, (hh) => {
         hh.save(); hh.translate(NCAT.x, NCAT.y); hh.scale(NCS, NCS);
         CAT.shadow(hh, nightCatSt(t), 0); CAT.drawAt(hh, nightCatSt, t, { since: o.since ?? 285 });
         hh.restore();
       });
+      h.save(); h.globalCompositeOperation = 'lighter'; pool(h, NCAT.x + 30, NCAT.y - 70, 190, 80, '#ffb070', 0.1 * em); h.restore();
     },
     after: (h) => { if (o.cat) zzz(h, t, NCAT.x - 60, NCAT.y - 130, 293.0, 1e9); },
   });
@@ -869,7 +884,7 @@ function drawEnd(g, t) {
   g.font = 'italic 34px "Fell"'; g.fillStyle = `rgba(250,238,210,${0.6 * a})`; g.fillText('the end', END_XY[0], END_XY[1] + 55 - 30 * (1 - a));
   g.restore();
 }
-const END_XY = [960, 230];
+const END_XY = [1380, 220];
 // ================================================================ TITLE CARD
 const TITLE_Y = 870;
 const titleMouseSt = (t) => {
@@ -945,7 +960,12 @@ window.FABLE = {
       [285.2, (g, t) => drawNightKitchen(g, t, camNightCat(t), { cat: true }), 1.8],  // n17, t02, n18 the cat by the stove
       [313.3, (g, t) => drawSleep(g, t, camNests2(t)), 1.4],                    // n19 "The mice are sleeping."
       [315.8, (g, t) => drawNightKitchen(g, t, camNightCat2(t), { cat: true, since: 315 }), 1.3],  // "The cat is sleeping."
-      [319.3, (g, t) => drawSleep(g, t, camTail(t)), 2.6],                      // "close your eyes, too" ... the night tail
+      [319.3, (g, t) => drawSleep(g, t, camTail(t)), 2.6],                      // "close your eyes, too" ... the night tail:
+      [352.0, (g, t) => drawNightKitchen(g, t, camTail2(t), { cat: true, since: 350 }), 3.5],   // slow dissolves between
+      [384.0, (g, t) => drawSleep(g, t, camTail3(t)), 3.5],                     // the sleepers, the cat and the mice in turn
+      [416.0, (g, t) => drawSleep(g, t, camTail4(t)), 3.5],
+      [448.0, (g, t) => drawNightKitchen(g, t, camTail2(t), { cat: true, since: 446 }), 3.5],
+      [478.0, (g, t) => drawSleep(g, t, camTail5(t)), 3.5],
     ];
   },
   frame(t) { S.frame(t, [[0, master]]); },
