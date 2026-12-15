@@ -73,13 +73,13 @@ function setupLook() {
   panel(lum('#ffe2c4', 2.2), 10, 3.5, -6, 3, 9);           // warm rim strip, back right
   panel(lum('#ffffff', .9), 4, 5, 11, 7, 3);               // weak front fill card
   panel(lum('#1a1512', 1), 10, 4, 5, 6, 8); panel(lum('#1a1512', 1), -10, 3, -7, 5, 7);
-  { const T = performance.now(); const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture; console.log('pmrem', Math.round(performance.now() - T)); }
+  { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture; }
   scene.add(new THREE.HemisphereLight('#fff7ec', '#b9a892', .45));
   KEY = new THREE.DirectionalLight('#fff3e4', 2.7); KEY.position.copy(KEYDIR); KEY.castShadow = true; KEY.shadow.mapSize.set(2048, 2048);
   Object.assign(KEY.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 3, far: 14 }); KEY.shadow.bias = -.0003; KEY.shadow.normalBias = .004; KEY.shadow.radius = 3;
   scene.add(KEY, KEY.target);
   const rim = new THREE.DirectionalLight('#ffd5aa', 1.0); rim.position.set(5, 3.0, -6.5); scene.add(rim);
-  const T = performance.now(); const tv = travertine(12); console.log('trav', Math.round(performance.now() - T));
+  const tv = travertine(12);
   const tableM = new THREE.MeshLambertMaterial({ map: tv.map, color: '#ffffff', bumpMap: tv.bump, bumpScale: 1.0, emissive: '#ffffff', emissiveMap: tv.map, emissiveIntensity: .22 });
   for (const t of [tv.map, tv.bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 24); }
   const table = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), tableM); table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
@@ -305,8 +305,7 @@ function makeTile() {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((N + 1) * (N + 1) * 3).map((v, i) => i % 3 === 1 ? 1 : 0), 3));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, TOP, 0), 1); return g; };
-  const QN = new URLSearchParams(location.search).get('N');
-  GLO = grid(+(QN || 256)); GHI = grid(+(QN || 420)); const g = GLO;
+  GLO = grid(256); GHI = grid(420); const g = GLO;
   Object.assign(TU, tileUniforms()); Object.assign(TU2, tileUniforms());
   TMAT = tileMaterial(TU); TMAT2 = tileMaterial(TU2);
   // sides: walnut end grain, with the same 3 mm roundover drop at the top
@@ -572,7 +571,7 @@ function placeCloth(t) {
 }
 
 // ---------- camera: A (34 deg, close), B (macro on the eye), C (overhead) ----------
-function camA(t) { return { el: 40, az: -3 + 2.2 * Math.sin(t * .23), dist: 6.25 * (1 - .012 * Math.sin(t * .19)), tx: .07, ty: TOP, tz: .62 }; }
+function camA(t) { return { el: 40, az: -3 + 2.2 * Math.sin(t * .23), dist: 5.9 * (1 - .012 * Math.sin(t * .19)), tx: .12, ty: TOP, tz: .36 }; }
 function camC(t) { const p = sm((t - EV.cam.hold[0]) / (EV.cam.hold[1] - EV.cam.hold[0])); return { el: 89.9, az: 0, dist: 6.85 * (1 - .03 * p), tx: .06, ty: TOP, tz: .2 * (1 - .03 * p) }; }
 function camB(t) { const u = clamp((t - EV.pick.cut[0]) / (EV.pick.cut[1] - EV.pick.cut[0])); return { el: 36, az: -9 + 3 * u, dist: 2.7 * (1 - .05 * sm(u)), tx: -.02, ty: TOP, tz: .17 }; }
 function mixCam(a, b, u) { const o = {}; for (const k in a) o[k] = lerp(a[k], b[k], u); return o; }
@@ -608,15 +607,14 @@ function render(v) {
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
 }
-window.THREE = THREE; window.render = render; window._dbg = { scene, renderer, get TILE() { return TILE; }, get TMAT() { return TMAT; }, get TABLE() { return scene.children; }, get BRUSH() { return BRUSH; }, get MOTES() { return MOTES; } };
+window.render = render;
 window.ready = (async () => {
   EV = await (await fetch('events.json')).json(); TR = EV.track; HALF = EV.HALF; TOP = EV.TOP;
   const buf = await (await fetch('maps.bin')).arrayBuffer();
-  const T = performance.now(), L = n => console.log(n, Math.round(performance.now() - T));
-  setupLook(); L('look'); props(); L('props'); makeMaps(buf); L('maps'); makeTile(); L('tile'); makeBrush(); L('brush'); makePickPlug(); L('pick'); makeCloth(); L('cloth');
-  render(0); L('render0'); window.DURATION = EV.duration;
+  setupLook(); props(); makeMaps(buf); makeTile(); makeBrush(); makePickPlug(); makeCloth();
+  render(0); window.DURATION = EV.duration;
 })();
-const q = new URLSearchParams(location.search); window.Q = q;
+const q = new URLSearchParams(location.search);
 if (!q.has('headless')) { let t = parseFloat(q.get('t') || 0), playing = q.has('play'), last = performance.now();
   window.ready.then(() => { const loop = now => { if (playing) t += (now - last) / 1000; last = now; if (t > EV.duration) t = 0; render(t); document.getElementById('ui').textContent = t.toFixed(2) + 's'; requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
   addEventListener('keydown', e => { if (e.key === ' ') playing = !playing; if (e.key === 'ArrowRight') t += 1; if (e.key === 'ArrowLeft') t = Math.max(0, t - 1); }); }
