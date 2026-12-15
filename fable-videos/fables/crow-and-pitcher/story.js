@@ -17,7 +17,7 @@ import { PITCHER, NEST, MOON, PEBBLES, FIELDS_PAN, CLOSEUP, CAN, view, fieldsPar
 let S, crow;
 const TAU = Math.PI * 2;
 const CS = 0.5;                       // the crow's size in the garden (page units per rig unit)
-const CSD = 0.6;                      // ... and out at the dry places (a wider set)
+const CSD = 0.62;                     // ... and out at the dry places (a wider set)
 const say = (id, t) => S.talking(id, t);
 
 // ---------------------------------------------------------------- timing helpers
@@ -600,8 +600,8 @@ function heronSt(t) {
   return { t, headX: -18 * dip + 6 * sm(t, 41.8, 42.6), headY: 96 * dip + 10 * tap, beakAng: 1.25 * dip, shrug: bump(t, 41.55, 41.85, 42.2, 42.6), happy: bump(t, 39.6, 39.9, 40.3, 40.5) };
 }
 function dryCam(t) {
-  const cx = keys(t, [[38.6, 566], [41.7, 566], [43.1, 930], [44.3, 940], [45.9, 1360], [50, 1360]]);
-  const cy = keys(t, [[38.6, 600], [40.4, 650], [48.3, 650], [50, 560]]), z = keys(t, [[38.6, 1.35], [40.6, 1.45]]);
+  const cx = keys(t, [[38.6, 384], [41.45, 384], [43.3, 900], [44.05, 905], [45.95, 1450], [50, 1450]]);
+  const cy = keys(t, [[38.6, 690], [40.4, 745], [48.3, 745], [50, 640]]), z = keys(t, [[38.6, 1.8], [40.6, 2.0]]);
   return view(cx, cy, z);
 }
 function drawDryShot(g, t) {
@@ -610,7 +610,7 @@ function drawDryShot(g, t) {
   drawDry(g, t, c, {
     actors: (h) => {
       h.save(); h.translate(H0.x, H0.y); h.scale(1.0, 1.0);
-      h.fillStyle = 'rgba(90,80,110,0.2)'; h.beginPath(); h.ellipse(14, 2, 44, 7, 0, 0, TAU); h.fill();
+      pool(h, 16, 3, 52, 9, '#6a5a78', 0.32);
       drawHeron(h, heronSt(t)); h.restore();
       // a dry leaf lifts out of the trough on the hot breeze ("Dry as a bone!")
       if (t > 46.5) leaf(h, t);
@@ -653,7 +653,7 @@ const waterE = (lv) => { const d = 1 - clamp(lv), k = 1 - CLOSEUP.shrink * d; re
 function reflection(g, t, e) {
   const k = bump(t, 219.0, 219.8, 224.2, 224.9);
   if (k <= 0) return;
-  const pf = (tt) => ({ t: tt, happy: 0.9 * bump(tt, 221.4, 221.7, 223.0, 223.4) + 0.4 * bump(tt, 223.6, 223.8, 224.3, 224.6), eyeBig: 0.5 * bump(tt, 219.4, 219.7, 220.6, 221.0),
+  const pf = (tt) => ({ t: tt, happy: 0.35 * bump(tt, 221.4, 221.7, 223.0, 223.4), eyeBig: 0.6 * bump(tt, 219.4, 219.7, 220.6, 221.0) + 0.3 * bump(tt, 221.5, 221.8, 222.8, 223.2),
     beak: say('c09', tt) * 0.85, headTilt: 0.1 * Math.sin(tt * 1.1) });
   const s = 2.3, wob = 1 + 0.015 * Math.sin(t * 2.6), hx = e.x + e.rx * 0.02, hy = e.y - e.ry * 0.02;
   if (!REFL) REFL = canvas(W, H, false);
@@ -663,7 +663,8 @@ function reflection(g, t, e) {
   const rg = b.createRadialGradient(hx + 40, hy, 60, hx + 40, hy, 330); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(0.6, 'rgba(0,0,0,0.85)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
   b.globalCompositeOperation = 'destination-in'; b.fillStyle = rg; b.fillRect(0, 0, W, H); b.globalCompositeOperation = 'source-over';
   g.save(); g.beginPath(); g.ellipse(e.x, e.y, e.rx * 0.97, e.ry * 0.95, 0, 0, TAU); g.clip();
-  g.globalAlpha = 0.8 * k; g.filter = 'brightness(1.5) saturate(0.7)';
+  pool(g, hx + 30, hy - 10, 380, 230, '#cfe8ee', 0.55 * k); pool(g, hx + 20, hy - 30, 200, 120, '#f4fbfb', 0.4 * k);   // the sky behind her
+  g.globalAlpha = 0.95 * k; g.translate(hx, hy); g.scale(1, 1 + 0.012 * Math.sin(t * 3.1)); g.translate(-hx, -hy);    // a slight ripple
   g.drawImage(REFL, 0, 0);
   g.restore();
   // ripples drawn over her, so it reads as water
@@ -685,9 +686,19 @@ function moonPool(g, t, e) {
   g.restore();
 }
 // the peek through the clay: pebble by pebble, the water rises
+let CUTBG;
 function drawCutaway(g, t) {
-  S.paperBg(g); cam(g, { z: 1.0 + 0.04 * Math.sin(t * 0.13), x: 0, y: 0 }, 1);
-  drawPitcherCutaway(g, level(t), sinking(t), t, { x: 960, base: 860, h: 640 });
+  S.paperBg(g);
+  if (!CUTBG) { // the garden behind, soft and out of focus, warmed toward cream
+    const a = canvas(W, H, false), b = a.getContext('2d'), L = gardenLayers('hot'), c = view(PITCHER.x - 40, 560, 1.25);
+    cam(b, c, 1); b.drawImage(L.back, -M, -MY, LW, LH); b.drawImage(L.front, -M, -MY, LW, LH);
+    CUTBG = canvas(W, H, false); const cg = CUTBG.getContext('2d'); cg.filter = 'blur(12px)'; cg.drawImage(a, -30, -30, W + 60, H + 60); cg.filter = 'none';
+    cg.fillStyle = 'rgba(248,236,212,0.42)'; cg.fillRect(0, 0, W, H);
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(CUTBG, 0, 0);
+  cam(g, { z: 1.0 + 0.04 * Math.sin(t * 0.13), x: 0, y: 0 }, 1);
+  pool(g, 1000, 866, 330, 34, '#6a5a78', 0.35); pool(g, 975, 862, 180, 16, '#4a3a58', 0.3);   // its shadow on the ground
+  drawPitcherCutaway(g, level(t), sinking(t), t, { x: 960, base: 860, h: 640, bg: false });
 }
 const gardenShot = (since, mood = 'hot') => (g, t) => {
   garden(g, t, camGarden(t), mood, since, { after: (h) => { if (t > 112 && t < 118.2) thoughtHeron(h, t); } });
@@ -716,7 +727,10 @@ function drawEvening(g, t) {
   const c = camEvening(t), br = sm(t, 288.0, 290.5);
   garden(g, t, c, 'sunset', 267.3, {
     crowAfter: true, sway: 0.04 * br * Math.sin(t * 0.9),
-    after: (h) => { elmSprigs(h, t, 'sunset', 0.4 + 0.9 * br); if (t > 288.5) zzz(h, t, NEST[0] + 28, NEST[1] - 34, 289.0, 1e9); },
+    after: (h) => { { const x = NEST[0] - 150, y = NEST[1] - 170, rg = h.createRadialGradient(x, y, 20, x, y, 340);   // golden-pink rim light on the green crown
+        rg.addColorStop(0, 'rgba(255,184,130,0.24)'); rg.addColorStop(0.6, 'rgba(255,160,140,0.1)'); rg.addColorStop(1, 'rgba(255,160,140,0)');
+        h.save(); h.globalCompositeOperation = 'lighter'; h.fillStyle = rg; h.fillRect(x - 340, y - 340, 680, 680); h.restore(); }
+      elmSprigs(h, t, 'sunset', 0.4 + 0.9 * br); if (t > 288.5) zzz(h, t, NEST[0] + 28, NEST[1] - 34, 289.0, 1e9); },
   });
   sunlight(g, 0.35, 1);
 }

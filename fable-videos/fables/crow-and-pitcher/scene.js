@@ -79,7 +79,7 @@ export const MOODS = {
     field: ['#dca868', '#cf9458', '#e4b47c', '#c08a5c', '#d8b480', '#b88c6c'], hedge: ['#5f6048', '#565640', '#6a6a50'],
     lawn: ['#c8a46a', '#bc9c66', '#d4b07a', '#a89a64', '#c09a68'], earth: ['#c89a78', '#b88a6a', '#d2a488'],
     gravel: ['#e8ccb4', '#dcbea8', '#d0b4a4', '#e2c4ae'], stone: ['#e0c4aa', '#d4b49c', '#c8aca4', '#dcbaa0', '#c4a69c'],
-    leaf: ['#7a7c50', '#6a6e48', '#90885a', '#a88a58'], elm: ['#5e6440', '#6c7048', '#525a3c', '#807a4e'],
+    leaf: ['#6a8a4c', '#5c7c44', '#80985a', '#98a060'], elm: ['#4f7a44', '#5e8a4c', '#44683c', '#7a9a56'],
     clay: '#c8643e', clayLight: '#f0a070', clayDark: '#743624', slip: '#f6dcc0',
     shadow: '#6a4a80', shadowA: 0.4, light: 1,
   },
@@ -1386,15 +1386,15 @@ function closeupSprites(mood) {
   if (CUS[m.name]) return CUS[m.name];
   const { cx, cy, orx, ory, irx, iry, icy } = CLOSEUP, r = rng(171);
   const innerE = potEllipse(cx, icy, irx, iry, 3), outerE = potEllipse(cx, cy, orx, ory, 5);
-  const dark = '#100907';
+  const dark = '#3a1e12';
   // the inside of the neck: a tunnel of rings from the lip down into the dark
   const inner = to8(layer2((g) => {
     g.save(); path(g, innerE); g.clip();
     g.fillStyle = dark; g.fillRect(cx - irx - 20, icy - iry - 20, irx * 2 + 40, iry * 2 + 40);
     const n = 80;
     for (let i = 0; i <= n; i++) {
-      const d = i / n * 1.15, e = waterEllipse(d), k = Math.pow(1 - Math.min(1, d), 2.4);
-      g.fillStyle = mix(dark, mix(m.clayDark, m.clay, 0.3), k); g.beginPath(); g.ellipse(e.x + Math.sin(d * 3) * 5, e.y, e.rx, e.ry, 0, 0, TAU); g.fill();
+      const d = i / n * 1.15, e = waterEllipse(d), k = Math.pow(1 - Math.min(1, d), 1.3);
+      g.fillStyle = mix(dark, mix(m.clay, m.clayLight, 0.35), k); g.beginPath(); g.ellipse(e.x + Math.sin(d * 3) * 5, e.y, e.rx, e.ry, 0, 0, TAU); g.fill();
     }
     // the inner face of the lip, just under the rim on the far side, catches the light
     const lipIn = waterEllipse(0.07);
@@ -1417,7 +1417,7 @@ function closeupSprites(mood) {
     pool(g, cx + irx * 0.32, icy - iry * 0.62, irx * 0.6, iry * 0.3, m.name === 'night' ? '#4a5a80' : '#e88a58', m.name === 'night' ? 0.25 : 0.5);
     g.restore();
     // the near rim's shadow falls across the depths
-    g.filter = 'blur(26px)'; g.fillStyle = 'rgba(8,4,3,0.6)'; g.beginPath(); g.ellipse(cx - 50, icy + iry * 0.78, irx * 0.98, iry * 0.55, -0.04, 0, TAU); g.fill(); g.filter = 'none';
+    g.filter = 'blur(26px)'; g.fillStyle = 'rgba(40,18,10,0.32)'; g.beginPath(); g.ellipse(cx - 50, icy + iry * 0.78, irx * 0.98, iry * 0.55, -0.04, 0, TAU); g.fill(); g.filter = 'none';
     g.restore();
     granulate(g, g.canvas.width, g.canvas.height, 0.2, 172);
   }));
@@ -1508,7 +1508,7 @@ export function drawPitcherCloseup(g, level, t, o = {}) {
   g.beginPath(); g.ellipse(cx, icy, irx, iry, 0, 0, TAU); g.clip();
   g.beginPath(); g.ellipse(e.x, e.y, e.rx, e.ry, 0, 0, TAU); g.clip();
   // the water: dark and clear, so the pebbles show through it
-  const c0 = mix('#0e1a1e', '#2c5058', level), c1 = mix('#05090b', '#14282e', level);
+  const night = m.name === 'night', c0 = night ? mix('#1a2a44', '#3a5478', level) : mix('#3e7476', '#6eaaa8', level), c1 = night ? mix('#0c1424', '#1c2c48', level) : mix('#1e4448', '#3a6e70', level);
   const wg = g.createRadialGradient(e.x - e.rx * 0.1, e.y + e.ry * 0.2, 0, e.x, e.y, e.rx); wg.addColorStop(0, c0); wg.addColorStop(1, c1);
   g.fillStyle = wg; g.fillRect(e.x - e.rx, e.y - e.ry, e.rx * 2, e.ry * 2);
   const n = Math.min(CU_STONES.length, Math.floor(stones));
@@ -1518,13 +1518,13 @@ export function drawPitcherCloseup(g, level, t, o = {}) {
     g.save(); g.globalAlpha = clamp(0.9 - (sd - d) * 1.3, 0.3, 0.88);
     g.translate(x, y); g.rotate(st.rot); g.scale(sc, sc * 0.8); drawSprite(g, pebbleSprite(st.p, m)); g.restore();
   }
-  g.fillStyle = rgba('#0e2026', 0.25 + 0.2 * (1 - level)); g.fillRect(e.x - e.rx, e.y - e.ry, e.rx * 2, e.ry * 2);
+  g.fillStyle = rgba('#0e2026', 0.06 + 0.1 * (1 - level)); g.fillRect(e.x - e.rx, e.y - e.ry, e.rx * 2, e.ry * 2);
   // the bright mouth of the pitcher mirrored in the water, toward the far side, trembling a little
-  const sky = m.name === 'night' ? ['#8a98c8', '#4a5888'] : m.name === 'sunset' ? ['#fbe0c4', '#d89a90'] : ['#f4faf6', '#a8ccd4'];
+  const sky = m.name === 'night' ? ['#8a98c8', '#4a5888'] : m.name === 'sunset' ? ['#fbe0c4', '#d89a90'] : ['#d8eef0', '#8cc4d0'];
   const q = lerp(0.6, 0.84, level), rcx = e.x - e.rx * 0.05, rcy = e.y - e.ry * 0.42, rrx = e.rx * q, rry = e.ry * q;
   const refl = []; for (let i = 0; i < 64; i++) { const a = i / 64 * TAU, k = 1 + 0.018 * Math.sin(a * 6 + t * 1.6) + 0.01 * Math.sin(a * 11 - t * 2.3); refl.push([rcx + Math.cos(a) * rrx * k, rcy + Math.sin(a) * rry * k]); }
   const rg = g.createRadialGradient(rcx - rrx * 0.15, rcy - rry * 0.1, rrx * 0.05, rcx, rcy, rrx);
-  const ra = lerp(0.85, 0.62, level);
+  const ra = lerp(0.42, 0.5, level);
   rg.addColorStop(0, rgba(sky[0], ra)); rg.addColorStop(0.4, rgba(sky[0], ra * 0.85)); rg.addColorStop(0.72, rgba(sky[1], ra * 0.45)); rg.addColorStop(1, rgba(sky[1], 0));
   g.fillStyle = rg; path(g, refl); g.fill();
   // slow rings on the surface
@@ -1893,6 +1893,25 @@ function paintDryPlaces(g, m, seed = 1200) {
   for (let i = 0; i < 40; i++) { const y = 660 + Math.pow(i / 40, 1.5) * 460, x0 = r.range(-140, 1800), l = r.range(160, 600);
     ink(g, [[x0, y], [x0 + l / 2, y + r.gauss(0, 2)], [x0 + l, y + r.gauss(0, 3)]], { color: shade(m.lawn[3], 0.35), width: 0.6 + i * 0.02, alpha: 0.25, gaps: 1.3, seed: seed + 10 + i }); }
   g.restore();
+  // the near ground: patches of cracked earth, stones, dry tufts, wilted flowers, and a darker foreground for depth
+  g.save(); path(g, ground); g.clip();
+  const fg = g.createLinearGradient(0, 860, 0, H + MY); fg.addColorStop(0, 'rgba(120,90,50,0)'); fg.addColorStop(1, 'rgba(120,90,50,0.28)'); g.fillStyle = fg; g.fillRect(-M, 860, LW, 400);
+  for (const [cx, cy, rx, ry] of [[80, 900, 170, 40], [640, 960, 220, 46], [1120, 880, 180, 34], [1500, 960, 240, 50], [1840, 880, 160, 34], [380, 1060, 260, 50], [1250, 1070, 260, 50], [1700, 760, 120, 18], [1040, 735, 110, 16]]) {
+    wash(g, ellipse(cx, cy, rx, ry, 24), { color: tint(m.earth[2], 0.2), opacity: 0.5, seed: seed + cx, layers: 12, edge: 0 });
+    cracks(g, cx, cy, rx, ry, Math.round(rx / 7), seed + cy + cx, shade(m.earth[1], 0.45), 0.45); }
+  g.restore();
+  for (let i = 0; i < 70; i++) { const x = r.range(-80, 2000), y = r.range(700, 1100), sr = (2 + (y - 680) * 0.012) * r.range(0.7, 1.4); if (Math.abs(x - ditchAt(y).x) < ditchAt(y).w + 12) continue;
+    const st = ellipse(x, y - sr * 0.5, sr * 1.4, sr * 0.8, 10); g.fillStyle = rgba(m.shadow, 0.22); g.beginPath(); g.ellipse(x + sr * 0.4, y + 1, sr * 1.5, sr * 0.4, 0, 0, TAU); g.fill();
+    g.fillStyle = rgba(m.stone[i % 5], 0.95); path(g, st); g.fill(); if (sr > 4) ink(g, st, { closed: true, width: 0.7, alpha: 0.5, seed: seed + 400 + i }); }
+  for (let i = 0; i < 60; i++) { const y = r.range(690, 1110), x = r.range(-80, 2000); if (Math.abs(x - ditchAt(y).x) < ditchAt(y).w + 6) continue;
+    grassFlicks(g, x, y, 10 + (y - 680) * 0.05, { seed: seed + 300 + i, n: 6 + Math.round((y - 680) / 60), colors: [m.lawn[3], m.lawn[0], '#b8a060', '#9a8a50'], inkA: 0.38 }); }
+  // wilted flowers: drooping stems, faded petals hanging down
+  for (let i = 0; i < 16; i++) { const y = r.range(720, 1080), x = r.range(-60, 1980), h = 26 + (y - 700) * 0.06, sc = 0.7 + (y - 700) / 500; if (Math.abs(x - ditchAt(y).x) < ditchAt(y).w + 10) continue;
+    const tx = x + h * 0.35, ty = y - h * 0.8; g.strokeStyle = rgba('#8a8a48', 0.9); g.lineWidth = 1.2 * sc; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 2, y - h, tx, ty); g.stroke();
+    g.fillStyle = rgba(['#d8b070', '#c89070', '#e0c890', '#b88a80'][i % 4], 0.9); for (let q = 0; q < 5; q++) { g.beginPath(); g.ellipse(tx + (q - 2) * 2.2 * sc, ty + 4 * sc, 1.8 * sc, 4.2 * sc, (q - 2) * 0.3, 0, TAU); g.fill(); }
+    ink(g, [[x, y], [x + 2, y - h * 0.7], [tx, ty]], { width: 0.7, alpha: 0.45, seed: seed + 500 + i }); }
+  // big tufts and a thistle right at the front, for depth
+  for (const [x, y, h] of [[40, 1110, 70], [520, 1120, 60], [1380, 1115, 66], [1900, 1110, 72], [980, 1125, 50]]) grassFlicks(g, x, y, h, { seed: seed + x, n: 16, colors: [m.lawn[3], '#9a8a50', '#b8a060'], inkA: 0.45 });
   // the pond: a bowl of cracked mud, dry reeds along its far side
   { const P = DRY.pond, bed = smooth(ellipse(P.x, P.y, P.rx, P.ry, 26).map(([x, y]) => [x + r.gauss(0, 5), y + r.gauss(0, 2)]));
     wash(g, ellipse(P.x + 8, P.y + 4, P.rx + 18, P.ry + 10, 30), { color: shade(m.lawn[3], 0.2), opacity: 0.5, seed: seed + 20, layers: 12, edge: 0 });
@@ -1905,8 +1924,10 @@ function paintDryPlaces(g, m, seed = 1200) {
     ink(g, ellipse(P.x - 70, P.y + 14, 22, 7, 16, -0.2).slice(1, 15), { width: 0.9, alpha: 0.6 });
     for (const [sx, sy, sr] of [[P.x - P.rx + 30, P.y + 30, 9], [P.x + P.rx - 40, P.y + 34, 11], [P.x + 120, P.y - 44, 7]]) {
       const st = ellipse(sx, sy - sr * 0.5, sr * 1.3, sr * 0.75, 14); wash(g, st, { color: m.stone[2], opacity: 0.97, seed: seed + sx | 0, under: true, layers: 8 }); penLine(g, st, { closed: true, w: 0.9, alpha: 0.7 }); }
-    penLine(g, bed.filter(([, y]) => y > P.y - 6), { w: 1.4, alpha: 0.75, seed: seed + 23 });
-    sketch(g, bed.filter(([, y]) => y <= P.y), { alpha: 0.4, width: 1, seed: seed + 24 });
+    // the rim: the near half as one unbroken pen line, the far half sketched
+    { const arc = (a0, a1) => Array.from({ length: 25 }, (_, k) => { const a = a0 + (a1 - a0) * k / 24; return [P.x + Math.cos(a) * P.rx, P.y + Math.sin(a) * P.ry]; });
+      penLine(g, arc(0.05, Math.PI - 0.05), { w: 1.4, alpha: 0.75, seed: seed + 23 });
+      sketch(g, arc(Math.PI + 0.05, TAU - 0.05), { alpha: 0.4, width: 1, seed: seed + 24 }); }
     // reeds and bulrushes, dry and leaning, behind the far edge
     for (let k = 0; k < 46; k++) {
       const u = r.range(-0.95, 0.75), x = P.x + u * P.rx, y = P.y - Math.sqrt(1 - u * u) * P.ry + r.range(-4, 4), h = r.range(40, 104), lean = r.gauss(0.08, 0.12);
@@ -1918,23 +1939,31 @@ function paintDryPlaces(g, m, seed = 1200) {
     }
     for (let i = 0; i < 10; i++) grassFlicks(g, P.x + r.range(-P.rx, P.rx), P.y + P.ry * r.range(0.8, 1.2), 16, { seed: seed + 90 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
   }
-  // the ditch: a dry trench running toward us, cracked along its bottom
+  // the ditch: a dry trench running toward us, two sloping banks down to a cracked bed
   { const Ls = [], Rs = [], Bl = [], Br = [];
-    for (let y = DRY.ditch.y0; y <= H + MY + 20; y += 12) { const { x, w } = ditchAt(y), wob = noise1(y * 0.02, seed) * 6; Ls.push([x - w + wob, y]); Rs.push([x + w + wob, y]); Bl.push([x - w * 0.5 + wob, y]); Br.push([x + w * 0.45 + wob, y]); }
-    const trench = Ls.concat(Rs.slice().reverse()), bottom = Bl.concat(Br.slice().reverse());
-    wash(g, trench, { color: shade(m.earth[1], 0.2), opacity: 0.95, seed: seed + 100, under: true, bleed: 0.02 });
-    shadeEdge(g, trench, { color: shade(m.earth[1], 0.5), alpha: 0.55, width: 16, dx: 6, dy: 0 });
-    wash(g, bottom, { color: tint(m.earth[2], 0.15), opacity: 0.9, seed: seed + 101, layers: 12 });
-    g.save(); path(g, bottom); g.clip(); for (let y = 670; y < 1120; y += 26) { const { x, w } = ditchAt(y); cracks(g, x, y, w * 0.5, 10, 3, seed + 110 + y, shade(m.earth[1], 0.5)); } g.restore();
-    penLine(g, Ls, { w: 1.4, alpha: 0.75, seed: seed + 102 }); penLine(g, Rs, { w: 1.2, alpha: 0.6, seed: seed + 103 });
-    for (let y = 660; y < 1100; y += 22) { const { x, w } = ditchAt(y); for (const sd of [-1, 1]) grassFlicks(g, x + sd * (w + 4), y + 2, 10 + (y - 650) * 0.03, { seed: seed + 120 + y + sd, n: 4, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35, lean: sd * 0.2 }); }
+    for (let y = DRY.ditch.y0; y <= H + MY + 20; y += 10) { const { x, w } = ditchAt(y), mx = 10 * Math.sin(y * 0.012) + noise1(y * 0.02, seed) * 5, wl = w * (1 + 0.18 * noise1(y * 0.03, seed + 1)), wr = w * (1 + 0.18 * noise1(y * 0.03, seed + 2));
+      Ls.push([x + mx - wl, y]); Rs.push([x + mx + wr, y]); Bl.push([x + mx - w * 0.28, y]); Br.push([x + mx + w * 0.3, y]); }
+    const trench = Ls.concat(Rs.slice().reverse()), bed = Bl.concat(Br.slice().reverse());
+    const bankL = Ls.concat(Bl.slice().reverse()), bankR = Br.concat(Rs.slice().reverse());
+    wash(g, trench, { color: m.earth[1], opacity: 0.95, seed: seed + 100, under: true, bleed: 0.02 });
+    wash(g, bankL, { color: tint(m.earth[2], 0.1), opacity: 0.9, seed: seed + 104, layers: 14 });              // the sunlit far-side bank
+    wash(g, bankR, { color: shade(m.earth[1], 0.3), opacity: 0.9, seed: seed + 105, layers: 14 });             // the bank in shade
+    g.save(); path(g, bankR); g.clip(); hatch(g, bankR, { color: INKC, count: 260, len: 9, width: 0.8, alpha: 0.3, seed: seed + 106, dir: () => 1.2, curve: 0.2 }); g.restore();
+    wash(g, bed, { color: tint(m.earth[0], 0.25), opacity: 0.92, seed: seed + 101, layers: 12 });
+    g.save(); path(g, bed); g.clip(); for (let y = 660; y < 1120; y += 18) { const { x, w } = ditchAt(y); cracks(g, x + 10 * Math.sin(y * 0.012), y, w * 0.3, 7, 3, seed + 110 + y, shade(m.earth[1], 0.55), 0.7); } g.restore();
+    for (let k = 0; k < 12; k++) { const y = 700 + k * 36, { x, w } = ditchAt(y), st = ellipse(x + 10 * Math.sin(y * 0.012) + (k % 3 - 1) * w * 0.15, y, 3 + k * 0.4, 2 + k * 0.25, 10); wash(g, st, { color: m.stone[k % 4], opacity: 0.95, seed: seed + 130 + k, layers: 6 }); }
+    penLine(g, Ls, { w: 1.5, alpha: 0.8, seed: seed + 102 }); penLine(g, Rs, { w: 1.3, alpha: 0.7, seed: seed + 103 });
+    sketch(g, Bl, { alpha: 0.35, width: 1, seed: seed + 107 }); sketch(g, Br, { alpha: 0.45, width: 1, seed: seed + 108 });
+    for (let y = 660; y < 1100; y += 16) { const { x, w } = ditchAt(y), mx = 10 * Math.sin(y * 0.012); for (const sd of [-1, 1]) grassFlicks(g, x + mx + sd * (w + 3), y + 3, 12 + (y - 650) * 0.04, { seed: seed + 120 + y + sd, n: 6, colors: [m.lawn[3], m.lawn[0], '#b8a060'], inkA: 0.4, lean: sd * 0.25 }); }
   }
   // the trough: an old stone trough, bone dry, and its pump
   { const T = DRY.trough, d = 16;
     castShadow(g, (T.x0 + T.x1) / 2 + 10, T.bot + 2, (T.x1 - T.x0) * 0.55, 60, m, { seed: seed + 200, len: 1.2 });
+    g.save(); g.filter = 'blur(6px)'; g.fillStyle = rgba(m.shadow, 0.45); g.beginPath(); g.ellipse((T.x0 + T.x1) / 2 + 24, T.bot + 3, (T.x1 - T.x0) / 2 + 26, 9, 0, 0, TAU); g.fill(); g.restore();
+    g.save(); g.fillStyle = rgba(shade(m.shadow, 0.3), 0.5); g.fillRect(T.x0 - 2, T.bot - 2, T.x1 - T.x0 + d + 4, 5); g.restore();
     const front = [[T.x0, T.front], [T.x1, T.front], [T.x1, T.bot], [T.x0, T.bot]], end = [[T.x1, T.front], [T.x1 + d, T.top], [T.x1 + d, T.bot - 26], [T.x1, T.bot]];
     const top = [[T.x0, T.front], [T.x0 + d, T.top], [T.x1 + d, T.top], [T.x1, T.front]], inside = [[T.x0 + 13, T.front - 4], [T.x0 + d + 9, T.top + 5], [T.x1 + d - 12, T.top + 5], [T.x1 - 13, T.front - 4]];
-    wash(g, front, { color: m.stone[1], opacity: 0.97, seed: seed + 201, under: true, bleed: 0.006 });
+    wash(g, front, { color: shade(m.stone[2], 0.22), opacity: 0.97, seed: seed + 201, under: true, bleed: 0.006 });
     shadeEdge(g, front, { color: shade(m.stone[2], 0.35), alpha: 0.5, width: 20, dx: 0, dy: 6 });
     wash(g, end, { color: shade(m.stone[2], 0.2), opacity: 0.97, seed: seed + 202, under: true, bleed: 0.006 });
     wash(g, top, { color: tint(m.stone[0], 0.25), opacity: 0.97, seed: seed + 203, under: true, bleed: 0.004, layers: 10 });
@@ -1943,8 +1972,8 @@ function paintDryPlaces(g, m, seed = 1200) {
       g.fillStyle = rgba(shade(m.stone[2], 0.5), 0.45); g.fillRect(T.x0, T.top, T.x1 - T.x0 + d, 7); g.restore();
     for (let k = 0; k < 18; k++) { g.fillStyle = rgba(r() < 0.5 ? '#c8c070' : '#a8b080', 0.45); g.beginPath(); g.arc(r.range(T.x0 + 6, T.x1 - 6), r.range(T.front + 6, T.bot - 6), r.range(1.5, 4), 0, TAU); g.fill(); } // lichen
     for (let k = 1; k < 4; k++) ink(g, [[T.x0 + k * (T.x1 - T.x0) / 4 + r.gauss(0, 6), T.front + 4], [T.x0 + k * (T.x1 - T.x0) / 4 + r.gauss(0, 8), T.bot - 4]], { width: 0.8, alpha: 0.3, gaps: 1, seed: seed + 210 + k });
-    penLine(g, front, { closed: true, w: 1.5, alpha: 0.8, seed: seed + 206 }); penLine(g, end, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 207 });
-    penLine(g, top, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 208 }); penLine(g, inside, { closed: true, w: 1, alpha: 0.6, seed: seed + 209 });
+    penLine(g, front, { closed: true, w: 1.5, alpha: 0.8, seed: seed + 206, sharp: true }); penLine(g, end, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 207, sharp: true });
+    penLine(g, top, { closed: true, w: 1.2, alpha: 0.7, seed: seed + 208, sharp: true }); penLine(g, inside, { closed: true, w: 1, alpha: 0.6, seed: seed + 209, sharp: true });
     for (let i = 0; i < 8; i++) grassFlicks(g, r.range(T.x0 - 20, T.x1 + 30), T.bot + 2, 16, { seed: seed + 220 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
     // the pump: a dark iron post, a spout over the trough's end (not a drip) and its handle up
     const Pm = DRY.pump, iron = '#4e5a58';
@@ -1956,8 +1985,6 @@ function paintDryPlaces(g, m, seed = 1200) {
     ink(g, [[Pm.x + 4, Pm.y - 160], [Pm.x + 40, Pm.y - 198], [Pm.x + 76, Pm.y - 176]], { width: 1, alpha: 0.7 });
     for (let i = 0; i < 4; i++) grassFlicks(g, Pm.x + r.range(-20, 20), Pm.y + 2, 18, { seed: seed + 240 + i, n: 5, colors: [m.lawn[3], m.lawn[0]], inkA: 0.35 });
   }
-  // a few thistles and seed heads, and dry tufts across the near ground
-  for (let i = 0; i < 26; i++) grassFlicks(g, r.range(-80, 2000), r.range(880, 1110), r.range(18, 30), { seed: seed + 300 + i, n: 7, colors: [m.lawn[3], m.lawn[0], '#b8a060'], inkA: 0.35 });
 }
 const DRYL = {};
 export function dryLayers(mood = 'hot') {
@@ -1988,17 +2015,23 @@ const HER = {};
 function heronSprites() {
   if (HER.body) return HER;
   const grey = '#9aa6b4', dark = '#5e6a7e', white = '#f4f0e6';
-  HER.body = sprite({ x0: -40, y0: -150, x1: 90, y1: -66, w: 130, h: 84 }, 3, (g) => {
-    const body = smooth([[-36, -118], [-18, -138], [20, -140], [56, -126], [86, -98], [70, -90], [30, -84], [-6, -88], [-30, -100]]);
+  HER.body = sprite({ x0: -40, y0: -160, x1: 110, y1: -70, w: 150, h: 90 }, 3, (g) => {
+    // a slim, hunched body: pale breast in front, grey back, slate flight feathers trailing behind
+    const body = smooth([[-30, -112], [-22, -136], [-2, -148], [30, -146], [62, -128], [96, -100], [104, -92], [70, -86], [30, -84], [-2, -90], [-22, -100]]);
     wash(g, body, { color: grey, opacity: 0.97, seed: 1501, under: '#e8e4dc', bleed: 0.02 });
-    const belly = smooth([[-34, -112], [-20, -96], [6, -88], [30, -88], [10, -100], [-14, -108]]);
-    wash(g, belly, { color: white, opacity: 0.9, seed: 1502, layers: 10 });
-    const wing = smooth([[-14, -132], [24, -136], [62, -120], [84, -100], [56, -104], [20, -110], [-6, -118]]);
-    wash(g, wing, { color: dark, opacity: 0.8, seed: 1503, layers: 14 });
-    for (let k = 0; k < 6; k++) ink(g, [[10 + k * 10, -128 + k * 3], [30 + k * 10, -112 + k * 2]], { width: 0.7, alpha: 0.35, seed: 1504 + k });
-    for (let k = 0; k < 4; k++) ink(g, [[60 + k * 4, -112], [92 + k * 2, -94 + k * 3]], { width: 0.9, alpha: 0.5, seed: 1510 + k }); // trailing plumes
-    shadeEdge(g, body, { color: shade(grey, 0.4), alpha: 0.4, width: 14, dx: 0, dy: 5 });
-    penLine(g, body, { closed: true, w: 1.3, alpha: 0.75, seed: 1505 });
+    const breast = smooth([[-30, -112], [-22, -100], [-4, -90], [18, -86], [4, -102], [-12, -116]]);
+    wash(g, breast, { color: white, opacity: 0.92, seed: 1502, layers: 10 });
+    for (let k = 0; k < 4; k++) ink(g, [[-20 + k * 5, -108 + k * 2], [-12 + k * 6, -94 + k]], { color: '#4a4a58', width: 0.7, alpha: 0.45, seed: 1530 + k });   // breast streaks
+    const wing = smooth([[-8, -138], [26, -144], [60, -128], [92, -104], [104, -94], [70, -96], [30, -104], [0, -118]]);
+    wash(g, wing, { color: '#8592a4', opacity: 0.9, seed: 1503, layers: 14 });
+    const prim = smooth([[50, -118], [80, -110], [106, -92], [84, -92], [58, -104]]);
+    wash(g, prim, { color: dark, opacity: 0.9, seed: 1507, layers: 10 });
+    // pen detail: rows of little scalloped coverts, and the long lines of the flight feathers
+    for (let row = 0; row < 3; row++) for (let k = 0; k < 6 - row; k++) { const x = 4 + k * 11 + row * 8, y = -132 + row * 8 + k * 2.4; ink(g, [[x - 5, y - 2], [x, y + 2], [x + 5, y - 1]], { width: 0.7, alpha: 0.45, seed: 1540 + row * 10 + k }); }
+    for (let k = 0; k < 5; k++) ink(g, [[48 + k * 6, -112 + k * 2], [98 + k * 2, -96 + k * 1.2]], { width: 0.8, alpha: 0.5, seed: 1510 + k });
+    shadeEdge(g, body, { color: shade(grey, 0.4), alpha: 0.4, width: 12, dx: 0, dy: 5 });
+    glaze(g, body, 14, -138, 26, 6, '#ffffff', 0.35);
+    penLine(g, body, { closed: true, w: 1.2, alpha: 0.75, seed: 1505 });
   }, { grain: 0.2, seed: 1506 });
   HER.head = sprite({ x0: -18, y0: -16, x1: 40, y1: 14, w: 58, h: 30 }, 3, (g) => {
     const hd = smooth([[-14, 2], [-10, -9], [2, -13], [14, -10], [20, -2], [14, 8], [0, 11], [-12, 8]]);
@@ -2016,8 +2049,9 @@ export function drawHeron(g, st = {}) {
   // legs
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   for (const [fx, kx, c] of [[12, 18, '#a89868'], [-4, 2, '#c4b07a']]) {
-    g.strokeStyle = c; g.lineWidth = 3.4; g.beginPath(); g.moveTo(8 + fx * 0.3, -90); g.lineTo(kx, -46); g.lineTo(fx, 0); g.stroke();
-    g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 0.9; g.stroke();
+    g.strokeStyle = rgba(INKC, 0.75); g.lineWidth = 3.4; g.beginPath(); g.moveTo(8 + fx * 0.3, -88); g.lineTo(kx, -46); g.lineTo(fx, 0); g.stroke();
+    g.strokeStyle = c; g.lineWidth = 2; g.stroke();
+    g.fillStyle = c; g.beginPath(); g.arc(kx, -46, 2.2, 0, TAU); g.fill(); g.strokeStyle = rgba(INKC, 0.6); g.lineWidth = 0.7; g.stroke();   // the knee
     g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(fx - 12, 1); g.lineTo(fx + 8, 0); g.moveTo(fx, 0); g.lineTo(fx + 4, 3); g.stroke();
   }
   g.restore();
@@ -2028,12 +2062,13 @@ export function drawHeron(g, st = {}) {
   // the neck: an S from the shoulder to the head
   const nb = [-16, -138 + breathe * 0.4 - shrug * 4], up = st.neck ?? 1;
   const hx = -36 + (st.headX || 0) + Math.sin(t * 0.7) * 1.5, hy = -214 + (st.headY || 0) + breathe * 0.6;
-  const c1 = [nb[0] + 30 * up, nb[1] - 22], c2 = [hx + 34 * up, hy + 44];
+  const c1 = [nb[0] + 34 * up, nb[1] - 26], c2 = [hx + 40 * up, hy + 40];
   g.save(); g.lineCap = 'round';
   const neck = () => { g.beginPath(); g.moveTo(nb[0], nb[1]); g.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], hx + 6, hy + 4); };
-  g.strokeStyle = rgba(INKC, 0.7); g.lineWidth = 16; neck(); g.stroke();
-  g.strokeStyle = '#f0ece2'; g.lineWidth = 13.5; neck(); g.stroke();
-  g.strokeStyle = rgba('#3a3a48', 0.55); g.lineWidth = 1.4; g.setLineDash([3, 5]); g.save(); g.translate(-2, 2); neck(); g.stroke(); g.restore(); g.setLineDash([]); // the dark streaks down the front
+  g.strokeStyle = rgba(INKC, 0.75); g.lineWidth = 9.5; neck(); g.stroke();
+  g.strokeStyle = '#eeeae2'; g.lineWidth = 7.5; neck(); g.stroke();
+  g.strokeStyle = rgba('#aab2c0', 0.7); g.lineWidth = 2.5; g.save(); g.translate(2, -1); neck(); g.stroke(); g.restore();   // grey on the back of the neck
+  g.strokeStyle = rgba('#3a3a48', 0.6); g.lineWidth = 1; g.setLineDash([2, 4]); g.save(); g.translate(-2, 1); neck(); g.stroke(); g.restore(); g.setLineDash([]); // the dark streaks down the front
   g.restore();
   // the head and the long beak
   const a = st.beakAng || 0;
