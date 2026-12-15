@@ -33,11 +33,16 @@ Only one full render may run at a time on this machine (4 cores, software GL).
 - Every contact gets a sound; every falling piece gets a small landing tick.
 - Binaural: place sounds where they are on screen (`place(mix, x, at, pan)`), textures with `place_wide`.
 - Leave breathing room: short quiet moments before the big satisfying hit.
-- Master: `make.sh` applies gentle compression and loudnorm to -16 LUFS, true peak -1.5 dB.
+- Master: `make.sh` applies gentle compression and master.sh brings it to about -15 LUFS, true peak about -1 dB.
 
 ## Quality gate (all must pass before a render)
 1. Snaps at the hook (t≈0.3), every key beat, and the last frame look premium: clean materials, no z-fighting,
    no clipping geometry, no flat grey, nothing important cut off by the frame or covered by text.
 2. The first second shows the satisfying action already in motion (no slow intro).
-3. Audio: no clipping, integrated loudness ≈ -16 LUFS, every event audible, L/R correlation 0.2-0.9.
+3. Audio: no clipping, integrated loudness -15 ±1 LUFS, true peak ≤ -0.5, every event audible, L/R correlation 0.2-0.9.
 4. Ending loops cleanly into the start, or holds on a calm "finished" shot.
+
+## Tools
+- `node asmr/bench.js asmr/short-NN 2,8,14` (with `NODE_PATH=$(npm root -g)`): milliseconds per frame. The "encode" number is the real GPU cost; keep it under ~2500 ms.
+- `python3 asmr/qc.py short-NN`: loudness, true peak, centroid, L/R correlation, mono loss, loudest moment, edge levels, and (after a render) loop SSIM.
+- Read `CHANNEL.md` (style and sound bible), `SLATE.md` (ideas with critic fixes) and `RESEARCH.md` before building.
