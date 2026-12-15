@@ -38,7 +38,7 @@ About 1.6 s of the settled, glittering crater follow (one mirror shard tips over
 | t (s) | beat | camera |
 |---|---|---|
 | 0.00 | frame 1: a warm-grey felt ball is already pressing the shoulder of the sage ornament (30° off the pole, contact seen in profile; the brass cap and wire loop face the camera at the upper left), the felt is flattened, and a wandering spiderweb (with fine crazing near the contact) is still spreading. Hairline ticks are audible | A: 3/4 side tracking, el 12°, fov 22 (about 75 mm), slow push-in while pressing |
-| **1.45** | ornament 1 caves in: crack flash, then curved shards fold outward into the cup and a **gold** glitter core slumps into a mound | A |
+| **1.45** | ornament 1 caves in: crack flash, the lower shell opens like petals in the cup, the upper shards drop inside and a **gold** glitter core slumps into a mound | A |
 | 2.4-3.25 | the mallet lifts and tracks right; felt contact on the blush ornament | A |
 | **4.45** | ornament 2 caves in: **silver** core | A |
 | 6.20 / **7.20** | butter ornament: contact / caves in: **seafoam** core | A |
@@ -59,7 +59,7 @@ and a Poisson stream of hairline crazing ticks (band-passed noise clicks 600 Hz-
 shell partials at 300-1500 Hz with a 190-260 Hz body and a short soft crunch (LP 8 kHz). The glitter makes a "shhh" (240 ms) and then a fading trickle.
 Each shard landing is its own event, placed by where it lands: a glass tick on the brass, a muffled tick on the glitter, a darker tick on the slate, or a settle tick for the lower shards.
 There is also a brass-cap tick (1.4-1.8 kHz, kept under 3 kHz; brass landings too). Collapse partials stay under ~2.2 kHz, so the payoff is the only event with tonal content above 3 kHz. A very soft glitter-settle trickle runs under the crane, wide and fly-along. The mirror payoff has the brightest crack (partials up to about 5.4 kHz, LP 9.5 kHz, decay under 120 ms) with a 180-450 Hz
-body and a stretched crumble; it sits about 5.2 dB (50 ms RMS, mastered) above the ordinary collapses. Late shard tips in the tail get a short glitter slide and a tick. Everything is binaurally placed from the on-screen position.
+body and a stretched crumble; it sits about 6 dB (50 ms RMS, mastered) above the ordinary collapses. Late shard tips in the tail get a short glitter slide and a tick. Everything is binaurally placed from the on-screen position.
 
 ## Why it is satisfying
 It has a timely seasonal object, hidden coloured interiors and a one-by-one rhythm (beats about every 3 s). The suspense outlier is
@@ -75,3 +75,33 @@ a hold-and-bloom outlier at 63% · sound: felt-damped shell partials, crazing ti
 ## Disclosure
 Tick YouTube's "altered or synthetic content" box: frosted and mirrored glass ornaments are photoreal enough to pass as
 real footage (critic's rule for ornaments).
+
+## Changelog
+**Round 4 (final fix pass after QC r3: visual 5.5 / sound 7.5)**
+- **Mallet jump at the breaks (blocker).** plan.py's post-break clamp now uses the core's real support distance along the tilted
+  contact axis (`core_axial`, the same slump as `moundPos`), not `core_top / CA[1]`. The felt follows through 0.14 over 0.40 story-s
+  and is monotone until the lift. Max |Δmal| in every break window is 0.0087 per frame (it was 0.06, and 0.107 at the payoff), with no upward step.
+- **Soccer-ball net at the swap (blocker).**
+  - The precursor cracks are now the real shard edges plus a small warp (0.03).
+  - After the break the warp relaxes onto the exact edge over `uOpen` (0.12 story-s), so the same lines run through the swap.
+  - The edge rim is at most 1 px, fades in with `uOpen` and is weighted by grazing angle.
+  - The web stops above the cup (front 2.25), and far-side lines and halo are faint and patchy.
+  - Per-piece tone fades in with `uOpen`.
+- **Heaps (major).**
+  - The lower shell stays in the cup and opens outward like petals (hinged at the lowest point, 0.3 story-s).
+  - The side shards fly out more gently.
+  - Rest poses are clamped inside the bowl, with at most 2 slumped rim pieces and the pile capped at +0.05.
+  - Frosted shards get per-piece tone, fine frost grain and a soft thickness edge.
+  - Mirror shards stay metalness 1 / roughness 0.05 and cross-fade into a dark studio env with crisp boxes (`uEnvMix` over 0.45 story-s, flatter silvering), so they read as mirror instead of grey card.
+- **Felt reflection on the mirror (major).** It is now ray-traced against the same squashed ellipsoid as the mesh, with a feathered wool edge, felt
+  texture and key/rim shading, so it meets the real contact. It fades off the shards with `uOpen`.
+- **Neighbour cup blow-out.** In the close shots, bowls away from the contact get roughness ≥ 0.58 and about 60% less specular (faded out for the wide).
+- **Sound.**
+  - Tail tip ticks: brass f0 is capped at 1.5 kHz and the tick is low-passed at 3.2 kHz (24 dB/oct), so only the payoff is bright.
+  - Felt press and tail glitter are +2 dB: LRA went from 12.0 to 9.4.
+- **Perf (wide).**
+  - Far craters draw 30% fewer pieces (the buried ones) and a 4x coarser mound, and far glitter thins smoothly with distance.
+  - Cups fully off-screen in the wide are skipped.
+  - The wide went from 360k to 291k triangles and from 23.4k to 13.6k points. The far double-sided pass is kept so flipped shards still show.
+- **Unchanged.** Duration, cuts, camera, contact, break and creak times are the same, and the loop still matches. The crazing-tick Poisson stream
+  reshuffled (seeded rng order).
