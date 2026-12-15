@@ -24,6 +24,7 @@ BED_DB = 37
 BUBG = .09 
 MEDG = .1            # medallion double tack (beat events sit well under the payoff)
 CRACKLE, RUSTLE = 420, 1.1
+BEDG = 10 ** (-2 / 20)   # round 4: the peel bed sits 2 dB lower (crackle + rustle), the limiter threshold stays put
 N = mix.n
 speed = np.array(ev['speed']); vmax = speed[:int(ev['t_hold'] * FPS)].max()
 fpan = np.array(ev['front_pan'])
@@ -36,6 +37,7 @@ vn = np.clip(np.interp(tt * FPS, np.arange(len(speed)), speed) / vmax, 0, 1).ast
 gate = np.ones(N, np.float32)
 gate[(tt > ev['t_hold'] + .02) & (tt < ev['t_rel'])] = 0          # the breath: the film clings, nothing moves
 gate[(tt >= ev['t_rel']) & (tt < ev['t_land1'])] = 0              # film is off / landing (its own sounds)
+_gk = np.hanning(secs(.04)).astype(np.float32); gate = np.convolve(gate, _gk / _gk.sum(), 'same').astype(np.float32)   # 40 ms soft edges, no step clicks
 vg = vn * gate
 # a gentle sidechain-style duck (-4.5 dB) on the peel texture: 20 ms before each bubble / medallion event, recovering over
 # 120 ms. The events win their contrast from their own shaped body, not from carved silence (the breath is the only dropout).
@@ -64,7 +66,7 @@ def peel_texture():
     return (lp(out[:N], 3500) + rustle + body) * duck
 pan_t = lambda t: float(np.clip(at_frame(fpan, t), -.95, .95))
 for side in (-1, 1):
-    place_moving(mix, peel_texture(), 0, lambda t, s=side: pan_t(t) + .12 * s, gain=.45)
+    place_moving(mix, peel_texture(), 0, lambda t, s=side: pan_t(t) + .12 * s, gain=.45 * BEDG)
 
 # ---------- 2. trapped bubbles (rounded 'tik's: low crest factor so they read without hitting the limiter) ----------
 def vnow(t): return float(np.interp(t * FPS, np.arange(len(speed)), speed)) / vmax
@@ -103,12 +105,19 @@ c = click(.0012, 900, 9500, .14); x[:len(c)] += c                               
 ta = np.minimum(1, t_axis(n) / .008)
 for f, tau, a in [(U(1050, 1250), .012, .22), (U(1900, 2250), .007, .13), (U(2900, 3300), .004, .07)]:
     r = ring(f, tau, a); x[:len(r)] += r[:n]
-body = ring(U(240, 290), .11, 1.25); x[:len(body)] += body[:n] * ta[:len(body)]                 # long, dark, low-crest body                          # dark 150-500 Hz body keeps it compact
+x = np.concatenate([x, np.zeros(secs(.6) - n, np.float32)]); n = len(x)      # .6 s buffer: the body ring decays fully (no truncation click)
+ta = np.minimum(1, t_axis(n) / .008)
+f0 = U(240, 290)
+body = ring(f0, .11, .62, partials=((1, 1), (1.37, .55), (2.09, .3)))            # inharmonic, detuned partials: a dull wooden body, not a 'boop'
+b2 = ring(f0 * 1.013, .1, .62 * .6); body[:len(b2)] += b2                                         # a slightly detuned twin (slow beating)
+x[:len(body)] += body[:n] * ta[:len(body)]
+bt = t_axis(n); x += bp(noise(n), 150, 500) * np.exp(-bt / .08) * ta * .9       # band-passed noise body, ~80 ms decay
 body2 = ring(U(420, 480), .06, .5); x[:len(body2)] += body2[:n] * ta[:len(body2)]
 rip = micro(TRU + .05, 9000, 600, 3600, (.0003, .0012), .55, lambda u: (.35 + .65 * np.minimum(1, u * 6)) * (1 - u) ** .6)   # the last strip tearing loose
 x[:len(rip)] += lp(rip, 6500) * 3.2
 rr = (bp(noise(secs(TRU + .1), 'pink'), 250, 2600) * np.sin(np.pi * np.linspace(0, 1, secs(TRU + .1))) ** .35 * 1.6)   # the dense rush of film onto the roll (sustained, low crest)      # the rush of film onto the roll
 x[:len(rr)] += rr
+fo = secs(.025); x[-fo:] *= (.5 + .5 * np.cos(np.linspace(0, np.pi, fo))).astype(np.float32)   # 25 ms raised-cosine fade-out
 place(pay, lp(x, 10000), TR, rp, 2.8 * PG)
 whip_n = secs(.36); wt = t_axis(whip_n)
 whip = (lp(noise(whip_n), 1600) * np.minimum(1, wt / .01) * np.exp(-wt / .11) * .5
@@ -167,7 +176,7 @@ def gated_level(L, R):   # BS.1770-style gated mean-square level (dBFS, unweight
     ms = np.array([np.mean(m[i:i + b] ** 2) for i in range(0, len(m) - b, h)]); ms = ms[ms > 10 ** (-70 / 10)]
     ms = ms[ms > ms.mean() * 10 ** (-10 / 10)]; return 10 * np.log10(ms.mean())
 Lb = gated_level(mix.L, mix.R)
-mix.L, mix.R, frac = bus_limit(mix.L, mix.R, 10 ** ((Lb + 12.5) / 20))   # transients <= ~12.5 dB over the bed loudness
+mix.L, mix.R, frac = bus_limit(mix.L, mix.R, 10 ** ((Lb + 12.5) / 20) / BEDG)   # threshold referenced to the pre-cut bed   # transients <= ~12.5 dB over the bed loudness
 print(f'bus limiter active on {frac * 100:.2f}% of samples')
 mix.L += pay.L; mix.R += pay.R
 
