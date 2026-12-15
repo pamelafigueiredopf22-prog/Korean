@@ -321,3 +321,118 @@ class Mix:
         from scipy.io import wavfile
         x = self.master()
         wavfile.write(path, SR, (x * 32767).astype(np.int16))
+
+
+# ---------- ASMR kit (proven in short-02): binaural placement + close-mic textures ----------
+U = rng.uniform
+
+
+def binaural(x, pan):
+    """mono -> (L, R): level difference, up to 0.6 ms interaural delay, head shadow on the far ear."""
+    p = float(np.clip(pan, -1, 1)); ang = (p + 1) * np.pi / 4
+    gl, gr = np.cos(ang) * 1.2, np.sin(ang) * 1.2
+    d = int(abs(p) * 0.0006 * SR)
+    far = lp(x, 9000 - 5000 * abs(p), 2) if abs(p) > .05 else x
+    z = np.zeros(d, np.float32)
+    if p >= 0: L, R = np.concatenate([z, far]), np.concatenate([x, z])
+    else: L, R = np.concatenate([x, z]), np.concatenate([z, far])
+    return (L * gl).astype(np.float32), (R * gr).astype(np.float32)
+
+
+def place(mix, x, at, pan=0.0, gain=1.0):
+    """put a mono sound at a time and a binaural position."""
+    L, R = binaural(np.asarray(x, np.float32) * gain, pan); mix.add_stereo(L, R, at)
+
+
+def place_wide(mix, make, at, pan=0.0, gain=1.0, width=.35):
+    """a texture generated separately for each ear (decorrelated = wide, immersive)."""
+    a, b = make(), make()
+    La, Ra = binaural(a * gain, pan - width); Lb, Rb = binaural(b * gain, pan + width)
+    n = max(len(La), len(Lb)); pad = lambda v: np.pad(v, (0, n - len(v)))
+    mix.add_stereo(pad(La) + pad(Lb), pad(Ra) + pad(Rb), at)
+
+
+def micro(dur, rate, lo, hi, tau=(.0004, .002), amp=.3, shape=None):
+    """dense micro-crackle (crunch, fizz, crinkle); shape(u) 0..1 sets density and level over time."""
+    n = secs(dur); out = np.zeros(n + secs(.03), np.float32); k = 0.0
+    while k < dur:
+        s = shape(k / dur) if shape else 1.0
+        k += rng.exponential(1 / max(rate * s, 1))
+        if k >= dur: break
+        r = ring(U(lo, hi), U(*tau), amp * s * U(.2, 1)); c = click(.0006, lo * .8, min(hi * 1.4, 20000), amp * s * U(.1, .4))
+        m = min(len(r), len(c)); r[:m] += c[:m]; i = secs(k); out[i:i + len(r)] += r[:len(out) - i]
+    return out[:n]
+
+
+def wet_clicks(dur, rate, shape):
+    """sticky wet micro-sounds (jelly, slime, gel, cream)."""
+    n = secs(dur); out = np.zeros(n + secs(.05), np.float32); k = 0.0
+    while k < dur:
+        s = shape(k / dur); k += rng.exponential(1 / max(rate * s, 1))
+        if k >= dur: break
+        b = bubble(U(900, 3200), U(.002, .006), amp=U(.15, .5) * s) if U() < .7 else bubble(U(250, 700), U(.008, .02), amp=U(.2, .5) * s)
+        i = secs(k); out[i:i + len(b)] += b[:len(out) - i]
+    body = bp(noise(n), 150, 1000) * lp(np.abs(noise(n)), 8) * 4 * np.array([shape(u) for u in np.linspace(0, 1, n)], np.float32)
+    return out[:n] + body * .25
+
+
+def grains(dur, rate, shape, amp=.12):
+    """granular 'shhh' with tiny crunches (kinetic sand, sugar, salt, glitter)."""
+    n = secs(dur); g = np.zeros(n, np.float32); k = 0.0
+    while k < dur:
+        s = shape(k / dur); k += rng.exponential(1 / max(rate * s, 1)); i = secs(k)
+        if i < n: g[i] += U(-1, 1) * s
+    tex = bp(g, 1500, 9000) * 2.2 + lp(g, 1200) * 1.2
+    return (tex * amp * 2.5 + micro(dur, 90, 500, 2600, (.001, .004), .3, shape) * .9).astype(np.float32)
+
+
+def snap(f=(2200, 2800), body=.09):
+    """crisp waxy/brittle snap (crayon, chocolate, candy shell)."""
+    n = secs(body); x = np.zeros(n, np.float32)
+    c = click(.0015, 1500, 12000, 1.0); x[:len(c)] += c
+    for fr, tau, a in [(U(*f), .007, .55), (U(f[0] * 1.6, f[1] * 1.7), .005, .35), (U(f[0] * .6, f[1] * .6), .012, .3)]:
+        r = ring(fr, tau, a); x[:len(r)] += r[:n]
+    x += bp(noise(n), 1200, 7000) * np.exp(-t_axis(n) / .01) * .5
+    tail = micro(.08, 300, 2500, 8000, amp=.18, shape=lambda u: 1 - u); m = min(n - secs(.006), len(tail)); x[secs(.006):secs(.006) + m] += tail[:m]
+    return lp(x, 11000)
+
+
+def pop(lo=1500, hi=2600):
+    """bubble-wrap / blister pop."""
+    n = secs(.06); t = t_axis(n)
+    x = hp(noise(n), 1200) * np.exp(-t / .0018) + bp(noise(n), 300, 1600) * np.exp(-t / .012) * .4
+    r = ring(U(lo, hi), .004, .3); x[:len(r)] += r[:n]
+    return lp(x, 12000)
+
+
+def glass_crack(dur=.6, n_rings=26):
+    """ice / glass / sugar-glass fracture with bright ringing partials."""
+    n = secs(dur); t = t_axis(n)
+    x = hp(noise(n), 2500) * np.exp(-t / .006) * .8
+    for _ in range(n_rings):
+        r = ring(U(2500, 9500), U(.01, .09), U(.05, .22), partials=((1, 1), (2.6, .35))); i = secs(U(0, .05) ** 1.3 * 3)
+        x[i:i + len(r)] += r[:n - i]
+    m = micro(.25, 600, 3000, 9000, amp=.12, shape=lambda u: 1 - u); x[:len(m)] += m
+    return lp(x, 13000)
+
+
+def tinkle(a):
+    return ring(U(3500, 8500), U(.04, .12), a, partials=((1, 1), (2.45, .3), (4.1, .1)))
+
+
+def crunch(dur=.14, density=2600, amp=.45):
+    """dry crunch (wafer, cereal, cracker, dry leaves)."""
+    x = micro(dur, density, 1200, 9000, (.0003, .0015), amp, lambda u: (1 - u) ** 1.5)
+    x += bp(noise(len(x)), 400, 2500) * np.exp(-t_axis(len(x)) / .03) * .3
+    return lp(x, 12000)
+
+
+def tiny_tick(lo, hi, a, tau=.004):
+    """a small piece landing."""
+    r = ring(U(lo, hi), tau, a); c = click(.0008, lo, min(hi * 1.5, 20000), a * .5); m = min(len(r), len(c)); r[:m] += c[:m]; return r
+
+
+def warmth(mix, amount=.35):
+    """close-mic proximity warmth; call after reverb, before write."""
+    for ch in ('L', 'R'):
+        x = getattr(mix, ch); setattr(mix, ch, (x + lp(x, 250, 2) * amount).astype(np.float32))
