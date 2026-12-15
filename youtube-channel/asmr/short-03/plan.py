@@ -51,7 +51,8 @@ F0 = .46
 T_BIG, T_FAST, T_HOLD, T_REL = 6.8, 9.0, 9.28, 9.6
 T_RUSH = 4 / FPS                     # the roll rips across the last strip in 4 frames
 F_HOLD = .85 * L
-key = [(-.5, F0 - .07), (0, F0), (2.2, .76), (4.4, 1.04), (6.35, 1.31), (T_BIG, 1.355), (7.2, 1.40),
+key = [(-.5, F0 - .125), (0, F0), (1.0, .68), (2.2, .80),   # round 4: frame 1 already peeling at ~.24/s (was .14)
+       (4.4, 1.04), (6.35, 1.31), (T_BIG, 1.355), (7.2, 1.40),
        (T_FAST, .75 * L), (T_HOLD, F_HOLD), (T_REL, F_HOLD + .004)]
 peel = PchipInterpolator([k[0] for k in key], [k[1] for k in key])
 V0 = float(peel(0, 1))

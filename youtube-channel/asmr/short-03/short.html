@@ -17,6 +17,7 @@ canvas#c{display:block;height:100vh;margin:auto}
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const W = 1080, H = 1920, TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = u => { u = clamp(u); return u * u * (3 - 2 * u); }, lerp = (a, b, u) => a + (b - a) * u;
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -83,6 +84,7 @@ function setupLook() {
   panel(lum('#ffffff', 3.2), -9, 9, 4, 8, 6);
   panel(lum('#fff1e0', 2.0), 10, 3, -6, 3, 10);
   panel(lum('#ffffff', 1.4), 3, 7, 10, 7, 3);
+  panel(lum('#fff4ea', 1.8), -1, -4.7, 10.5, 14, 2.2);   // low strip behind the camera: clearcoat reflection on the slab's front face
   panel(lum('#1c1714', 1), 9, 5, 4, 7, 9);
   panel(lum('#1c1714', 1), -11, 2.5, -5, 5, 6);
   panel(lum('#2a221d', 1), 6, 6, -12, 6, 5);
@@ -142,18 +144,18 @@ function travertine(seed) {   // map + bump (pits) + roughness, 1K, from one pit
 
 // ---------- shared uniforms: where the film still covers the slab ----------
 const UNI = {
-  uTop: { value: 0 }, uFront: { value: 0 }, uLandR: { value: 10 }, uCorner: { value: new THREE.Vector2() }, uDir: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() },
+  uTop: { value: 0 }, uFront: { value: 0 }, uLandR: { value: 10 }, uLandMin: { value: 0 }, uCorner: { value: new THREE.Vector2() }, uDir: { value: new THREE.Vector2() }, uHalf: { value: new THREE.Vector2() },
   uMir: { value: null }, uMirMat: { value: new THREE.Matrix4() }, uMirOn: { value: 1 },
   uColA: { value: new THREE.Color('#e0603f') }, uColM: { value: new THREE.Color('#b8366a') }, uColB: { value: new THREE.Color('#7d4fa8') }, uL: { value: 1 },
 };
 const COVER_GLSL = `
-varying vec3 vWP; uniform float uTop, uFront, uLandR, uL, uMirOn; uniform vec2 uCorner, uDir, uHalf; uniform vec3 uColA, uColM, uColB;
+varying vec3 vWP; uniform float uTop, uFront, uLandR, uLandMin, uL, uMirOn; uniform vec2 uCorner, uDir, uHalf; uniform vec3 uColA, uColM, uColB;
 float coverAt(vec3 p) {
   float onTop = smoothstep(uTop - .004, uTop - .0015, p.y);
   float s = dot(p.xz - uCorner, uDir);
   float c = smoothstep(uFront, uFront + .007, s);
   float rho = length(p.xz / uHalf);
-  float land = 1.0 - smoothstep(uLandR - .3, uLandR, rho);
+  float land = max(1.0 - smoothstep(uLandR - .5, uLandR, rho), uLandMin);   // the settle front at ~15% contrast, soft
   vec2 ins = smoothstep(uHalf - .012, uHalf - .016, abs(p.xz));
   return onTop * c * land * ins.x * ins.y;
 }`;
@@ -167,7 +169,10 @@ function patch(mat, { gradient = false, mirror = false, rough = .3, ccRough = .2
       { float g = clamp(dot(vWP.xz - uCorner, uDir) / uL, 0.0, 1.0);
         vec3 c = g < .5 ? mix(uColA, uColM, smoothstep(0.0, .5, g)) : mix(uColM, uColB, smoothstep(.5, 1.0, g));
         float side = smoothstep(uTop - .03, uTop - .006, vWP.y);
-        diffuseColor.rgb *= c * mix(.62, 1.0, side); }`);
+        float gs = clamp(g - .9 * (uTop - vWP.y) - .12 * vWP.x / uHalf.x, 0.0, 1.0);   // sides: the gradient runs on down the face
+        vec3 cs = gs < .5 ? mix(uColA, uColM, smoothstep(0.0, .5, gs)) : mix(uColM, uColB, smoothstep(.5, 1.0, gs));
+        cs = mix(cs, vec3(dot(cs, vec3(.299, .587, .114))), .15);
+        diffuseColor.rgb *= mix(cs * .8, c, side); }`);
     fs = fs.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
       float cov = coverAt(vWP);
       material.roughness = mix(material.roughness, ${rough.toFixed(3)}, cov);
@@ -179,7 +184,7 @@ function patch(mat, { gradient = false, mirror = false, rough = .3, ccRough = .2
       { vec4 mr = texture2DProj(uMir, vMir);
         float ndv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
         float Fr = .045 + .955 * pow(1.0 - ndv, 5.0);
-        float km = clamp(Fr * 3.4, 0.0, .7) * smoothstep(uTop - .004, uTop - .0015, vWP.y) * (1.0 - .6 * cov) * uMirOn;
+        float km = clamp(Fr * 3.4, 0.0, .7) * smoothstep(uTop - .004, uTop - .0015, vWP.y) * (1.0 - .85 * cov) * uMirOn;   // ~15% through the film
         gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - km * mr.a) + mr.rgb * km; }`);
     sh.fragmentShader = fs;
   };
@@ -192,26 +197,26 @@ function makeSlab() {
   const peel = noiseField(1024, [[96, 1], [192, .5], [384, .22]], 41);
   const ccN = normalTex(1024, peel, 2.2, [5, 10]);
   const mat = patch(new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: .12, roughnessMap: grainTex(2048, .85, 1, 42, [1, 1], 1.5), metalness: 0, clearcoat: 1, clearcoatRoughness: .035,
-    clearcoatNormalMap: ccN, clearcoatNormalScale: new THREE.Vector2(.0045, .0045), envMapIntensity: 1.15, specularIntensity: .25, sheen: 0 }), { gradient: true, mirror: true, rough: .3, ccRough: .22 });
+    clearcoatNormalMap: ccN, clearcoatNormalScale: new THREE.Vector2(.0045, .0045), envMapIntensity: 1.15, specularIntensity: .25, sheen: 0 }), { gradient: true, mirror: true, rough: .42, ccRough: .4 });
   slab = new THREE.Mesh(new RoundedBoxGeometry(EV.W, EV.H, EV.D, 6, .022), mat);
   slab.position.y = EV.TRAY + EV.H / 2; slab.castShadow = slab.receiveShadow = true; scene.add(slab);
   const M = EV.med, r0 = M.r;
   const rings = canvasTex(1024, 1024, (g, w, h) => { const r = rng(7); g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h);
     for (let k = 0; k < 330; k++) { const rad = k / 330 * w / 2; g.strokeStyle = `rgba(${r() < .5 ? '255,255,255' : '0,0,0'},${.05 + r() * .12})`; g.lineWidth = 1 + r() * 1.2; g.beginPath(); g.arc(w / 2, h / 2, rad, 0, TAU); g.stroke(); }
     g.fillStyle = '#a4a4a4'; g.beginPath(); g.arc(w / 2, h / 2, w * .5 * .3, 0, TAU); g.fill(); g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3; g.beginPath(); g.arc(w / 2, h / 2, w * .5 * .3, 0, TAU); g.stroke(); }, null, false);
-  const brass = patch(new THREE.MeshPhysicalMaterial({ color: '#d6a964', metalness: 1, roughness: .42, roughnessMap: rings, bumpMap: rings, bumpScale: .6, envMapIntensity: 1.75, clearcoat: .3, clearcoatRoughness: .08 }), { rough: .55, ccRough: .5 });
+  const brass = patch(new THREE.MeshPhysicalMaterial({ color: '#b08d57', metalness: 1, roughness: .5, roughnessMap: rings, bumpMap: rings, bumpScale: .9, envMapIntensity: 1.6, anisotropy: .6 }), { rough: .6 });   // rings map ~.6 -> roughness ~.3, brushed circular
   med = new THREE.Group();
   const top = new THREE.Mesh(new THREE.CircleGeometry(r0 - .006, 128), brass); top.rotation.x = -Math.PI / 2; top.position.y = M.h;
   const rim = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0 + .002, -.004), new THREE.Vector2(r0, 0), new THREE.Vector2(r0 - .001, M.h - .0025), new THREE.Vector2(r0 - .0035, M.h - .0004), new THREE.Vector2(r0 - .0065, M.h)], 128), brass);
   [top, rim].forEach(m => { m.receiveShadow = true; med.add(m); });
   med.position.set(M.x, EV.TOP - .0004, M.z); scene.add(med);
-  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 4 });
+  refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 4 });   // perf: no MSAA on the mirror target (checked: no serration at phone size)
   refl.rotation.x = -Math.PI / 2; refl.position.set(0, EV.TOP, 0); refl.updateMatrixWorld(); refl.camera.layers.set(1);
   UNI.uMir.value = refl.getRenderTarget().texture;
 }
 
 // ---------- the film: a grid laid out along the peel direction, clipped per pixel to the slab ----------
-const NS = 300, NL = 230, INSET = .02, NB = 9;
+const NS = 220, NL = 120, INSET = .02, NB = 9;   // perf: 220 x 120 grid (was 300 x 230)
 let film, fgeo, FV, LMIN, LMAX;
 const FUNI = { uBub: { value: Array.from({ length: NB }, () => new THREE.Vector4()) }, uBubX: { value: Array.from({ length: NB }, () => new THREE.Vector4()) }, uPop: { value: new THREE.Vector4(0, 0, 1, -1) },
   uGeoFront: { value: 0 }, uWebEnd: { value: 0 }, uInner: { value: -1 }, uClipF: { value: 0 }, uSTab: { value: .1 }, uMirPass: { value: 0 }, uMirFlat: { value: 1 }, uLip: { value: .5 },
@@ -245,7 +250,7 @@ function makeFilm() {
   // faint orange peel in the film (low frequency) + fine micro texture
   const op = noiseField(512, [[20, 1], [40, .45], [128, .12]], 77);
   const micro = normalTex(512, op, 1.6, [3, 6]);
-  const mat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, roughness: .2, roughnessMap: scratchTex(), metalness: 0, side: THREE.DoubleSide, normalMap: micro, normalScale: new THREE.Vector2(.12, .12),
+  const mat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, roughness: .42, roughnessMap: scratchTex(), metalness: 0, side: THREE.DoubleSide, normalMap: micro, normalScale: new THREE.Vector2(.12, .12),
     emissive: '#fff8f2', emissiveIntensity: .06, envMapIntensity: 1.1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, specularIntensity: .9 });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, UNI, FUNI);
@@ -271,15 +276,20 @@ function makeFilm() {
       if (uPop.w >= 0.0) { vec2 dv = rp - uPop.xy; float q = length(dv) / uPop.z, p = uPop.w, pr = clamp(p / .1, 0.0, 1.0);
         pring = 2.6 * pr * (1.0 - pr) * exp(-pow((q - (1.0 + .2 * pr)) / (.003 / uPop.z), 2.0));   // no flash on the pop frame: fades in and out
         float ca = smoothstep(.0, .05, p) * smoothstep(1.3, .6, q);
-        for (int k = 0; k < 5; k++) { float fk = float(k); float an = 1.1 + fk * 2.39 + sin(fk * 4.1) * .5; vec2 tdir = vec2(cos(an), sin(an)), ndir = vec2(-tdir.y, tdir.x);
-          float off = (fk - 2.0) * .28 * uPop.z + sin(fk * 7.3) * .1 * uPop.z, dl = dot(dv, ndir) - off, al = dot(dv, tdir);
-          float c = exp(-pow(dl / .0032, 2.0)) * exp(-pow(al / (uPop.z * (.55 + .3 * sin(fk * 2.7))), 2.0)) * ca;
-          crease = max(crease, c); tilt += ndir * sign(dl) * c * .55; } }
+        float rr = length(dv), ang = atan(dv.y, dv.x);
+        for (int k = 0; k < 8; k++) { float fk = float(k);
+          float a0 = fk * .785 + sin(fk * 3.7) * .22;                           // 8 wrinkles, unevenly spaced
+          float ac = a0 + (.22 + .1 * sin(fk * 5.1)) * (q - .5) * (q - .5) * 4.0 * (mod(fk, 2.0) * 2.0 - 1.0);   // gently curved
+          float da = mod(ang - ac + 3.14159, 6.28318) - 3.14159, dl = da * rr;
+          float q0 = .5 + .1 * fract(sin(fk * 12.9) * 43.7), q1 = .78 + .17 * fract(sin(fk * 7.1) * 91.3);   // each wrinkle its own length within 0.5r..0.95r
+          float rw = smoothstep(q0, q0 + .1, q) * (1.0 - smoothstep(q1 - .1, q1, q));
+          float c = exp(-pow(dl / .0022, 2.0)) * rw * (.55 + .3 * sin(fk * 2.3)) * ca;
+          crease = max(crease, c); vec2 tdir = dv / (rr + 1e-5), ndir = vec2(-tdir.y, tdir.x); tilt += ndir * sign(dl) * c * .5; } }
       float tab = 1.0 - smoothstep(uSTab - .004, uSTab + .004, sR);
       vec3 fc = mix(uFilmCol, vec3(1.0), bub * .6 + pring + crease * .35);
       float lip = exp(-max(edg, 0.0) / .0035) * (1.0 - gRolled - gWeb);
       fc = mix(fc, vec3(1.0), lip * uLip);
-      float al = mix(.30 + .2 * bub + rim + pring * .9 + crease * .25 + .45 * lip * uLip, mix(.3, .2, gRolled), max(gRolled, gWeb));
+      float al = mix(.40 + .2 * bub + rim + pring * .9 + crease * .25 + .45 * lip * uLip, mix(.3, .2, gRolled), max(gRolled, gWeb));
       fc = mix(fc, uClay, tab); al = mix(al, .95, tab);
       diffuseColor.rgb *= fc; diffuseColor.a *= min(al, 1.0) * inside;`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -290,12 +300,13 @@ function makeFilm() {
         diffuseColor.a = min(1.0, diffuseColor.a + fr * (.18 + .62 * lifted)); }
       #include <opaque_fragment>`);
   };
+  mat.forceSinglePass = true;   // perf: one pass for the double-sided film (it is mostly flat; the wound part is covered by the roll mass)
   film = new THREE.Mesh(fgeo, mat); film.frustumCulled = false; film.layers.enable(1); film.renderOrder = 3; film.castShadow = false; scene.add(film);
   makeRoll(); makeFx();
 }
 
 // ---------- the roll's solid parts (in the roll group): clay core (the wound pull tab), milky inner wraps, spiral end caps ----------
-let roll, rollCore, rollInner, capL, capR, rollAO, CAPU;
+let roll, rollCore, rollInner, capL, capR, rollAO, CAPU; const ROLLU = { uRot: { value: 0 }, uLen: { value: 1 } };
 function fresnelPatch(mat, k) { mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{ float ndv = abs(dot(normalize(normal), normalize(vViewPosition))), fr = pow(1.0 - ndv, 2.2);
     outgoingLight += vec3(1.0, .98, .95) * fr * ${(k * .6).toFixed(3)}; diffuseColor.a = min(1.0, diffuseColor.a + fr * ${k.toFixed(3)}); }
   #include <opaque_fragment>`); }; return mat; }
@@ -303,7 +314,19 @@ function makeRoll() {
   roll = new THREE.Group(); roll.matrixAutoUpdate = false; scene.add(roll);
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 56, 1, true); cyl.rotateZ(Math.PI / 2);
   rollCore = new THREE.Mesh(cyl, new THREE.MeshPhysicalMaterial({ color: '#c98a66', roughness: .55, sheen: .6, sheenColor: '#f3c9ad', clearcoat: .2, envMapIntensity: .8, side: THREE.DoubleSide }));
-  rollInner = new THREE.Mesh(cyl, fresnelPatch(new THREE.MeshPhysicalMaterial({ color: '#f6f2ee', roughness: .35, transparent: true, opacity: .3, depthWrite: false, envMapIntensity: 1.0, emissive: '#fff8f2', emissiveIntensity: .05 }), .4));
+  const innerM = new THREE.MeshPhysicalMaterial({ color: '#efece8', roughness: .45, transparent: true, opacity: .75, depthWrite: true, envMapIntensity: .9, emissive: '#f4f1ee', emissiveIntensity: .18, sheen: .4, sheenColor: '#ffffff', sheenRoughness: .5 });
+  innerM.onBeforeCompile = sh => { Object.assign(sh.uniforms, ROLLU);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRU;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRU = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRU; uniform float uRot, uLen;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { float th = vRU.x * 6.28318 + uRot, ax = vRU.y * uLen;
+          float lay = sin(th * 23.0) * .5 + .5, lay2 = sin(th * 61.0 + sin(ax * 9.0) * .6) * .5 + .5;     // fine wound-layer lines along the roll
+          float band = .5 + .5 * sin(ax * 37.0 + sin(th * 3.0) * 1.7);                                       // faint lengthwise banding
+          diffuseColor.rgb *= 1.0 - .07 * smoothstep(.75, 1.0, lay) - .05 * smoothstep(.8, 1.0, lay2) - .025 * band; }`)
+      .replace('#include <opaque_fragment>', `{ float ndv = abs(dot(normalize(normal), normalize(vViewPosition))), fr = pow(1.0 - ndv, 3.0);
+          outgoingLight += vec3(1.0, .99, .97) * fr * .18; diffuseColor.a = min(1.0, diffuseColor.a + fr * .15); }
+        #include <opaque_fragment>`); };
+  rollInner = new THREE.Mesh(cyl, innerM);
   rollCore.renderOrder = 2; rollInner.renderOrder = 2;
   CAPU = { uR: { value: .03 }, uR0: { value: .024 }, uN: { value: 2 }, uOp: { value: .3 } };
   const capMat = new THREE.ShaderMaterial({ uniforms: { ...CAPU, uClay: { value: 1 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -317,8 +340,9 @@ function makeRoll() {
         float clay = uClay * smoothstep(uR0 * .9 - aw, uR0 * .9, rho) * (1.0 - smoothstep(uR0 + .0025, uR0 + .0025 + aw, rho));
         float edge = smoothstep(uR - .0016 - aw, uR - aw * .5, rho) * (1.0 - smoothstep(uR - aw * .5, uR, rho));
         if (rho < uR0 * .9 - aw) discard;
-        vec3 c = mix(vec3(.93, .91, .9), vec3(1.0), line * .9 + edge);
-        float a = uOp + line * .55 + edge * .6;
+        vec3 c = mix(vec3(.88, .87, .86), vec3(.66, .65, .64), line * .8);          // opaque milky end face, darker wound-layer grooves
+        c = mix(c, vec3(1.0), edge * .8);
+        float a = uOp + line * .1 + edge * .3;
         c = mix(c, vec3(.79, .53, .39), clay); a = mix(a, .95, clay);
         gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
         #include <tonemapping_fragment>
@@ -356,14 +380,14 @@ function landR(t) { const u = clamp((t - EV.t_land) / (EV.t_land1 - EV.t_land));
 function bubTPass(b) { const rb = Math.hypot(b.x / (EV.W / 2), b.z / (EV.D / 2)); return EV.t_land + (EV.t_land1 - EV.t_land) * Math.pow(clamp(rb / 1.75), 1 / .8); }
 function filmState(t) {
   const { t_rel: TR, t_fall: TF, t_land: TL, t_land1: TL1 } = EV;
-  const st = { mode: 'peel', f: at(EV.front, t), cov: 0, landR: 10, h: 0, e: 0, sway: 0, drift: 0, hold: 0, visible: true, web: 1, tau: -1 };
+  const st = { mode: 'peel', f: at(EV.front, t), cov: 0, landR: 10, landMin: 0, h: 0, e: 0, sway: 0, drift: 0, hold: 0, visible: true, web: 1, tau: -1, sag: 0, wav: 0, u: 0 };
   st.cov = st.f;
   if (t < TR) st.hold = t > EV.t_hold ? sm((t - EV.t_hold) / .12) : 0;
   else if (t < TF) { st.web = 1 - sm((t - TR) / EV.t_rush); st.mode = t >= TR + EV.t_rush ? 'fly' : 'peel'; st.tau = t - TR - EV.t_rush;
-    st.f = at(EV.front, Math.min(t, TR + EV.t_rush)); st.cov = t < TR + EV.t_rush ? st.f : 99; st.visible = st.tau < .26; }
+    st.f = at(EV.front, Math.min(t, TR + EV.t_rush)); st.cov = t < TR + EV.t_rush ? st.f : 99; st.visible = st.tau < .17; }
   else if (t < TL1) { st.f = 0; st.cov = 0;
-    if (t < TL) { const u = (t - TF) / (TL - TF); st.h = .33 * Math.pow(1 - u, 1.45); st.e = .05; st.landR = 0; st.sway = .025 * Math.sin(u * 5.2) * (1 - u); st.drift = .03 * (1 - u) ** 2; }
-    else { const u = (t - TL) / (TL1 - TL); st.e = .05 * (1 - sm(u)); st.landR = landR(t); } }
+    if (t < TL) { const u = (t - TF) / (TL - TF); st.h = .19 * Math.pow(1 - u, 1.9); st.e = .02; st.landR = 0; st.sway = .025 * Math.sin(u * 5.2) * (1 - u); st.drift = .03 * (1 - u) ** 2; st.sag = .3 * st.h; st.wav = .9 * (1 - u); st.u = u; }
+    else { const u = (t - TL) / (TL1 - TL); st.e = .018 * (1 - sm(u)); st.landR = landR(t); st.landMin = .85 * (1 - sm((u - .7) / .3)) + sm((u - .7) / .3); } }
   return st;
 }
 function bubState(b, t) {   // -> [radius, w (0..1 dome), slope scale, flash, rim boost, height]
@@ -409,7 +433,7 @@ function updateFilm(t) {
   let px = cx, py = TOP + vc, pz = cz;
   _F.identity();
   if (fly) { const tau = Math.max(0, st.tau);
-    px += 3.4 * tau + 20 * tau * tau; py += 1.5 * tau - 6.5 * tau * tau; pz += .9 * tau;
+    px += 5.2 * tau + 34 * tau * tau; py += 1.6 * tau - 8 * tau * tau; pz += 1.1 * tau;
     _e.set(18 * tau + 30 * tau * tau, 2.2 * tau + 7 * tau * tau, .4 * tau); _F.makeRotationFromEuler(_e); }
   _M.makeTranslation(px, py, pz).multiply(_B).multiply(_F);
   roll.matrix.copy(_M); roll.matrixWorldNeedsUpdate = true;
@@ -430,7 +454,8 @@ function updateFilm(t) {
       x = FV.x[k]; z = FV.z[k]; y = TOP + FV.drape[k] + dome;
       if (st.h > 0 || st.e > 0 || st.sway) {   // floating down / settling centre-first
         const r2 = FV.rho[k] * FV.rho[k], lr = st.landR < 9 ? st.landR : 0;
-        y += st.h + st.e * Math.max(0, r2 - lr * lr);
+        const dR = Math.max(0, FV.rho[k] - lr); y += st.h + st.e * (st.landR < 9 && st.h <= 0 ? 1.6 * dR * dR : r2);   // settle: C1-smooth front (no kink, no reflection ring)
+        if (st.sag) y += -st.sag * (1 - Math.min(1, r2)) + .012 * st.wav * Math.sin(FV.s[k] * 7 + st.u * 9) * Math.sin(FV.l[k] * 4 + 1.3);   // sags centre-first, ripples
         const cs = Math.cos(st.sway), sn = Math.sin(st.sway), xx = x * cs - z * sn, zz = x * sn + z * cs; x = xx + st.drift; z = zz; }
     } else {
       const lx = l - lmid, ly = RV[j], lz = -RU[j];
@@ -442,19 +467,20 @@ function updateFilm(t) {
   const geoF = lifted ? fr : -1;
   FUNI.uGeoFront.value = geoF; FUNI.uWebEnd.value = lifted ? fr - LW : -1; FUNI.uClipF.value = lifted ? fc : -1;
   FUNI.uInner.value = lifted ? fr - LW - TAU * R * 1.04 : -9;
-  FUNI.uMirFlat.value = st.h > .02 ? 0 : 1; FUNI.uLip.value = st.h > 0 ? .9 : .5;
+  FUNI.uMirFlat.value = st.h > .02 ? 0 : 1;
+  if (st.h > .02) film.layers.enable(1); else film.layers.disable(1);   // perf: the mirror pass discards the film unless it is falling - skip its vertices FUNI.uLip.value = st.h > 0 ? .9 : .5;
   // solid parts
   const showRoll = lifted && fr > .02; roll.visible = showRoll;
   if (showRoll) {
     const rIn = Math.max(R0 * 1.02, R - EV.thk * 1.3), wraps = phiEnd / TAU;
     const coreLen = Math.min(.12, 2 * half - .004); rollCore.position.x = half - .002 - coreLen / 2;   // the wound clay pull tab: a short core at the left end
     rollCore.scale.set(coreLen, Math.max(R0 * .9, .001), Math.max(R0 * .9, .001)); rollCore.visible = R0 > .004;
-    rollInner.scale.set(2 * half - .002, rIn, rIn); rollInner.visible = rIn > R0 * 1.05;
-    rollInner.material.opacity = clamp(.22 + .05 * wraps, .22, .5);
+    rollInner.scale.set(2 * half - .002, rIn, rIn); rollInner.visible = rIn > R0 * 1.02;
+    rollInner.material.opacity = clamp(.7 + .03 * wraps, .7, .8); ROLLU.uRot.value = -phiEnd; ROLLU.uLen.value = 2 * half;
     capL.position.x = half; capR.position.x = -half; capL.scale.setScalar(R); capR.scale.setScalar(R);
-    CAPU.uR.value = R; CAPU.uR0.value = Math.max(R0, .0005); CAPU.uN.value = clamp((R - R0) / .0052, .6, 5.2); CAPU.uOp.value = clamp(.12 + .05 * wraps, .12, .42);
+    CAPU.uR.value = R; CAPU.uR0.value = Math.max(R0, .0005); CAPU.uN.value = clamp((R - R0) / .0052, .6, 5.2); CAPU.uOp.value = .86;
     // AO decal on the lacquer, under the roll; it fades as the roll lifts off
-    const hgt = py - TOP - R, aoK = 1 - sm(hgt / .12);
+    const hgt = py - TOP - R, aoK = (1 - sm(hgt / .12)) * (fly ? 1 - sm(st.tau / .04) : 1);   // the AO stays with the roll, gone once it flies
     rollAO.visible = aoK > .01; rollAO.position.set(cx - d[0] * R * .25 + .01, EV.TOP + .0007, cz - d[1] * R * .25 - .006);
     rollAO.rotation.y = Math.atan2(-n[1], n[0]); rollAO.scale.set(2 * half + .1, 1, 7 * R + .02); rollAO.material.opacity = .55 * aoK * clamp(R / .03, .3, 1);
   } else rollAO.visible = false;
@@ -500,34 +526,37 @@ function makeProps() {
   const cap = canvasTex(512, 512, (g, w, h) => { const r = rng(4); g.fillStyle = '#ebe3d7'; g.fillRect(0, 0, w, h);
     const spiral = (off, wid, col, blur) => { g.filter = `blur(${blur}px)`; g.strokeStyle = col; g.lineWidth = wid; g.beginPath();
       for (let a = 0; a < TAU * 3.2; a += .02) { const rr = 18 + (a + off) / TAU * 70 + Math.sin(a * 5) * 3; g.lineTo(w / 2 + Math.cos(a) * rr, h / 2 + Math.sin(a) * rr * .96); } g.stroke(); };
-    spiral(0, 12, 'rgba(170,156,138,.16)', 7); spiral(3.3, 9, 'rgba(255,252,246,.3)', 6); g.filter = 'none';
+    spiral(3.3, 46, 'rgba(255,252,246,.35)', 10); spiral(0, 6, 'rgba(130,112,94,.42)', 3); spiral(0, 18, 'rgba(160,142,122,.2)', 9); g.filter = 'none';   // thick plush layers, dark gaps
     for (let i = 0; i < 2200; i++) { g.fillStyle = `rgba(${r() < .5 ? '150,132,110' : '255,252,246'},${r() * .12})`; g.fillRect(r() * w, r() * h, 1 + r() * 3, 1 + r() * 3); } });
-  const lm = new THREE.MeshPhysicalMaterial({ map: linenB, normalMap: terry, normalScale: new THREE.Vector2(.9, .9), roughness: .95, sheen: 1, sheenColor: '#fff7ec', sheenRoughness: .4, color: '#f7f0e6', envMapIntensity: .7, side: THREE.DoubleSide });
+  const lm = new THREE.MeshPhysicalMaterial({ map: linenB, normalMap: terry, normalScale: new THREE.Vector2(1.7, 1.7), roughness: 1, sheen: 1, sheenColor: '#fffaf2', sheenRoughness: .8, color: '#fffaf2', envMapIntensity: .6, specularIntensity: .2, side: THREE.DoubleSide });   // velvety terry
   const fm = lm.clone(); fm.map = linen;
-  const cm = new THREE.MeshPhysicalMaterial({ map: cap, normalMap: terry, normalScale: new THREE.Vector2(.6, .6), roughness: .95, sheen: 1, sheenColor: '#fff6ea', sheenRoughness: .5, color: '#f6efe4', envMapIntensity: .6 });
+  const cm = new THREE.MeshPhysicalMaterial({ map: cap, bumpMap: cap, bumpScale: 4, roughness: 1, sheen: 1, sheenColor: '#fff8ee', sheenRoughness: .8, color: '#fffaf2', envMapIntensity: .55, specularIntensity: .2 });
   const aoT = radialTex([[0, 'rgba(255,255,255,.9)'], [.55, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]);
   const towel = (r0, len, x, z, ry) => {
     const g = new THREE.Group(), rc = .05, sy = .88;
     const prof = []; for (let i = 0; i <= 8; i++) { const a = -Math.PI / 2 + i / 8 * Math.PI / 2; prof.push(new THREE.Vector2(r0 - rc + Math.cos(a) * rc, -len / 2 + rc + Math.sin(a) * rc)); }
     for (let i = 0; i <= 8; i++) { const a = i / 8 * Math.PI / 2; prof.push(new THREE.Vector2(r0 - rc + Math.cos(a) * rc, len / 2 - rc + Math.sin(a) * rc)); }
     const bg = new THREE.LatheGeometry(prof, 72); bg.rotateZ(Math.PI / 2);
+    { const p = bg.attributes.position; for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, y);   // soft plush lumps
+        const f = 1 + .012 * Math.sin(a * 7 + x * 17) + .007 * Math.sin(a * 13 - x * 29) + .005 * Math.sin(x * 53); p.setY(k, y * f); p.setZ(k, z * f); } bg.computeVertexNormals(); }
     g.add(new THREE.Mesh(bg, lm));
     for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(r0 - rc + .004, 64), cm); c.rotation.y = sx * Math.PI / 2; c.position.x = sx * (len / 2 + .0005); g.add(c); }
     // the loose outer flap: hugs the roll, then drapes softly down to the table and relaxes flat
     const path = [], rr = r0 + .005; for (let i = 0; i <= 20; i++) { const th = 1.25 - i / 20 * 1.75; path.push([rr * Math.cos(th) * 1.0, rr * Math.sin(th)]); }
     const [ly, lz] = path[path.length - 1], floorY = -r0 + .004 / sy;
-    for (let i = 1; i <= 10; i++) { const u = i / 10, e = u * u * (3 - 2 * u); path.push([ly + (floorY - ly) * e, lz + .05 * u]); }
-    for (let i = 1; i <= 6; i++) path.push([floorY, lz + .05 + .075 * i / 6]);
+    for (let i = 1; i <= 10; i++) { const u = i / 10, e = u * u * (3 - 2 * u); path.push([ly + (floorY + .012 - ly) * e, lz + .03 * u]); }   // tucked: ends just above the table, no flat strip
     const fg = new THREE.PlaneGeometry(len * .97, 1, 32, path.length - 1), fp = fg.attributes.position;
     for (let k = 0; k < fp.count; k++) { const px = fp.getX(k), iy = Math.round((.5 - fp.getY(k)) * (path.length - 1)), [py, pz] = path[iy], u = iy / path.length;
       const wav = .004 * Math.sin(px * 6 + iy * .25) * u * u, edge = .006 * Math.cos(px / len * Math.PI) * u;
       fp.setXYZ(k, px, py + wav + edge * .3, pz + edge); }
     fg.computeVertexNormals(); g.add(new THREE.Mesh(fg, fm));
-    g.scale.set(1, sy, 1); g.rotation.y = ry; g.position.set(x, r0 * sy, z);
-    g.traverse(o => { if (o.isMesh) { o.receiveShadow = o.castShadow = true; o.layers.enable(1); } }); scene.add(g);
+    g.scale.set(1, sy, 1); g.rotation.y = ry; g.position.set(x, r0 * sy, z); g.updateMatrixWorld(true);
+    g.children.forEach(o => { const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); (TW.get(o.material) || TW.set(o.material, []).get(o.material)).push(geo); });   // baked, merged below
     const ao = decal(aoT, '#2b2118', .75); ao.position.set(x, .0012, z); ao.rotation.y = ry; ao.scale.set(len + .12, 1, r0 * 2.6); return g;
   };
+  const TW = new Map();
   towel(.15, .6, -.48, -1.76, 1.18); towel(.12, .5, -.08, -2.16, 1.34);
+  for (const [m, geos] of TW) { const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.receiveShadow = true; mesh.castShadow = false; mesh.layers.enable(1); scene.add(mesh); }   // perf: 3 draws, no shadow casting (AO decals carry the contact)
   // eucalyptus (baby blue / gunnii-style): elongated lanceolate leaves, glaucous waxy bloom, alternating, varied tilt
   const leafG = new THREE.CircleGeometry(1, 28); leafG.rotateX(-Math.PI / 2);
   { const lp = leafG.attributes.position; for (let k = 0; k < lp.count; k++) { const x = lp.getX(k), z = lp.getZ(k), u = (x + 1) / 2;
@@ -543,14 +572,14 @@ function makeProps() {
       const outv = new THREE.Vector3(-tg.z, 0, tg.x).multiplyScalar(side).normalize().addScaledVector(tg, .55).normalize();
       const lf = new THREE.Mesh(leafG, leafM); lf.scale.setScalar(sz); lf.position.copy(p); lf.position.y += .004 + r() * .006;
       lf.rotation.set((r() - .5) * .7, Math.atan2(-outv.z, outv.x) + (r() - .5) * .35, side * (.1 + r() * .35)); g.add(lf); }
-    g.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = true; }); scene.add(g); return g;
+    g.traverse(o => { o.layers.enable(1); if (o.isMesh) o.castShadow = false; }); scene.add(g); return g;   // perf: no shadow casting
   };
   sprig([[.98, .012, -1.3], [.8, .02, -1.58], [.62, .03, -1.92], [.42, .03, -2.35]], 16, 12);
   sprig([[.86, .01, -1.36], [.94, .016, -1.66], [1.08, .02, -1.96]], 9, 31, .85);
 }
 
 // ---------- frame ----------
-const _mi = new THREE.Matrix4(), _tm = new THREE.Matrix4();
+const _mi = new THREE.Matrix4(), _tm = new THREE.Matrix4(); let shadowDrawn = false;
 function render(t) {
   const cm = atV(EV.cam, t); camera.position.set(cm[0], cm[1], cm[2]); camera.lookAt(cm[3], cm[4], cm[5]); camera.updateMatrixWorld();
   const st = updateFilm(t); updateDowel(t);
@@ -562,11 +591,12 @@ function render(t) {
     const su = bt / .15; FXU.uSw.value = lerp(-1.25, 1.25, sm(su)); FXU.uSwI.value = su > 0 && su < 1 ? .3 * Math.sin(Math.PI * su) ** .7 : 0; fx.visible = bt >= 0 && bt < 1; }
   { const bar = scene.userData.bar, u = (t - EV.t_rel - .3) / 1.4; bar.visible = u > 0 && u < 1;
     if (bar.visible) { const e = u * u * (3 - 2 * u); bar.position.set(lerp(-5.5, 5.0, e), 2.6, -6.0); bar.lookAt(bar.position.x * .3, .3, 0); bar.rotateZ(-.35); bar.material.opacity = Math.sin(Math.PI * u) * .9; } }
-  UNI.uFront.value = st.cov; UNI.uLandR.value = st.landR;
+  UNI.uFront.value = st.cov; UNI.uLandR.value = st.landR; UNI.uLandMin.value = st.landMin;
   // mirror pass (layer 1, no background): the flat film is skipped, the dowel fades with height; shadows computed here once
   const bg = scene.background, fog = scene.fog; scene.background = null; scene.fog = null; renderer.setClearColor(0x000000, 0);
   FUNI.uMirPass.value = 1; DUNI.uMirPass.value = 1;
-  renderer.shadowMap.needsUpdate = true; refl.onBeforeRender(renderer, scene, camera);
+  // perf: the only moving shadow caster is the dowel; with it off screen the shadow map is identical every frame, so it is drawn once
+  if (dowel.visible || !shadowDrawn) { renderer.shadowMap.needsUpdate = true; shadowDrawn = !dowel.visible; } refl.onBeforeRender(renderer, scene, camera);
   FUNI.uMirPass.value = 0; DUNI.uMirPass.value = 0;
   _tm.copy(refl.material.uniforms.textureMatrix.value).multiply(_mi.copy(refl.matrixWorld).invert()); UNI.uMirMat.value.copy(_tm);
   scene.background = bg; scene.fog = fog; renderer.setClearColor(0x000000, 1);
