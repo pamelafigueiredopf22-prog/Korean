@@ -145,8 +145,8 @@ def trap(u, a=.18, b=.2):
     return float(np.interp(np.clip(u, 0, 1), s, c))
 
 BW = .54                                    # brush (bristle) width
-PERIOD, CONTACT, S0 = 1.2, .8, -.5
-ANG = [135, 180, 225, 270, 315, 0, 45, 90]   # atan2(z, x) in degrees: screen-clockwise from lower-left, the last one toward the camera
+PERIOD, CONTACT, S0 = 1.2, .8, -.2
+ANG = [225, 270, 315, 0, 45, 90, 135, 180]   # atan2(z, x) in degrees: screen-clockwise from the upper left (away from the camera)
 STROKES = []
 for i, a in enumerate(ANG):
     th = math.radians(a); c, s = math.cos(th), math.sin(th)
