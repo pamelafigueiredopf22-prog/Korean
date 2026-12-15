@@ -422,9 +422,9 @@ const camFarmB = (t) => camPath(t, view(1600, 770, 2.35), [    // n04 (cut in at
   [42.6, 44.2, view(1585, 795, 2.6)],                        // "went the milk into the pail"
   [45.6, 47.2, view(1640, 745, 2.05)],                       // Buttercup swished her tail in time
   [49.8, 51.2, view(1600, 738, 2.2)],                        // m01
-  [59.6, 61.8, view(1340, 700, 1.55)],                       // Mother leaning on the gate
-  [62.2, 65.2, view(1160, 610, 2.4)],                        // her kind smile; w01 close on her
-  [65.4, 72.6, view(1140, 598, 2.6)],
+  [59.6, 61.4, view(1290, 690, 1.7)],                        // Mother leaning on the gate
+  [61.4, 63.4, view(1035, 615, 2.9)],                        // her kind smile; w01 close on her (Buttercup out of frame)
+  [65.4, 72.6, view(1028, 608, 3.0)],
 ]);
 const camFarmD = (t) => camPath(t, view(1470, 735, 1.75), [[76.8, 79.3, view(1600, 760, 2.1)]]);  // m02: Molly delighted; to the pail
 const camFarmC = (t) => camPath(t, view(1420, 630, 1.3), [[81.6, 85.5, view(1520, 640, 1.3)]]);   // the wide, from the cut
@@ -504,22 +504,23 @@ function makeLane() {
   const want = FLIGHT.landX + 30 - 70 * LS - LX, half = LSTR / 2;
   PWALK.d = Math.max(half, Math.round(want / half) * half);
   const cx = FLIGHT.landX + 40, PX = LX + PWALK.d;
-  camLaneMoves = [
-    [84.0, 86.4, view(990, 680, 1.3)],                         // past the buttercups and the bumblebees
-    [87.4, 90.6, view(930, 650, 1.12)],                        // the pail was heavy, the sun was warm
-    [91.0, 93.4, view(1000, 650, 1.12)],                       // the dream begins: room for the cloud
-    [113.4, 115.0, view(900, 640, 1.3)],                       // n08: the skip, the slosh
-    [118.0, 120.4, view(1000, 650, 1.14)],
-    [131.6, 136.8, view(980, 662, 1.25)],                      // m06: closer, toward the toss
-    { cut: 142.9, v: view(cx - 10, 700, 1.75) },               // "Down came the pail": closer, the pail glugging out at her feet
-    [143.0, 147.8, view(cx + 10, 708, 1.9)],
-    { cut: 147.9, v: view(950, 664, 1.3) },                    // "...in a great white puddle"
-    [150.4, 152.6, view(890, 650, 1.38)],                      // m07
-    [163.2, 165.6, view(PX - 10, 660, 1.5)],                   // to the pail
-    { cut: CUT_P, v: view(PX + 30, 670, 2.0) },                // cut on the action: she lifts it and peeps in
-    [CUT_P, 168.4, view(PX + 30, 662, 2.2)],
-    [171.2, 173.8, view(PX + 20, 640, 1.95)],
+  camLaneMoves = [                                           // medium shots: she is ~40-45% of the frame, left of centre
+    [84.0, 86.4, view(1010, 672, 1.88)],                       // past the buttercups and the bumblebees
+    [87.4, 90.6, view(990, 680, 1.8)],                         // the pail was heavy, the sun was warm
+    [91.0, 93.4, view(1000, 680, 1.8)],                        // the dream begins: room for the cloud
+    [113.4, 115.0, view(960, 672, 1.88)],                      // n08: the skip, the slosh
+    [118.0, 120.4, view(1000, 680, 1.8)],
+    [131.6, 136.8, view(950, 700, 1.95)],                      // m06: closer, toward the toss
+    [137.2, 139.2, view(920, 700, 2.05)],                      // the toss: the flick and the pail flying off, big
+    [142.5, 143.8, view(cx - 10, 700, 1.75)],                  // "Down came the pail": onto the pail glugging out at her feet
+    [143.8, 147.6, view(cx + 10, 708, 1.9)],
+    [147.6, 149.8, view(915, 668, 1.65)],                      // "...in a great white puddle"; m07
+    [163.2, 165.6, view(PX - 10, 690, 1.75)],                  // to the pail
+    { cut: CUT_P, v: view(PX + 30, 728, 1.95) },                // cut on the action: she lifts it and peeps in
+    [CUT_P, 168.4, view(PX + 30, 722, 2.1)],
+    [171.2, 173.8, view(PX + 20, 712, 1.9)],
   ];
+
   console.warn('[story] pail flight', JSON.stringify({ p0x: Math.round(p0.x), p0y: Math.round(p0.y), T: T.toFixed(2), land: Math.round(FLIGHT.landX), walk: Math.round(PWALK.d) }));
 }
 // the pail: on the head (drawn by the rig), flying, landing on its side, the milk splashing out and spreading
@@ -642,14 +643,14 @@ function dreamInside(g, t, x, y, w, h) {
   }
 }
 // the dream cloud keeps one size and place on the SCREEN while the camera moves (so it never grows out of frame)
-const DREAM_SCR = { x: 1300, y: 300, w: 800, h: 520 };
+const DREAM_SCR = { x: 1360, y: 290, w: 720, h: 470 };
 const dreamBox = (c) => ({ x: c.x + W / 2 + (DREAM_SCR.x - 960) / c.z, y: c.y + H / 2 + (DREAM_SCR.y - 540) / c.z, w: DREAM_SCR.w / c.z, h: DREAM_SCR.h / c.z });
 // after the splash: four little bubbles, each holding one piece of the dream, that pop one by one as she names them
 const BUBS = [
-  { pop: WORD.eggs7 + 0.05, dx: -250, dy: -400, r: 78, what: 'egg' },
-  { pop: WORD.chicks7 + 0.05, dx: -85, dy: -490, r: 78, what: 'chick' },
-  { pop: WORD.hens7 + 0.1, dx: 95, dy: -470, r: 84, what: 'hen' },
-  { pop: WORD.dress7 + 0.3, dx: 260, dy: -385, r: 84, what: 'dress' },
+  { pop: WORD.eggs7 + 0.05, dx: -250, dy: -350, r: 64, what: 'egg' },
+  { pop: WORD.chicks7 + 0.05, dx: -95, dy: -425, r: 64, what: 'chick' },
+  { pop: WORD.hens7 + 0.1, dx: 95, dy: -415, r: 68, what: 'hen' },
+  { pop: WORD.dress7 + 0.3, dx: 255, dy: -345, r: 68, what: 'dress' },
 ];
 function drawBubbles(g, t, db) {
   if (t < SPLASH || t > 162) return;
@@ -664,7 +665,7 @@ function drawBubbles(g, t, db) {
   });
 }
 let camLaneMoves;
-const camLaneT = (t) => camPath(t, view(930, 650, 1.12), camLaneMoves);
+const camLaneT = (t) => camPath(t, view(990, 680, 1.8), camLaneMoves);
 function drawLane(g, t) {
   S.paperBg(g);
   const c = camLaneT(t), sc = laneScroll(Math.min(t, STOP)), db = dreamBox(c);
@@ -707,7 +708,7 @@ function makeHomeLane() {
 }
 function drawHomeLane(g, t) {
   S.paperBg(g);
-  const c = camPath(t, view(1080, 650, 1.2), [[174.2, 179, view(1020, 655, 1.28)]]);
+  const c = camPath(t, view(1075, 690, 1.75), [[174.2, 179, view(1040, 692, 1.85)]]);
   drawLaneParallax(g, laneParallax('morning'), c, homeLane.sc(t), t, { actors: (h) => { drawActor(h, homeLane, t, 174.0); noseDab(h, homeLane, t); } });
 }
 
@@ -722,7 +723,7 @@ function drawHomeLane(g, t) {
 const RY = 872;
 let homeCast, DROP;
 function makeHomeCast() {
-  const s = fs(RY), WX = 960, MX = WX + 100 * s;      // (clear of the pump handle behind)
+  const s = fs(RY), WX = 1075, MX = WX + 100 * s;      // (clear of the pump handle behind)
   const molly = actor({ name: 'molly', rig: R.molly, s, x0: MX + 4.5 * 140 * s + 0.5 * 140 * s, y: RY, face0: -1,
     moves: [{ t0: 177.0, t1: 181.4, to: MX + 0.5 * 140 * s }, { t0: 216.95, t1: 217.85, to: MX }],
     pose: (t) => ({ sadWalk: 1 - sm(t, 181.0, 181.6), pailOn: t < DROP.t ? 'hand' : 'none', milkLevel: 0,
@@ -750,7 +751,7 @@ function makeHomeCast() {
       sad: 0.3 * hold(t, 179, 182.0) }) });
   // a hen and her chicks, pecking beside them (Mother points at them: "don't count your chickens"), and in n13 the
   // hen leads her chicks across the yard: one little step at a time
-  const famY = [902, 912, 916, 908], famX = [1258, 1322, 1360, 1296];
+  const famY = [902, 912, 916, 908], famX = [1373, 1437, 1475, 1411];
   const fam = famY.map((y, i) => {
     const isHen = i === 0, rig = isHen ? R.hens[1] : R.chicks[i % 2], ss = fs(y) * (isHen ? 1 : 1);
     const t0 = 223.6 + i * 0.5, t1 = t0 + 6.0;
@@ -774,14 +775,14 @@ function drawDroppedPail(g, t) {
   else { const w = u - T; y = DROP.gy - 5 * Math.abs(Math.sin(w * 12)) * Math.exp(-w * 6); a = 0.12 * Math.sin(w * 14) * Math.exp(-w * 5); }
   R.molly.drawPail(g, p.x, y, a, 0, { scale: homeCast.molly.s, face: 1, bail: 1.25 });
 }
-const camHome = (t) => camPath(t, view(1100, 730, 1.9), [
-  [180.0, 182.6, view(1040, 742, 2.15)],                     // m08
-  [190.4, 192.0, view(1025, 752, 2.35)],                     // the wipe
-  [201.8, 203.4, view(1110, 760, 1.9)],                      // "don't count your chickens": the hen and her chicks
-  [206.4, 208.4, view(1040, 748, 2.2)],                      // w03
-  [213.6, 215.6, view(1050, 745, 2.1)],                      // m09
-  [219.6, 225.0, view(1080, 640, 1.3)],                      // n13: up and back
-  [225.0, 231, view(1060, 620, 1.22)],
+const camHome = (t) => camPath(t, view(1215, 730, 1.9), [
+  [180.0, 182.6, view(1155, 742, 2.15)],                     // m08
+  [190.4, 192.0, view(1140, 752, 2.35)],                     // the wipe
+  [201.8, 203.4, view(1225, 760, 1.9)],                      // "don't count your chickens": the hen and her chicks
+  [206.4, 208.4, view(1155, 748, 2.2)],                      // w03
+  [213.6, 215.6, view(1165, 745, 2.1)],                      // m09
+  [219.6, 225.0, view(1195, 640, 1.3)],                      // n13: up and back
+  [225.0, 231, view(1175, 620, 1.22)],
 ]);
 function drawHome(g, t) {
   S.paperBg(g);
@@ -899,9 +900,14 @@ function drawRoom(g, t, c, o = {}) {
     actors: (h) => drawActor(h, bed.mum, t, 246, { shadow: false }),
     after: (h) => {
       // the candle out: a deeper, bluer night in the room ...
-      if (late > 0) { h.save(); h.globalCompositeOperation = 'multiply'; h.fillStyle = `rgba(78,92,176,${0.42 * late})`; h.fillRect(-3000, -3000, 8000, 8000); h.restore(); }
-      // ... and moonlight from the window lying over the pillow and quilt, so she reads in it
-      moonPool(h, BEDROOM.head[0] + 120, BEDROOM.head[1] + 20, 260, 90, 0.3 + 1.0 * late, t);
+      // (the same deep moonlit blue as the other night shots: darken toward indigo, then lift the shadows to blue)
+      if (late > 0) { h.save(); h.globalCompositeOperation = 'multiply'; h.fillStyle = `rgba(52,64,140,${0.68 * late})`; h.fillRect(-3000, -3000, 8000, 8000);
+        h.globalCompositeOperation = 'screen'; h.fillStyle = `rgba(30,40,96,${0.3 * late})`; h.fillRect(-3000, -3000, 8000, 8000); h.restore();
+        // a faint warm ember where the candle was
+        h.save(); h.globalCompositeOperation = 'lighter'; pool(h, BEDROOM.flame[0], BEDROOM.flame[1] + 10, 70, 50, '#ffb070', 0.07 * late * (0.9 + 0.1 * Math.sin(t * 1.7))); h.restore(); }
+      // ... and moonlight from the window lying over the pillow and quilt: she stays the brightest thing in the room
+      moonPool(h, BEDROOM.head[0] + 120, BEDROOM.head[1] + 20, 260, 90, 0.3 + 1.4 * late, t);
+      if (late > 0) moonPool(h, BEDROOM.head[0] + 10, BEDROOM.head[1] + 4, 80, 55, 1.2 * late, t, 1);
       if (!o.noDream) bedroomDream(h, t);
       zzz(h, t, BEDROOM.head[0] + 30, BEDROOM.head[1] - 70, 266.5, 1e9);
     },
