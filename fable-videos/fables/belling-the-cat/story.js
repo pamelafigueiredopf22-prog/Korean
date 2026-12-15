@@ -804,7 +804,7 @@ function makeSleepers() {
     mk('shy', N[3].sleep[0] - 26, N[3].sleep[1] + SINK + 6, -1, NS * 0.75, 0.8),
   ];
 }
-function drawSleep(g, t, c) {
+function drawSleep(g, t, c, lift = 0) {
   S.paperBg(g);
   const draw = (h, list) => { for (const A of list) tinted(h, '#1e2250', 0.26, (hh) => drawActor(hh, A, t, 270)); };
   const [cx, cy0] = HOME.DOOR.crack;
@@ -818,8 +818,15 @@ function drawSleep(g, t, c) {
       purrMarks(h, t, cx - 4, cy0 + 120, sm(t, 292, 300));
       // soft moonlight lying across the sleepers (so they read in the dark), breathing very slightly
       h.save(); h.globalCompositeOperation = 'lighter';
-      for (const [i, n] of HOME.NESTS.entries()) pool(h, n.sleep[0], n.sleep[1] - 10, 170, 90, '#9aa8ec', (0.2 + 0.03 * Math.sin(t * 0.7 + i)) * sm(t, 270.4, 272.5));
+      const ml = sm(t, 270.4, 272.5) * (1 + 0.8 * lift);
+      for (const [i, n] of HOME.NESTS.entries()) {
+        const br = 1 + 0.06 * Math.sin(t * 0.7 + i);
+        pool(h, n.sleep[0], n.sleep[1] - 14, 240, 130, '#a8b0e0', 0.08 * ml * br);    // the soft outer edge
+        pool(h, n.sleep[0], n.sleep[1] - 16, 130, 70, '#e4dcf0', 0.13 * ml * br);      // warm-silver core on the sleeper
+      }
       h.restore();
+      // the night tail: lift the night grade a little, so cups, nests and reel read as shapes in the dark
+      if (lift > 0) { h.save(); h.globalCompositeOperation = 'screen'; h.fillStyle = rgba('#343a6c', 0.26 * lift); h.fillRect(-3000, -3000, 8000, 8000); h.restore(); }
     },
   });
 }
@@ -832,7 +839,7 @@ const camNests2 = (t) => camPath(t, view(430, 670, 1.8), [[313.0, 316.4, view(45
 const camTail = (t) => camPath(t, view(760, 640, 1.3), [[320.5, 327.0, view(415, 590, 2.8)], [327.0, 356, view(420, 585, 3.0)]]);  // mother and baby, nose to tail
 const camTail2 = (t) => camPath(t, view(1440, 772, 2.05), [[352, 388, view(1430, 770, 2.2)]]);                            // the cat by the stove
 const camTail3 = (t) => camPath(t, view(1600, 730, 2.3), [[384, 420, view(1605, 735, 2.45)]]);                            // the elder; plump and shy
-const camTail4 = (t) => camPath(t, view(265, 775, 3.0), [[416, 452, view(260, 772, 3.2)]]);                              // the young one
+const camTail4 = (t) => camPath(t, view(336, 728, 2.45), [[416, 452, view(330, 732, 2.55)]]);                              // the young one
 const camTail5 = (t) => camPath(t, view(760, 650, 1.35), [[478, 510, view(720, 650, 1.5)]]);                              // all of them
 
 // ================================================================ THE KITCHEN AT NIGHT (n07 establishing; n17 .. n18; n19)
@@ -960,12 +967,12 @@ window.FABLE = {
       [285.2, (g, t) => drawNightKitchen(g, t, camNightCat(t), { cat: true }), 1.8],  // n17, t02, n18 the cat by the stove
       [313.3, (g, t) => drawSleep(g, t, camNests2(t)), 1.4],                    // n19 "The mice are sleeping."
       [315.8, (g, t) => drawNightKitchen(g, t, camNightCat2(t), { cat: true, since: 315 }), 1.3],  // "The cat is sleeping."
-      [319.3, (g, t) => drawSleep(g, t, camTail(t)), 2.6],                      // "close your eyes, too" ... the night tail:
+      [319.3, (g, t) => drawSleep(g, t, camTail(t), 1), 2.6],                      // "close your eyes, too" ... the night tail:
       [352.0, (g, t) => drawNightKitchen(g, t, camTail2(t), { cat: true, since: 350 }), 3.5],   // slow dissolves between
-      [384.0, (g, t) => drawSleep(g, t, camTail3(t)), 3.5],                     // the sleepers, the cat and the mice in turn
-      [416.0, (g, t) => drawSleep(g, t, camTail4(t)), 3.5],
+      [384.0, (g, t) => drawSleep(g, t, camTail3(t), 1), 3.5],                     // the sleepers, the cat and the mice in turn
+      [416.0, (g, t) => drawSleep(g, t, camTail4(t), 1), 3.5],
       [448.0, (g, t) => drawNightKitchen(g, t, camTail2(t), { cat: true, since: 446 }), 3.5],
-      [478.0, (g, t) => drawSleep(g, t, camTail5(t)), 3.5],
+      [478.0, (g, t) => drawSleep(g, t, camTail5(t), 1), 3.5],
     ];
   },
   frame(t) { S.frame(t, [[0, master]]); },
