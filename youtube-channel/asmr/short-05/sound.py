@@ -34,7 +34,7 @@ bspeed = np.hypot(np.gradient(bx), np.gradient(bz)) * FPS * ((bl < .012) & (bv >
 
 def curve(arr, a, n): return np.interp(a + np.arange(n) / SR, tf, arr).astype(np.float32)
 
-def stream(n, rate, lo, hi, tau, amp, seed_amp=(.25, 1.0)):
+def stream(n, rate, lo, hi, tau, amp, seed_amp=(.25, 1.0), logf=False):
     """tick stream with a per-sample rate (Hz) and level: inhomogeneous Poisson ticks (ring + click)."""
     out = np.zeros(n + secs(.03), np.float32)
     lam = np.cumsum(rate) / SR; k, ev_t = 0.0, []
@@ -46,7 +46,8 @@ def stream(n, rate, lo, hi, tau, amp, seed_amp=(.25, 1.0)):
     for i in idx:
         a = float(amp[min(i, n - 1)]) * U(*seed_amp)
         if a < 1e-4: continue
-        r = ring(U(lo, hi), U(*tau), a); c = click(.0006, lo * .8, min(hi * 1.5, 20000), a * U(.15, .4))
+        f = float(np.exp(U(np.log(lo), np.log(hi)))) if logf else U(lo, hi)     # log-uniform: no pile-up of rings at the low bound (tonal line)
+        r = ring(f, U(*tau), a); c = click(.0006, lo * .8, min(hi * 1.5, 20000), a * U(.15, .4))
         m = min(len(r), len(c)); r[:m] += c[:m]; out[i:i + len(r)] += r[:len(out) - i]
     return out[:n]
 
@@ -62,17 +63,18 @@ for i, s in enumerate(ev['strokes']):
     fin = (i == 3)
     boost = np.ones(n, np.float32)
     boost *= .5
-    if fin: boost = boost * (1 + .45 * np.clip((a + np.arange(n) / SR - ev['S4']['t_go']) / .2, 0, 1))   # the last pass is a little hotter (the lift is the peak)
+    if fin: boost = boost * (1 + .2 * np.clip((a + np.arange(n) / SR - ev['S4']['t_go']) / .2, 0, 1))   # the last pass is a little hotter (the lift is the peak)
+    if fin: boost = boost * (1 - np.clip((a + np.arange(n) / SR - (ev['S4']['t_rest'] - .05)) / .05, 0, 1)).astype(np.float32)   # roller at rest: gate everything to room tone before the payoff lift
     p = pan_x(s['x'])
     def crackle():
-        return stream(n, 30 + 430 * sp, 700, 3400, (.0003, .0011), .2 * sp ** .8 * boost) + grainy(n, 380, 2300) * .055 * sp * rot * boost
+        return stream(n, 30 + 430 * sp, 900, 3400, (.0003, .0011), .2 * sp ** .8 * boost, logf=True) + grainy(n, 380, 2300) * .055 * sp * rot * boost
     place_wide(mix, crackle, vid(a), p, 1.0, .16)
     place_wide(mix, lambda: lp(noise(n, 'pink'), 1100) * .06 * sp * boost, vid(a), p, 1.0, .22)
     place(mix, bp(noise(n), 70, 220, 2) * .07 * sp * boost * (rot - .6) / .58, vid(a), 0.0)   # close-mic pressure: faint, centred, pulsing with the roll
 
 # ---------- 2. every piece of lint the sheet grabs: its own tiny tack tick, placed where it is ----------
 for t, x, v, sc in ev['snd']['picks']:
-    p = pan_x(x) + U(-.05, .05); g = .6 * U(.8, 1.2) * (1.8 if ev['S4']['t_go'] - .01 <= t <= ev['payoff'] + .05 else 1.0)
+    p = pan_x(x) + U(-.05, .05); g = .6 * U(.8, 1.2) * (1.45 if ev['S4']['t_go'] - .01 <= t <= ev['payoff'] + .05 else 1.0)
     if v in (0, 1, 2):
         s = ring(U(1100, 3200), U(.0004, .0011), .085 * sc * g); c = click(.0005, 900, 5000, .04 * g); m = min(len(s), len(c)); s[:m] += c[:m]
     elif v == 3: s = micro(.022, 1400, 600, 2600, (.0003, .001), .12 * g * sc, lambda u: 1 - u)       # a little fluff: soft crunchy rustle
@@ -82,7 +84,7 @@ for t, x, v, sc in ev['snd']['picks']:
 # ---------- 3. the sheet's leading edge passing the contact: soft knock, once per turn ----------
 for t, x in ev['snd']['seam']:
     k = np.zeros(secs(.05), np.float32); c = click(.002, 300, 2200, .2 * U(.8, 1.1)); k[:len(c)] += c
-    r = ring(U(620, 760), .006, .12); k[:len(r)] += r
+    r = ring(U(520, 900) * U(.92, 1.08), .006, .12); k[:len(r)] += r   # wide, per-knock varied ring: no steady tonal line
     place(mix, lp(k, 5000), t, pan_x(x))
 
 # ---------- 4. set-downs (soft cushion fwump) and lift-offs (tacky release) ----------
@@ -100,8 +102,8 @@ def release(a=1.0, dur=.12):
     x += grainy(n, 400, 2200) * .12 * a * np.clip(1 - u, 0, 1)
     return lp(x, 8000)
 for t, x, a in ev['snd']['down']:
-    if a > 0: place(mix, fwump(a * .4 * .708), t, 0.0);     # -3 dB (only the payoff fwump stays full)
-    if a > 0: place(mix, bp(noise(secs(.08)), 900, 3000) * np.exp(-t_axis(secs(.08)) / .012) * .08 * a, t, pan_x(x))
+    if a > 0: place(mix, fwump(a * .4 * .708 * .794), t, 0.0);     # -5 dB (only the payoff fwump stays full): the payoff must top every other event by 3-4 dB
+    if a > 0: place(mix, bp(noise(secs(.08)), 900, 3000) * np.exp(-t_axis(secs(.08)) / .012) * .08 * .794 * a, t, pan_x(x))
 def thock(a=1.0):
     """short tacky body of the payoff lift: a damped 220-320 Hz ring plus a little low-mid noise, 60 ms."""
     n = secs(.2); t = t_axis(n)
@@ -151,7 +153,7 @@ def brush_tex():
 bpan = lambda s: pan_x(float(np.interp(a + s, tf, bx)))
 place_moving(mix, brush_tex(), a, bpan, 1.0)
 place_moving(mix, brush_tex(), a, lambda s: bpan(s) + .25, .6)
-tup = thump(190, 110, .05, .22); tup[:secs(.002)] += click(.002, 600, 3000, .15)[:secs(.002)]
+tup = thump(190, 110, .05, .22 * .631); tup[:secs(.002)] += click(.002, 600, 3000, .15 * .631)[:secs(.002)]   # -4 dB: well under the payoff
 place(mix, tup, B['t'][1], pan_x(.55))
 place_wide(mix, lambda: release(.5, .1), B['t'][2], pan_x(float(np.interp(B['t'][2], tf, bx))), 1.0, .2)   # bristles lift off the pile
 

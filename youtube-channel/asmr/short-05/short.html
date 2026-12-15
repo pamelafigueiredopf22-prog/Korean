@@ -88,8 +88,9 @@ function setupLook() {
   panel(lum('#1a1512', 1), 10, 4, 5, 6, 8); panel(lum('#1a1512', 1), -10, 3, -7, 5, 7);
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
   scene.add(new THREE.HemisphereLight('#fff7ec', '#b9a892', .5));
-  const key = new THREE.DirectionalLight('#fff3e4', 3.4); key.position.copy(KEYDIR); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
-  Object.assign(key.shadow.camera, { left: -6.6, right: 7.4, top: 6.0, bottom: -4.5, near: 3.5, far: 15.5 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 3;   // fitted to the visible table + casters for this KEYDIR
+  // the higher key hits the table ~1.7x more directly: intensity trimmed so the travertine does not wash out
+  const key = new THREE.DirectionalLight('#fff3e4', 2.75); key.position.copy(KEYDIR); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -6.6, right: 7.4, top: 6.0, bottom: -4.5, near: 3.5, far: 15.5 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 4;   // fitted to the visible table + casters for this KEYDIR
   scene.add(key, key.target);
   const rim = new THREE.DirectionalLight('#ffd5aa', 1.1); rim.position.set(5, 3.2, -6.5); scene.add(rim);
   // honed travertine table
@@ -141,10 +142,10 @@ function props() {
   const sprig = (x, z, ry, n, seed) => { const r = rng(seed), grp = new THREE.Group();
     const pts = []; for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(i * .26, .03 + Math.sin(i * .5) * .01, Math.sin(i * .6) * .06));
     const curve = new THREE.CatmullRomCurve3(pts); const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, .012, 6), stemMat); stem.castShadow = true; grp.add(stem);
-    const leafG = new THREE.CircleGeometry(.5, 24); leafG.scale(1, .62, 1);
-    { const p = leafG.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.abs(y) * .18 + x * x * .12 - .02); } leafG.computeVertexNormals(); }   // cupped ~10 deg along the midrib
+    const leafGs = [-.32, .05, .3].map(tw => { const g = new THREE.CircleGeometry(.5, 24, 1); g.scale(1, .62, 1);   // cupped ~20 deg along the midrib, tip curled, a slight twist per leaf
+      const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.abs(y) * .36 + x * x * .2 + tw * x * y - .04); } g.computeVertexNormals(); return g; });
     for (let i = 0; i < n; i++) { const u = (i + .5) / n, pp = curve.getPoint(u * .96), s = .18 + .1 * (1 - u) + r() * .04;
-      for (const side of [-1, 1]) { const m = new THREE.Mesh(leafG, leafMat); m.scale.setScalar(s); m.rotation.set(-Math.PI / 2 + (r() - .5) * .3, 0, side * (1.0 + r() * .4) + (r() - .5) * .2);
+      for (const side of [-1, 1]) { const m = new THREE.Mesh(leafGs[Math.floor(r() * 3)], leafMat); m.scale.setScalar(s); m.rotation.set(-Math.PI / 2 + (r() - .5) * .3, 0, side * (1.0 + r() * .4) + (r() - .5) * .2);
         m.position.set(pp.x + side * .02, pp.y + .01 + r() * .03, pp.z + side * s * .45); m.castShadow = true; m.receiveShadow = true; grp.add(m); } }
     grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp); };
   sprig(-2.6, -3.45, .25, 6, 3); sprig(-2.2, -3.95, -.12, 5, 9);
@@ -155,8 +156,10 @@ function props() {
   const towelM = new THREE.MeshStandardMaterial({ map: linen, roughness: 1, roughnessMap: GRAIN0(), normalMap: terryN, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .6 });
   const lip = [[0, -1.2], [.3, -1.2], [.37, -1.195], [.405, -1.175], [.42, -1.14], [.42, 1.14], [.405, 1.175], [.37, 1.195], [.3, 1.2], [0, 1.2]].map(([r, y]) => new THREE.Vector2(r, y));
   const towel = new THREE.Mesh(new THREE.LatheGeometry(lip, 64), towelM); towel.rotation.z = Math.PI / 2; towel.rotation.y = .5; towel.position.set(3.1, .42, -4.0); towel.castShadow = towel.receiveShadow = true; scene.add(towel);
-  const endT = canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#e8e0d4'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(140,120,100,.45)'; g.lineWidth = 2.5; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .05) { const rr = 6 + a / (7 * TAU) * 118; g.lineTo(128 + Math.cos(a) * rr, 128 + Math.sin(a) * rr); } g.stroke(); });
-  const endN = heightNormal(512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); g.strokeStyle = '#111'; g.lineWidth = 6; g.filter = 'blur(2px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .03) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }, 4);
+  const endT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#e8e0d4'; g.fillRect(0, 0, w, h); const r = rng(8);
+    for (let k = 0; k < 7; k++) { const sh = 205 + r() * 30; g.strokeStyle = `rgb(${sh + 18},${sh + 10},${sh - 4})`; g.lineWidth = 15; g.beginPath(); for (let a = k * TAU; a <= (k + 1) * TAU + .01; a += .04) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }   // each wrap a slightly different cream
+    g.strokeStyle = 'rgba(120,100,80,.55)'; g.lineWidth = 4; g.filter = 'blur(1px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .04) { const rr = 12 + (a + Math.PI) / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); });
+  const endN = heightNormal(512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); g.strokeStyle = '#000'; g.lineWidth = 9; g.filter = 'blur(3px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .03) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }, 8);
   const endM = new THREE.MeshStandardMaterial({ map: endT, normalMap: endN, roughness: .95 });
   for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(.39, 48), endM); c.position.set(0, s * 1.2015, 0); c.rotation.x = -s * Math.PI / 2; towel.add(c); }
   const stoneM = new THREE.MeshStandardMaterial({ color: '#8f857a', roughness: .42, envMapIntensity: .7 });
@@ -210,7 +213,7 @@ void groom(vec2 p) {
   gK = clamp(.5 - .5 * al + streak * .05 * w + (coh - .6) * .06, 0.0, 1.0);
   gDust = (1.0 - clean) * (.84 + .16 * texture2D(uDustT, tuv).r);
   // analytic contact AO: roller line and brush pad
-  float ar = exp(-pow((p.y - uRC.y) / (.15 + .5 * uRL), 2.0)) * (1.0 - smoothstep(uRC.z - .05 + .2 * uRL, uRC.z + .12 + .45 * uRL, abs(p.x - uRC.x)));
+  float ar = exp(-pow((p.y - uRC.y) / (.15 + 1.2 * uRL), 2.0)) * (1.0 - smoothstep(uRC.z - .05 + .15 * uRL, uRC.z + .12 + .5 * uRL, abs(p.x - uRC.x)));
   vec2 bd = p - uBCt.xy; vec2 ax = vec2(cos(uBCt.z), sin(uBCt.z)); float lx = dot(bd, ax), lz = dot(bd, vec2(-ax.y, ax.x));
   float ab = (1.0 - smoothstep(.35, .63, abs(lx))) * (1.0 - smoothstep(.13, .32, abs(lz)));
   gAO = (1.0 - .5 * uRC.w * ar) * (1.0 - .6 * uBCt.w * ab);
@@ -240,7 +243,7 @@ function velvetOBC(U) {
           float pf = mix(.5, 1.3, uMac);   // macro: 2.6x pile frequency, short streaks instead of sculpted ridges
           vec2 pz = texture2D(uPileA, gP * pf).rg * 2.0 - 1.0, px = texture2D(uPileA, gP.yx * pf + .37).rg * 2.0 - 1.0;
           vec3 tilt = mix(vec3(px.y, 0.0, px.x), vec3(pz.x, 0.0, pz.y), gWz);
-          if (uMac > .5) { vec2 fz = texture2D(uPileF, gP * 1.15).rg * 2.0 - 1.0; tilt = tilt * .8 + vec3(fz.x, 0.0, fz.y) * .9; }   // fine isotropic pile tips
+          if (uMac > .5) { vec2 fz = texture2D(uPileF, gP * 1.15).rg * 2.0 - 1.0; tilt = tilt * .45 + vec3(fz.x, 0.0, fz.y) * .85; }   // fine isotropic pile tips
           normal = normalize(normal + (viewMatrix * vec4(tilt * .16 - vec3(gNap.x, 0.0, gNap.y) * .12, 0.0)).xyz);
           gRough = (pz.x + px.y) * .5; }
         { // velvet sheen (analytic, cheap): grazing x nap alignment, folded into the albedo so it is lit and shadowed like the pile
@@ -339,6 +342,7 @@ function makeCushion() {
   const build = (U) => {
     const grp = new THREE.Group(); scene.add(grp);
     grp.add(BLOB(CU.A * 2 + .9, CU.B * 2 + .9, .2, .5), BLOB(CU.A * 2 + .1, CU.B * 2 + .1, .12, .62));
+    { const ks = BLOB(CU.A * 2 + 1.2, CU.B * 2 + 1.0, .08, .34); ks.position.x = .3; ks.position.z = -.19; grp.add(ks); }   // soft key-side shadow band (key from upper-left-front: falls right and away)
     const top = new THREE.Mesh(topGeo, velvetMaterial(U)); top.castShadow = top.receiveShadow = true; top.frustumCulled = false; grp.add(top);
     const bm = new THREE.Mesh(botG, velPlain); bm.receiveShadow = true; bm.castShadow = true; grp.add(bm);
     const pip = new THREE.Mesh(pipG, velPlain); pip.castShadow = pip.receiveShadow = true; grp.add(pip);
@@ -503,8 +507,9 @@ function makeLint() {
     const [u, v] = toUV(f.x, f.z); f.y = hUV(u, v); const e = .01;
     f.n = new THREE.Vector3(-(hXZ(f.x + e, f.z) - hXZ(f.x - e, f.z)) / (2 * e), 1, -(hXZ(f.x, f.z + e) - hXZ(f.x, f.z - e)) / (2 * e)).normalize();
     const rr = rng(1000 + i); f.delay = rr() * .28; f.dx = (rr() - .5) * .5; f.dz = (rr() - .5) * .4; f.spin = (rr() - .5) * 9; f.ax = new THREE.Vector3(rr() - .5, rr() - .5, rr() - .5).normalize();
-    f.g = f.v === 3 ? [3, 5, 6][Math.floor(rr() * 3)] : f.v; f.mac = rr() < .66;   // fluff geometry variant; 66 % of sheet lint hidden in the macro (cost + density)
-    f.slot = byV[f.g].length; byV[f.g].push(f); return f; });
+    f.g = f.v === 3 ? [3, 5, 6][Math.floor(rr() * 3)] : f.v; f.mac = rr() < .72;   // fluff geometry variant; 72 % of sheet lint hidden in the macro (cost + density)
+    byV[f.g].push(f); return f; });
+  for (const list of byV) { list.sort((a, b) => (a.sh === 1 && a.mac) - (b.sh === 1 && b.mac)); list.macN = list.filter(f => !(f.sh === 1 && f.mac)).length; }   // macro-hidden instances last: the macro draws only the first macN
   FG = byV.map((list, v) => { const m = new THREE.InstancedMesh(geos[v], mat, Math.max(1, list.length)); m.frustumCulled = false; m.castShadow = false; m.receiveShadow = true;
     list.forEach((f, i) => m.setColorAt(i, new THREE.Color(EV.cols[f.c]).multiplyScalar(v === 4 ? .96 : 1))); scene.add(m); return { m, list }; });
   FIBS.sorted1 = FIBS.filter(f => f.sh === 1).map(f => f.ts).sort((a, b) => a - b);
@@ -660,7 +665,8 @@ function render(v) {
   if (rp) rollQ.setFromEuler(new THREE.Euler(0, 0, Math.atan(rp.slope)));
   const AX = new THREE.Vector3(1, 0, 0).applyQuaternion(rollQ), macro = view === 'macro';
   for (const { m, list } of FG) {
-    list.forEach((f, i) => {
+    m.count = macro ? Math.max(1, list.macN) : Math.max(1, list.length);
+    list.forEach((f, i) => { if (i >= m.count) return;
       let vis = true;
       if (inReset) {   // every piece sits on the incoming dusty cushion, exactly where frame 1 has it
         _p.set(f.x + offB, dentAt(f.x + offB, f.z, f.y) + .002, f.z); _q.setFromUnitVectors(_up, f.n); _q2.setFromAxisAngle(_up, f.yaw); _q.multiply(_q2); _s.setScalar(f.s); _m.compose(_p, _q, _s);

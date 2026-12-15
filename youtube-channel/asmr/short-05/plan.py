@@ -205,7 +205,7 @@ for var, x, z, yaw, sc, col in fib:
     FIB.append(dict(v=var, x=x, z=z, a=yaw, s=sc, c=col, tp=tp, ts=tshow, ph=ph, sh=sheet, ar=arc))
 
 # ---------- the brush: one slow stroke along an arc, away from the camera ----------
-BC, BR, BHW = (2.9125, 0.0), 3.2625, .34
+BC, BR, BHW = (2.9125, 0.0), 3.04, .34              # R keeps the band's inner edge (R - hw) off the stripe-1/4 boundary at x = 0 (no tangent sliver)
 BA0, BA1 = math.atan2(2.25, .55 - BC[0]), math.atan2(-2.25, .55 - BC[0]) + 2 * math.pi
 def brush_angle(t):
     if t <= BR_T0: return BA0
