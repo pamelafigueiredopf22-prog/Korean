@@ -243,7 +243,7 @@ function velvetOBC(U) {
           float pf = mix(.5, 1.3, uMac);   // macro: 2.6x pile frequency, short streaks instead of sculpted ridges
           vec2 pz = texture2D(uPileA, gP * pf).rg * 2.0 - 1.0, px = texture2D(uPileA, gP.yx * pf + .37).rg * 2.0 - 1.0;
           vec3 tilt = mix(vec3(px.y, 0.0, px.x), vec3(pz.x, 0.0, pz.y), gWz);
-          if (uMac > .5) { vec2 fz = texture2D(uPileF, gP * 1.15).rg * 2.0 - 1.0; tilt = tilt * .45 + vec3(fz.x, 0.0, fz.y) * .85; }   // fine isotropic pile tips
+          if (uMac > .5) { vec2 fz = texture2D(uPileF, gP * 1.15).rg * 2.0 - 1.0; tilt = tilt * .3 + vec3(fz.x, 0.0, fz.y) * .85; }   // fine isotropic pile tips
           normal = normalize(normal + (viewMatrix * vec4(tilt * .16 - vec3(gNap.x, 0.0, gNap.y) * .12, 0.0)).xyz);
           gRough = (pz.x + px.y) * .5; }
         { // velvet sheen (analytic, cheap): grazing x nap alignment, folded into the albedo so it is lit and shadowed like the pile
