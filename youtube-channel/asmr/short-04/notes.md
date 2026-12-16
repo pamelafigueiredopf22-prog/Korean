@@ -17,14 +17,15 @@ Fully computer-generated 3D animation, made procedurally. The sound is real reco
 Which material next? Comment below.
 
 Sound effects (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) from Freesound.org via FSD50K, edited:
-"LETTUCE_SNAP_CRUNCH_LONG_002.wav" by JoelAudio - freesound.org/s/135462/
-"Drawer-Wooden-Empty-Close-03.wav" by D W - freesound.org/s/152304/
+"1240_walnut_crack.WAV" by reinsamba - freesound.org/s/65420/
+"Walnut4.aif" by jcbatz - freesound.org/s/114245/
+"sfx-creaks-1.wav" by davilca - freesound.org/s/158199/
+"Dropping glass shard 5" by jorickhoofd - freesound.org/s/179263/
 "WALNUT_BREAKING_016.aiff" by fridobeck - freesound.org/s/234613/
-"two thumps.aif" by gpenn76 - freesound.org/s/235689/
-"Floor Squeak" by apolloaiello - freesound.org/s/328156/
-"226 - Acoustic Memory - SnapClap.wav" by AcousticMemory - freesound.org/s/371625/
-"219 - Acoustic Memory - Snaps_02.wav" by AcousticMemory - freesound.org/s/371663/
-"Squeaky Appliance Door" by Nightflame - freesound.org/s/397603/
+"CracklesAfterCrunch.wav" by zimbot - freesound.org/s/244481/
+"CowFleckCrunch.wav" by zimbot - freesound.org/s/244482/
+"Breaking bones.wav" by apolloaiello - freesound.org/s/333910/
+"1clack drop 2.wav" by sforsman - freesound.org/s/382238/
 "Footstep_Dirt.wav" by FallujahQc - freesound.org/s/403164/
 Other sounds CC0.
 ```
@@ -68,9 +69,9 @@ slow-motion burst, a coral-to-lilac gradient road of crushed candy glass, and cl
 ## Variation log entry
 tool: knurled steel roller with brass caps · material: frosted sugar-glass candy panes · accents: coral and lilac
 (blush between) · camera: 3/4 tracking (el 24) plus a low 3/4 from the opposite side (el 22), slow-motion burst toward the lens · structure: 7 sequential
-breaks with a stall-and-burst outlier at 62% · sound (v3, clean foley, warm close-mic): one pitched-down candy/glass crunch + one warm grit body per break, single
-low ice-crackle stress ticks, dark glass-shard clicks, a sparse warm grit-crunch cadence under the rolling drum, faint low
-creaks in the stall, a half-speed bottle-glass break over a dense warm dirt-crunch body for the burst; digital silence between actions.
+breaks with a stall-and-burst outlier at 62% · sound (v2, real foley): candy/nut crunch + brittle snap + thin-glass crackle
+per break, crackle-slice stress ticks, glass-shard clicks, crunch-grain stream gated to the rolling crush, sparse low creaks
+in the stall, layered shatter + half-speed glass + synth sub only under the burst; digital silence between actions.
 
 ## Disclosure
 The panes are stylised (impossible frosted candy glass), so the "altered or synthetic" box is optional. Tick it
@@ -79,27 +80,17 @@ anyway if in doubt, since the walnut and steel are fairly photoreal.
 ### Independent audit pass (Dec 16)
 - Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam, so the seam is continuous and events stay sample-locked.
 
-### Payoff pass (Dec 16, sound v3)
-- The burst is now clearly the strongest, most satisfying moment: the half-speed bottle-glass break sits over a dense,
-  warm crunch body (three single steps of the clean dirt-crunch recording, 0.3 s apart in two waves, pitched down 2-4
-  semitones) instead of one felt thump; the roller's landing under it is quiet. Its peak is no higher than a contact's.
-- The rolling grind, strips, breaks, snaps and contacts sit 3-8 dB lower than before; grind grains come denser but
-  softer where the drum rolls faster, so the grind is even instead of swelling.
-- Measured on audio.wav (-18 LUFS, TP -4.0, LRA 7.6): payoff +3.3 dB over anything else on 100 ms RMS and +2.5 LU
-  on 400 ms momentary loudness; master limiter gain reduction <= 1.9 dB anywhere (only on the payoff body).
-
 ## Sound credits
-Sound v3 (Dec 16, `sound.py`; the v2 score is kept unchanged as `sound_v2.py`) uses only the cleaned, graded library
-`asmr/foley_clean/` (grade A only; denoised, tails ending in digital zero), derived from Freesound / FSD50K: 31 source
-recordings, 22 CC0 + the 9 CC BY 3.0 sources below (see `foley/LICENSES.csv` and `foley_clean/index.json`; the exact
-files are listed in `build/foley_log.json` -> `used`). Edited: trimmed, re-pitched by resampling, EQ, level, and a
-0.25-0.6 ms spaced-pair delay on the texture grains. No synthesis.
-- "LETTUCE_SNAP_CRUNCH_LONG_002.wav" by JoelAudio, https://freesound.org/s/135462/, CC BY 3.0 (snap_brittle_02, snap_brittle_03)
-- "Drawer-Wooden-Empty-Close-03.wav" by D W, https://freesound.org/s/152304/, CC BY 3.0 (wood_tap_20)
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 40 CC0 sources + the 10 CC BY 3.0
+sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited:
+trimmed, resampled/re-pitched, EQ, level. The only synthesis is the sub-bass weight under the burst.
+- "1240_walnut_crack.WAV" by reinsamba, https://freesound.org/s/65420/, CC BY 3.0 (crunch_candy_19)
+- "Walnut4.aif" by jcbatz, https://freesound.org/s/114245/, CC BY 3.0 (crunch_candy_04)
+- "sfx-creaks-1.wav" by davilca, https://freesound.org/s/158199/, CC BY 3.0 (creak_01, creak_02)
+- "Dropping glass shard 5" by jorickhoofd, https://freesound.org/s/179263/, CC BY 3.0 (tinkle_08)
 - "WALNUT_BREAKING_016.aiff" by fridobeck, https://freesound.org/s/234613/, CC BY 3.0 (crunch_candy_17)
-- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
-- "Floor Squeak" by apolloaiello, https://freesound.org/s/328156/, CC BY 3.0 (creak_13)
-- "226 - Acoustic Memory - SnapClap.wav" by AcousticMemory, https://freesound.org/s/371625/, CC BY 3.0 (snap_brittle_18)
-- "219 - Acoustic Memory - Snaps_02.wav" by AcousticMemory, https://freesound.org/s/371663/, CC BY 3.0 (snap_brittle_12)
-- "Squeaky Appliance Door" by Nightflame, https://freesound.org/s/397603/, CC BY 3.0 (creak_05)
+- "CracklesAfterCrunch.wav" by zimbot, https://freesound.org/s/244481/, CC BY 3.0 (crunch_candy_02, _07, _12)
+- "CowFleckCrunch.wav" by zimbot, https://freesound.org/s/244482/, CC BY 3.0 (crunch_candy_05)
+- "Breaking bones.wav" by apolloaiello, https://freesound.org/s/333910/, CC BY 3.0 (crunch_crisp_07, _09, _11)
+- "1clack drop 2.wav" by sforsman, https://freesound.org/s/382238/, CC BY 3.0 (soft_thud_02, _03, _06)
 - "Footstep_Dirt.wav" by FallujahQc, https://freesound.org/s/403164/, CC BY 3.0 (crumble_powder_tex_01)
