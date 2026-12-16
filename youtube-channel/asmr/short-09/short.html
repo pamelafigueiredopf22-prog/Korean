@@ -1,0 +1,527 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Velvet drawing</title>
+<style>
+html,body{margin:0;background:#111}
+canvas#c{display:block;height:100vh;margin:auto}
+#ui{position:fixed;left:8px;bottom:8px;color:#fff;font:14px sans-serif}
+</style>
+<script type="importmap">{"imports":{"three":"../../node_modules/three/build/three.module.js","three/addons/":"../../node_modules/three/examples/jsm/"}}</script>
+</head>
+<body><canvas id="c" width="1080" height="1920"></canvas><div id="ui"></div>
+<script type="module">
+// short-09 (Object Spa, owner idea Dec 16): drawing shapes into a merlot velvet pillow with a little brush.
+// render(v) is a pure function of the video time v, driven by events.json from plan.py (sound.py reads the same file).
+// Main timeline t runs T0..TEND; the last HOOK seconds of the video show t = v - duration (the heart's touchdown and its
+// first strokes), so the last frame flows straight into frame 1. The drawn state is rebuilt from the stroke list for
+// every frame (a per-frame canvas field: nap direction x coverage), never carried over from the previous frame.
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const W = 1080, H = 1920, TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), sm = u => { u = clamp(u); return u * u * (3 - 2 * u); }, lerp = (a, b, u) => a + (b - a) * u;
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const out = document.getElementById('c'), octx = out.getContext('2d');
+let EV, CU, TR, BLOB; const BG = {}; let BACK;
+const fidx = t => clamp((t - EV.T0) * EV.fps, 0, TR.x.length - 1);
+const at = (arr, t) => { const f = fidx(t), i = Math.floor(f), u = f - i; return lerp(arr[i], arr[Math.min(i + 1, arr.length - 1)], u); };
+const atI = (arr, t) => arr[Math.round(fidx(t))];
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: !new URLSearchParams(location.search).has('noaa'), preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(26, W / H, .05, 80);
+
+function canvasTex(w, h, draw, repeat, color = true) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } return t; }
+function noiseField(n, octaves, seed) {   // tileable smooth value noise
+  const r = rng(seed), h = new Float32Array(n * n);
+  for (const [cells, amp] of octaves) {
+    const g = new Float32Array(cells * cells).map(() => r() * 2 - 1);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const fx = x / n * cells, fy = y / n * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), ux = fx - x0, uy = fy - y0, sx = ux * ux * (3 - 2 * ux), sy = uy * uy * (3 - 2 * uy);
+      const v = (i, j) => g[((j % cells) * cells) + (i % cells)];
+      h[y * n + x] += amp * lerp(lerp(v(x0, y0), v(x0 + 1, y0), sx), lerp(v(x0, y0 + 1), v(x0 + 1, y0 + 1), sx), sy);
+    }
+  }
+  return h;
+}
+function normalTex(n, h, strength, repeat) {
+  return canvasTex(n, n, (g) => { const im = g.createImageData(n, n), d = im.data;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n]) * strength, dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * strength, l = Math.hypot(dx, dy, 1), i = (y * n + x) * 4;
+      d[i] = (-dx / l * .5 + .5) * 255; d[i + 1] = (dy / l * .5 + .5) * 255; d[i + 2] = (1 / l * .5 + .5) * 255; d[i + 3] = 255; }
+    g.putImageData(im, 0, 0); }, repeat, false);
+}
+function heightNormal(n, draw, strength, repeat) {   // draw a grey height field on a canvas, return its normal map
+  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'); draw(g, n, n);
+  const d = g.getImageData(0, 0, n, n).data, h = new Float32Array(n * n); for (let i = 0; i < h.length; i++) h[i] = d[i * 4] / 255; return normalTex(n, h, strength, repeat);
+}
+let _G0; function GRAIN0() { return _G0 || (_G0 = dataTex(1024, d => { const r = rng(27); for (let i = 0; i < d.length; i += 4) { const v = (.8 + .2 * r()) * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } }, [6, 3])); }
+function dataTex(n, fill, repeat) { return canvasTex(n, n, (g) => { const im = g.createImageData(n, n); fill(im.data); g.putImageData(im, 0, 0); }, repeat, false); }
+
+// ---------- cushion surface (same formula as plan.py) ----------
+const gfn = s => Math.pow(clamp(1 - Math.pow(Math.abs(s), CU.p)), CU.q);
+function toUV(x, z) { let u = x / CU.A, v = z / CU.B; for (let k = 0; k < 4; k++) { u = x / (CU.A * (1 - CU.bow * (1 - v * v))); v = z / (CU.B * (1 - CU.bow * (1 - u * u))); } return [clamp(u, -1, 1), clamp(v, -1, 1)]; }
+function wrinkle(u, v) { let w = 0; for (const su of [-1, 1]) for (const sv of [-1, 1]) { const du = su - u, dv = sv - v, rho = Math.hypot(du, dv) + 1e-6, ang = Math.atan2(dv * sv, du * su) - Math.PI / 4;
+  w += Math.sin(ang * 9 + su * 1.3 + sv * .7) * Math.exp(-rho / .32) * clamp(rho / .1); } return CU.wr * w; }
+const hUV = (u, v) => CU.seam + CU.H * gfn(u) * gfn(v) + wrinkle(u, v) * Math.pow(gfn(u), .3) * Math.pow(gfn(v), .3);
+const hXZ = (x, z) => { const [u, v] = toUV(x, z); return hUV(u, v); };
+const xzUV = (u, v) => [CU.A * u * (1 - CU.bow * (1 - v * v)), CU.B * v * (1 - CU.bow * (1 - u * u))];
+
+// ---------- studio: spa set ----------
+const KEYDIR = new THREE.Vector3(-5.5, 7.0, 3.5);   // ~47 deg high, camera-left (bible: key 45 deg)
+function setupLook() {
+  scene.background = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#cfc5b8'); gr.addColorStop(.45, '#e3dbcf'); gr.addColorStop(1, '#d8cec0'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  BG.over = scene.background; BG.macro = canvasTex(4, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#4a433c'); gr.addColorStop(.3, '#5a5249'); gr.addColorStop(.62, '#8c8174'); gr.addColorStop(1, '#ada092'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  scene.fog = new THREE.Fog('#ddd4c7', 40, 90);
+  const env = new THREE.Scene();
+  const sky = canvasTex(8, 512, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#8d8378'); gr.addColorStop(.3, '#6a6057'); gr.addColorStop(.47, '#3d342e'); gr.addColorStop(.5, '#231d19'); gr.addColorStop(.54, '#6f6255'); gr.addColorStop(.8, '#9a8b78'); gr.addColorStop(1, '#8a7c6a'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 48, 24), new THREE.MeshBasicMaterial({ map: sky, side: THREE.BackSide })));
+  const panel = (mat, x, y, z, sx, sy) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), mat); m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m); };
+  const lum = (c, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide });
+  const win = canvasTex(512, 384, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#2a2320'; const b = 30;
+    g.fillRect(0, 0, w, b); g.fillRect(0, h - b, w, b); g.fillRect(0, 0, b, h); g.fillRect(w - b, 0, b, h); for (let i = 1; i < 3; i++) g.fillRect(i * w / 3 - b / 2, 0, b, h); g.fillRect(0, h / 2 - b / 2, w, b); });
+  panel(new THREE.MeshBasicMaterial({ map: win, color: new THREE.Color('#fff3e2').multiplyScalar(3.0), side: THREE.DoubleSide }), -8, 7, 6, 8, 6);   // window, high camera-left (key)
+  panel(lum('#ffffff', 2.2), -3, 10, -2, 7, 4);           // overhead softbox
+  panel(lum('#ffe9d2', 2.0), 10, 3, -6, 3, 9);            // warm rim strip, back right
+  panel(lum('#ffffff', 1.0), 4, 5, 11, 7, 3);             // weak front fill card
+  panel(lum('#1a1512', 1), 10, 4, 5, 6, 8); panel(lum('#1a1512', 1), -10, 3, -7, 5, 7);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .02).texture;
+  scene.add(new THREE.HemisphereLight('#fff7ec', '#b9a892', .5));
+  // the higher key hits the table ~1.7x more directly: intensity trimmed so the travertine does not wash out
+  const key = new THREE.DirectionalLight('#fff3e4', 2.75); key.position.copy(KEYDIR); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -6.6, right: 7.4, top: 6.0, bottom: -4.5, near: 3.5, far: 15.5 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 4;   // fitted to the visible table + casters for this KEYDIR
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#ffd5aa', 1.1); rim.position.set(5, 3.2, -6.5); scene.add(rim);
+  // honed travertine table
+  const tv = travertine(12);
+  // honed (matte) travertine: Lambert keeps the big table cheap on SwiftShader; pits + veins live in a 2K bump map
+  const tableM = new THREE.MeshLambertMaterial({ map: tv.map, color: '#ffffff', bumpMap: tv.bump, bumpScale: 1.2, emissive: '#ffffff', emissiveMap: tv.map, emissiveIntensity: .26 });
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), tableM);
+  for (const t of [tv.map, tv.rough, tv.bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(25, 25); }
+  table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
+  // macro backdrop: a soft sweep wall with a vertical + radial vignette (lighter behind the roller), fogged like the table
+  BACK = new THREE.Mesh(new THREE.PlaneGeometry(26, 14), new THREE.MeshBasicMaterial({ fog: false, map: canvasTex(256, 256, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#5f574e'); gr.addColorStop(.45, '#6e655b'); gr.addColorStop(1, '#8c8174'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const rg = g.createRadialGradient(w / 2, h * .66, 4, w / 2, h * .66, w * .42); rg.addColorStop(0, 'rgba(160,148,134,.55)'); rg.addColorStop(1, 'rgba(160,148,134,0)'); g.fillStyle = rg; g.fillRect(0, 0, w, h); }) }));
+  BACK.position.y = 7; BACK.visible = false; scene.add(BACK);
+  // baked contact AO blobs (alphaMap reads the green channel: white rect = opaque, on an opaque black ground)
+  BLOB = (w, d, soft, op, col = '#2b2118') => { const tex = canvasTex(256, 256, (g, cw, ch) => { const pad = soft * cw; g.fillStyle = '#000'; g.fillRect(0, 0, cw, ch); g.filter = `blur(${pad * .45}px)`; g.fillStyle = '#fff'; g.beginPath(); g.roundRect(pad, pad, cw - pad * 2, ch - pad * 2, pad * .9); g.fill(); }, null, false);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: col, alphaMap: tex, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.x = -Math.PI / 2; m.position.y = .001; m.renderOrder = -1; return m; };
+}
+function travertine(seed) {
+  const r = rng(seed), N = 2048, pits = [];
+  for (let i = 0; i < 480; i++) { const big = r() < .04, rx = big ? 7 + r() * 14 : 1.5 + r() ** 2 * 6; pits.push([r() * N, r() * N, rx, rx * (.16 + r() * .22), (r() - .5) * .12, .5 + r() * .5]); }
+  const veins = []; for (let i = 0; i < 40; i++) veins.push([r() * N, 2 + r() * 28, r() * 9, r() < .55, .03 + r() * .06, r() * 100]);
+  const map = canvasTex(N, N, (g) => { g.fillStyle = '#d9cfc1'; g.fillRect(0, 0, N, N);
+    for (const [y, wd, ph, dark, a, k] of veins) { g.strokeStyle = dark ? `rgba(166,144,118,${a * 1.3})` : `rgba(244,238,228,${a * 1.5})`; g.lineWidth = wd; g.filter = `blur(${wd * .35}px)`; g.beginPath();
+      for (let x = -20; x <= N + 20; x += 32) g.lineTo(x, y + Math.sin(x * .0023 + ph) * 18 + Math.sin(x * .011 + k) * 4); g.stroke(); }
+    g.filter = 'none';
+    for (const [x, y, rx, ry, rot, a] of pits) { g.fillStyle = `rgba(244,239,230,${.45 * a})`; g.beginPath(); g.ellipse(x, y + ry * .45, rx * 1.05, ry * .9, rot, 0, TAU); g.fill();
+      g.fillStyle = `rgba(140,118,92,${.4 * a})`; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); }
+    const im = g.getImageData(0, 0, N, N), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - .5) * 8; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(im, 0, 0); });
+  const veinPath = (g, y, ph, k) => { g.beginPath(); for (let x = -20; x <= N + 20; x += 32) g.lineTo(x, y + Math.sin(x * .0023 + ph) * 18 + Math.sin(x * .011 + k) * 4); g.stroke(); };
+  const bump = canvasTex(N, N, (g) => { g.fillStyle = '#c8c8c8'; g.fillRect(0, 0, N, N);
+    for (const [y, wd, ph, dark, a, k] of veins) { g.strokeStyle = dark ? 'rgba(150,150,150,.5)' : 'rgba(225,225,225,.4)'; g.lineWidth = wd * .6; g.filter = `blur(${wd * .3}px)`; veinPath(g, y, ph, k); }
+    g.filter = 'blur(1.2px)'; for (const [x, y, rx, ry, rot] of pits) { g.fillStyle = '#202020'; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); }
+    g.filter = 'none'; const rr = rng(seed + 2), im = g.getImageData(0, 0, N, N), d = im.data; for (let i = 0; i < d.length; i += 4) { const n = (rr() - .5) * 14; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(im, 0, 0); }, null, false);
+  const rough = canvasTex(N, N, (g) => { const rr = rng(seed + 1), im = g.createImageData(N, N), d = im.data; for (let i = 0; i < N * N; i++) { const v = (.6 + .14 * rr()) * 255; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } g.putImageData(im, 0, 0);
+    for (const [y, wd, ph, dark, a, k] of veins) { g.strokeStyle = dark ? 'rgba(120,120,120,.35)' : 'rgba(200,200,200,.3)'; g.lineWidth = wd; g.filter = `blur(${wd * .35}px)`; veinPath(g, y, ph, k); }
+    g.filter = 'none'; for (const [x, y, rx, ry, rot] of pits) { g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, TAU); g.fill(); } }, null, false);
+  return { map, bump, rough };
+}
+function props() {
+  // eucalyptus sprig (glaucous, waxy) top-left, a rolled linen towel top-right, two warm stones bottom-right
+  const leafN = heightNormal(512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); g.strokeStyle = '#000'; g.lineCap = 'round';
+    g.filter = 'blur(3px)'; g.lineWidth = 9; g.beginPath(); g.moveTo(w * .02, h / 2); g.lineTo(w * .98, h / 2); g.stroke();   // midrib groove
+    g.filter = 'blur(2px)'; g.lineWidth = 3; g.strokeStyle = 'rgba(40,40,40,.7)';
+    for (let i = 1; i < 9; i++) for (const sd of [-1, 1]) { const x0 = w * (.08 + i * .1); g.beginPath(); g.moveTo(x0, h / 2); g.quadraticCurveTo(x0 + w * .08, h / 2 + sd * h * .2, x0 + w * .16, h / 2 + sd * h * .38); g.stroke(); } }, 5);
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#9db39a', roughness: .45, normalMap: leafN, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .9, side: THREE.DoubleSide });
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#8a6b52', roughness: .7 });
+  const sprig = (x, z, ry, n, seed) => { const r = rng(seed), grp = new THREE.Group();
+    const pts = []; for (let i = 0; i <= 8; i++) pts.push(new THREE.Vector3(i * .26, .03 + Math.sin(i * .5) * .01, Math.sin(i * .6) * .06));
+    const curve = new THREE.CatmullRomCurve3(pts); const stem = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, .012, 6), stemMat); stem.castShadow = true; grp.add(stem);
+    const leafGs = [-.32, .05, .3].map(tw => { const g = new THREE.CircleGeometry(.5, 24, 1); g.scale(1, .62, 1);   // cupped ~20 deg along the midrib, tip curled, a slight twist per leaf
+      const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, Math.abs(y) * .36 + x * x * .2 + tw * x * y - .04); } g.computeVertexNormals(); return g; });
+    for (let i = 0; i < n; i++) { const u = (i + .5) / n, pp = curve.getPoint(u * .96), s = .18 + .1 * (1 - u) + r() * .04;
+      for (const side of [-1, 1]) { const m = new THREE.Mesh(leafGs[Math.floor(r() * 3)], leafMat); m.scale.setScalar(s); m.rotation.set(-Math.PI / 2 + (r() - .5) * .3, 0, side * (1.0 + r() * .4) + (r() - .5) * .2);
+        m.position.set(pp.x + side * .02, pp.y + .01 + r() * .03, pp.z + side * s * .45); m.castShadow = true; m.receiveShadow = true; grp.add(m); } }
+    grp.position.set(x, 0, z); grp.rotation.y = ry; scene.add(grp); };
+  sprig(-2.6, -3.45, .25, 6, 3); sprig(-2.2, -3.95, -.12, 5, 9);
+  const linen = canvasTex(1024, 1024, (g, w, h) => { const r = rng(4); g.fillStyle = '#ece5da'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 3) { g.fillStyle = `rgba(150,130,110,${.05 + r() * .08})`; g.fillRect(i, 0, 1.2, h); g.fillRect(0, i, w, 1.2); }
+    for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(120,100,80,${.05 + r() * .1})`; g.fillRect(r() * w, r() * h, 1 + r() * 8, 1); } }, [3, 2]);
+  const terry = noiseField(1024, [[256, 1], [512, .8], [128, .3]], 41), terryN = normalTex(1024, terry, 9, [10, 5]);
+  const towelM = new THREE.MeshStandardMaterial({ map: linen, roughness: 1, roughnessMap: GRAIN0(), normalMap: terryN, normalScale: new THREE.Vector2(.9, .9), envMapIntensity: .6 });
+  const lip = [[0, -1.2], [.3, -1.2], [.37, -1.195], [.405, -1.175], [.42, -1.14], [.42, 1.14], [.405, 1.175], [.37, 1.195], [.3, 1.2], [0, 1.2]].map(([r, y]) => new THREE.Vector2(r, y));
+  const towel = new THREE.Mesh(new THREE.LatheGeometry(lip, 64), towelM); towel.rotation.z = Math.PI / 2; towel.rotation.y = .5; towel.position.set(3.1, .42, -4.0); towel.castShadow = towel.receiveShadow = true; scene.add(towel);
+  const endT = canvasTex(512, 512, (g, w, h) => { g.fillStyle = '#e8e0d4'; g.fillRect(0, 0, w, h); const r = rng(8);
+    for (let k = 0; k < 7; k++) { const sh = 205 + r() * 30; g.strokeStyle = `rgb(${sh + 18},${sh + 10},${sh - 4})`; g.lineWidth = 15; g.beginPath(); for (let a = k * TAU; a <= (k + 1) * TAU + .01; a += .04) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }   // each wrap a slightly different cream
+    g.strokeStyle = 'rgba(120,100,80,.55)'; g.lineWidth = 4; g.filter = 'blur(1px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .04) { const rr = 12 + (a + Math.PI) / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); });
+  const endN = heightNormal(512, (g, w, h) => { g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); g.strokeStyle = '#000'; g.lineWidth = 9; g.filter = 'blur(3px)'; g.beginPath(); for (let a = 0; a < 7 * TAU; a += .03) { const rr = 12 + a / (7 * TAU) * 236; g.lineTo(256 + Math.cos(a) * rr, 256 + Math.sin(a) * rr); } g.stroke(); }, 8);
+  const endM = new THREE.MeshStandardMaterial({ map: endT, normalMap: endN, roughness: .95 });
+  for (const s of [-1, 1]) { const c = new THREE.Mesh(new THREE.CircleGeometry(.39, 48), endM); c.position.set(0, s * 1.2015, 0); c.rotation.x = -s * Math.PI / 2; towel.add(c); }
+  const stoneM = new THREE.MeshStandardMaterial({ color: '#8f857a', roughness: .42, envMapIntensity: .7 });
+  for (const [x, z, s] of [[2.45, 3.35, .34], [2.85, 3.05, .24]]) { const st = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), stoneM); st.scale.set(s, s * .45, s * .8); st.position.set(x, s * .44, z); st.castShadow = st.receiveShadow = true; scene.add(st); }
+}
+
+// ---------- velvet: the pile is combed toward the lens (deep); drawn strokes lift it along the stroke (silvery) ----------
+const VU = {
+  uNap: { value: null }, uDraw: { value: null }, uDR: { value: new THREE.Vector4() }, uPileA: { value: null }, uPileF: { value: null },
+  uBCt: { value: new THREE.Vector4() }, uBCe: { value: new THREE.Vector2(.2, .2) }, uMac: { value: 0 }, uFresh: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
+const PAL = { base: '#5a1428', tintD: [.60, .24, .31], tintL: [.90, .70, .74], silver: [1.0, .90, .92], plain: '#5e1a2c', rim: [.74, .42, .49], tuft: '#6c2236' };
+const VELVET_GLSL = `
+uniform sampler2D uNap, uDraw, uPileA, uPileF, uGrain; uniform vec4 uDR, uBCt, uFresh; uniform vec2 uBCe; uniform float uMac; varying vec3 vWP; varying vec2 vCU;
+float gK, gAO, gCoh, gW, gWz, gRough, gG; vec2 gNap, gP;
+void groom(vec2 p) {
+  gRough = 0.0;
+  vec2 tuv = (p + vec2(A_ + .2, B_ + .2)) / vec2(2.0 * A_ + .4, 2.0 * B_ + .4);
+  vec4 nt = texture2D(uNap, tuv);
+  vec2 wander = nt.xy * 2.0 - 1.0; float coh = nt.z;
+  vec2 V = normalize(cameraPosition.xz - vWP.xz);
+  vec2 base = normalize(vec2(0.0, 1.0) + wander * .2);                  // combed smooth toward the lens, a soft wander
+  vec4 dr = texture2D(uDraw, (p - uDR.xy) * uDR.zw);
+  float w = clamp(dr.b * 1.015, 0.0, 1.0);
+  vec2 dv = dr.rg * 2.0 - 1.0; float dl = length(dv);
+  vec2 dir = dl > .004 ? dv / dl : base;
+  float kb = .15 + .07 * (1.0 - coh) + .04 * wander.x;                  // the combed field: deep, a faint cloudiness
+  float kd = .8 + .2 * clamp(-dot(dir, V), -1.0, 1.0);                // a drawn line: silvery, brightest running away from the lens
+  gG = texture2D(uGrain, p * .085).r;                                   // ~1.5 mm pile clumps
+  float fz = .5 * (texture2D(uGrain, p * .13 + .31).r + texture2D(uGrain, p * .21 + .17).r);
+  float ws = smoothstep(.12, .88, w + (fz - .91) * 2.2 * (1.0 - abs(2.0 * w - 1.0)));   // fibrous, fuzzy line edges
+  gK = clamp(mix(kb, kd, ws), 0.0, 1.0);
+  // the band the wipe has just combed keeps a faint fresh gloss for a moment (fades to nothing well before the loop)
+  float fr = uFresh.w * smoothstep(uFresh.x + .05, uFresh.x - .25, abs(p.x)) * smoothstep(uFresh.y - .1, uFresh.y + .4, p.y) * (1.0 - smoothstep(uFresh.z - .5, uFresh.z + .3, p.y));
+  gK = clamp(gK + .09 * fr * (1.0 - ws), 0.0, 1.0);
+  vec2 napv = normalize(mix(base, dir, ws) + 1e-4);
+  gNap = napv; gWz = napv.y * napv.y; gCoh = mix(.55 + .45 * coh, 1.0, ws); gW = ws; gP = p;
+  // brush contact AO (an ellipse around the contact patch: the toe while drawing, the whole bed for the wipe)
+  vec2 bd = p - uBCt.xy; vec2 ax = vec2(cos(uBCt.z), sin(uBCt.z)); float lx = dot(bd, ax), lz = dot(bd, vec2(-ax.y, ax.x));
+  float ab = (1.0 - smoothstep(uBCe.x * .55, uBCe.x * 1.25, abs(lx))) * (1.0 - smoothstep(uBCe.y * .45, uBCe.y * 1.3, abs(lz)));
+  gAO = 1.0 - .45 * uBCt.w * ab;
+  // wrap AO: a soft falloff inside the piped seam on all four sides
+  float de = min((1.0 - abs(vCU.x)) * A_, (1.0 - abs(vCU.y)) * B_);
+  gAO *= 1.0 - .12 * (1.0 - smoothstep(.0, .3, de));
+  // broad key gradient across the dome: brightest upper-left, falling toward the lower-right seam
+  vec2 cu = vCU; float diag = clamp(.5 + .3 * (-cu.x - cu.y), 0.0, 1.0);
+  float rr4 = pow(pow(abs(cu.x), 4.0) + pow(abs(cu.y), 4.0), .25);
+  gAO *= (.8 + .2 * diag) * (1.0 - .08 * smoothstep(.3, 1.0, rr4));
+}`;
+const v3 = a => `vec3(${a.map(x => x.toFixed(3)).join(', ')})`;
+function velvetOBC(U) {
+  return sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec2 vCU;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vCU = uv;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + VELVET_GLSL.replace(/A_/g, CU.A.toFixed(3)).replace(/B_/g, CU.B.toFixed(3)))
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        groom(vWP.xz);
+        float lum0 = dot(diffuseColor.rgb, vec3(.3, .55, .15));
+        diffuseColor.rgb *= mix(.62, 1.6, gK) * (1.0 + 1.5 * (gG - .91));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum0) * ${v3(PAL.silver)} * 2.3, .6 * smoothstep(.45, 1.0, gK) * gW);   // a drawn line reads silvery
+        gAO *= mix(.85, 1.0, smoothstep(${(CU.seam - .02).toFixed(3)}, ${(CU.seam + .06).toFixed(3)}, vWP.y));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { // pile streaks run along the nap: blend a z-aligned and an x-aligned sample of the 2K anisotropic pile by nap direction
+          float pf = .5;
+          vec2 pz = texture2D(uPileA, gP * pf).rg * 2.0 - 1.0, px = texture2D(uPileA, gP.yx * pf + .37).rg * 2.0 - 1.0;
+          vec3 tilt = mix(vec3(px.y, 0.0, px.x), vec3(pz.x, 0.0, pz.y), gWz);
+          normal = normalize(normal + (viewMatrix * vec4(tilt * .26 - vec3(gNap.x, 0.0, gNap.y) * .12, 0.0)).xyz);
+          gRough = (pz.x + px.y) * .5; }
+        { // velvet sheen (analytic, cheap): grazing x nap alignment, folded into the albedo so it is lit and shadowed like the pile
+          vec3 Vv = normalize(cameraPosition - vWP); vec3 Ng = normalize(inverseTransformDirection(nonPerturbedNormal, viewMatrix));
+          float nv = 1.0 - clamp(dot(Ng, Vv), 0.0, 1.0), graze = pow(nv, 2.0);
+          float alignS = abs(dot(gNap, normalize(Ng.xz + 1e-4)));
+          float sh = mix(.15, 1.25, gK) * (.35 + 2.6 * graze * (.4 + .6 * alignS) * gCoh);
+          vec3 tint = mix(${v3(PAL.tintD)}, ${v3(PAL.tintL)}, smoothstep(.45, 1.0, gK));
+          diffuseColor.rgb += tint * sh * .3; }`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.roughness = clamp(material.roughness + gRough * .12, 0.0, 1.0);`)
+      .replace('#include <lights_fragment_maps>', NO_IBL)   // velvet: no cubeUV env sampling (SwiftShader cost); hemisphere + flat sky term instead
+      .replace('#include <opaque_fragment>', `outgoingLight *= gAO;
+        #include <opaque_fragment>`);
+  };
+}
+const NO_IBL = `
+  #if defined( RE_IndirectDiffuse )
+    iblIrradiance += vec3(.42, .40, .37) * envMapIntensity;
+  #endif
+  #if defined( RE_IndirectSpecular )
+    radiance += vec3(.30, .29, .27) * envMapIntensity * (.4 + .6 * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0));
+  #endif`;
+function velvetMaterial(U) {
+  const mat = new THREE.MeshStandardMaterial({ color: PAL.base, roughness: .9, roughnessMap: GRAIN, envMapIntensity: .45 });
+  mat.onBeforeCompile = velvetOBC(U);
+  return mat;
+}
+// cheap velvet for the piping, pillow underside and corner knots: standard material + a fresnel sheen rim
+function plainVelvet() {
+  const m = new THREE.MeshStandardMaterial({ color: PAL.plain, roughness: .8, roughnessMap: GRAIN, normalMap: PILE, normalScale: new THREE.Vector2(.4, .4), envMapIntensity: .6 });
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', NO_IBL).replace('#include <opaque_fragment>', `{ float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);
+        outgoingLight += ${v3(PAL.rim)} * fr * .5 * (.4 + .6 * clamp(dot(normal, (viewMatrix * vec4(-.8, .4, .3, 0.0)).xyz), 0.0, 1.0)); }
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
+let PILE, GRAIN;
+function aniso(n, octs, seed) {   // tileable value noise with separate cell counts along x (across the nap) and y (along it)
+  const r = rng(seed), h = new Float32Array(n * n);
+  for (const [cx, cy, amp] of octs) {
+    const g = new Float32Array(cx * cy).map(() => r() * 2 - 1);
+    for (let y = 0; y < n; y++) { const fy = y / n * cy, y0 = Math.floor(fy), uy = fy - y0, sy = uy * uy * (3 - 2 * uy), ra = (y0 % cy) * cx, rb = ((y0 + 1) % cy) * cx;
+      for (let x = 0; x < n; x++) { const fx = x / n * cx, x0 = Math.floor(fx), ux = fx - x0, sx = ux * ux * (3 - 2 * ux), xa = x0 % cx, xb = (x0 + 1) % cx;
+        h[y * n + x] += amp * lerp(lerp(g[ra + xa], g[ra + xb], sx), lerp(g[rb + xa], g[rb + xb], sx), sy); } }
+  }
+  return h;
+}
+function makeVelvetTextures() {
+  const pile = noiseField(512, [[128, 1], [256, .6]], 21);
+  PILE = normalTex(512, pile, 2.5, [9, 9]);
+  GRAIN = dataTex(1024, d => { const r = rng(22); for (let i = 0; i < d.length; i += 4) { const v = (.82 + .18 * r()) * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } }, [6, 6]);
+  // 2K anisotropic pile: fine streaks along the nap (one tile = 2 world units = 20 cm)
+  const NP = 2048, pa = aniso(NP, [[1024, 160, 1], [512, 96, .55]], 23);
+  VU.uPileA.value = normalTex(NP, pa, 2.6, null); VU.uPileA.value.wrapS = VU.uPileA.value.wrapT = THREE.RepeatWrapping;
+  // the combed field's gentle wander (rg) and its coherence (b)
+  const N = 256, a1 = noiseField(N, [[6, 1], [12, .5], [24, .25]], 31), co = noiseField(N, [[10, 1], [22, .5], [48, .25]], 33);
+  VU.uNap.value = dataTex(N, d => { for (let i = 0; i < N * N; i++) { const ang = a1[i] * 2.2, c = clamp(.75 + co[i] * .4, .3, 1);
+    d[i * 4] = (Math.sin(ang) * .5 + .5) * 255; d[i * 4 + 1] = (Math.cos(ang) * .25 + .5) * 255; d[i * 4 + 2] = c * 255; d[i * 4 + 3] = 255; } });
+  VU.uNap.value.wrapS = VU.uNap.value.wrapT = THREE.ClampToEdgeWrapping;
+  VU.uPileF.value = PILE;
+  VU.uGrain = { value: dataTex(1024, d => { const r = rng(29); for (let i = 0; i < d.length; i += 4) { const v = (.82 + .18 * r()) * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } }) };
+  VU.uGrain.value.wrapS = VU.uGrain.value.wrapT = THREE.RepeatWrapping;
+}
+
+// ---------- the drawn field: a per-frame canvas (r,g = nap direction x coverage, b = coverage), rebuilt for each t ----------
+let DRAW, DRAWT, DCV, DG, DPX;
+function makeDraw() {
+  const X0 = -CU.A - .15, Z0 = -CU.B - .15, WU = 2 * CU.A + .3, HU = 2 * CU.B + .3;
+  DPX = 200; const w = Math.round(WU * DPX), h = Math.round(HU * DPX);
+  DCV = document.createElement('canvas'); DCV.width = w; DCV.height = h; DG = DCV.getContext('2d');
+  const out = document.createElement('canvas'); out.width = w; out.height = h; DRAW = out.getContext('2d');
+  DRAWT = new THREE.CanvasTexture(out); DRAWT.generateMipmaps = false; DRAWT.minFilter = DRAWT.magFilter = THREE.LinearFilter; DRAWT.flipY = false;
+  VU.uDraw.value = DRAWT; VU.uDR.value.set(X0, Z0, 1 / WU, 1 / HU);
+  DRAW.X0 = X0; DRAW.Z0 = Z0;
+  for (const s of EV.strokes) { s.T = s.pts.map(p => p[2]); }
+}
+const BG_RGB = 'rgb(128,128,0)';
+const STREAKS = [[-.3, .016, .74], [-.08, .01, .82], [.17, .014, .76], [.36, .012, .8]];   // [offset x line width, width, coverage]
+function lastIdx(T, t) { let lo = 0, hi = T.length; while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m + 1; else hi = m; } return lo - 1; }
+function updateDraw(t) {
+  const g = DG, X = x => (x - DRAW.X0) * DPX, Z = z => (z - DRAW.Z0) * DPX;
+  g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.fillStyle = BG_RGB; g.fillRect(0, 0, DCV.width, DCV.height);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const s of EV.strokes) {
+    if (t < s.t0) break;
+    const P = s.pts, i1 = lastIdx(s.T, t); if (i1 < 0) continue;
+    const pts = P.slice(0, i1 + 1);
+    if (t < s.t1 && i1 + 1 < P.length) { const a = P[i1], b = P[i1 + 1], u = clamp((t - a[2]) / Math.max(1e-6, b[2] - a[2])); pts.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), t]); }
+    if (s.kind === 'wipe') {   // the flat bed combs a band back toward the lens: from just behind its start to its leading edge
+      const a = pts[0], b = pts[pts.length - 1], ed = .3;
+      g.fillStyle = BG_RGB; g.fillRect(X(-EV.WIPE_HW), Z(a[1] - ed), EV.WIPE_HW * 2 * DPX, (b[1] - a[1] + 2 * ed) * DPX);
+      continue;
+    }
+    const n = pts.length, Ltot = s.taper ? pathLen(P) : 0; let acc = 0;
+    for (let i = 1; i < n; i++) {
+      const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-5) continue;
+      acc += l; let wf = 1;
+      if (s.taper) { const rem = Ltot - acc; wf = .35 + .65 * clamp(rem / (Ltot * s.taper)); }
+      const ux = dx / l, uz = dz / l;
+      g.strokeStyle = `rgb(${Math.round(128 + 127 * ux)},${Math.round(128 + 127 * uz)},255)`;
+      g.lineWidth = s.w * DPX * wf;
+      g.beginPath(); g.moveTo(X(a[0]), Z(a[1])); g.lineTo(X(b[0]), Z(b[1])); g.stroke();
+      for (const [o, ww, c] of STREAKS) {   // bristle streaks: thin bands where the pile is only partly lifted
+        const ox = -uz * o * s.w * wf, oz = ux * o * s.w * wf;
+        g.strokeStyle = `rgb(${Math.round(128 + 127 * c * ux)},${Math.round(128 + 127 * c * uz)},${Math.round(255 * c)})`; g.lineWidth = ww * DPX;
+        g.beginPath(); g.moveTo(X(a[0] + ox), Z(a[1] + oz)); g.lineTo(X(b[0] + ox), Z(b[1] + oz)); g.stroke(); }
+    }
+  }
+  DRAW.filter = 'none'; DRAW.fillStyle = BG_RGB; DRAW.fillRect(0, 0, DCV.width, DCV.height);
+  DRAW.filter = 'blur(5px)'; DRAW.drawImage(DCV, 0, 0); DRAW.filter = 'none';
+  DRAWT.needsUpdate = true;
+}
+function pathLen(P) { if (P.len) return P.len; let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return (P.len = L); }
+
+// ---------- the pillow ----------
+const NG = 150;
+let topGeo, topBase, PILLOW;
+function makePillow() {
+  makeVelvetTextures();
+  const velPlain = plainVelvet();
+  function gridN(NG, fy) { const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= NG; j++) for (let i = 0; i <= NG; i++) {
+      const u = Math.sin(Math.PI / 2 * (i / NG * 2 - 1)), v = Math.sin(Math.PI / 2 * (j / NG * 2 - 1)), [x, z] = xzUV(u, v), y = fy(u, v);
+      pos.push(x, y, z); uv.push(u, v); }
+    for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) { const a = j * (NG + 1) + i, b = a + 1, c = a + NG + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); gg.setIndex(idx); gg.computeVertexNormals(); return gg; }
+  topGeo = gridN(NG, hUV); topBase = topGeo.attributes.position.array.slice();
+  const botG = gridN(40, (u, v) => CU.seam - CU.seam * Math.min(1, 1.8 * gfn(u) * gfn(v)) + .004); botG.index.array.reverse(); botG.computeVertexNormals();
+  const pts = []; const M = 60;
+  for (let k = 0; k < 4 * M; k++) { const s = k / M, e = Math.floor(s), f = s - e, w = f * 2 - 1;
+    const [u, v] = [[w, -1], [1, w], [-w, 1], [-1, -w]][e]; const [x, z] = xzUV(u * .995, v * .995); pts.push(new THREE.Vector3(x, CU.seam, z)); }
+  const pipG = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'catmullrom', .2), 320, .07, 10, true);
+  const thread = new THREE.CylinderGeometry(.0055, .0035, 1, 5, 1); thread.translate(0, .5, 0);
+  const tuftM = new THREE.MeshStandardMaterial({ color: PAL.tuft, roughness: .7, envMapIntensity: .7 });
+  const knotG = new THREE.SphereGeometry(.055, 16, 12);
+  const grp = new THREE.Group(); scene.add(grp);
+  grp.add(BLOB(CU.A * 2 + .9, CU.B * 2 + .9, .2, .5), BLOB(CU.A * 2 + .1, CU.B * 2 + .1, .12, .62));
+  { const ks = BLOB(CU.A * 2 + 1.2, CU.B * 2 + 1.0, .08, .34); ks.position.x = .3; ks.position.z = -.19; grp.add(ks); }
+  const top = new THREE.Mesh(topGeo, velvetMaterial(VU)); top.castShadow = top.receiveShadow = true; top.frustumCulled = false; grp.add(top);
+  const bm = new THREE.Mesh(botG, velPlain); bm.receiveShadow = true; bm.castShadow = true; grp.add(bm);
+  const pip = new THREE.Mesh(pipG, velPlain); pip.castShadow = pip.receiveShadow = true; grp.add(pip);
+  const NT = 46, tufts = new THREE.InstancedMesh(thread, tuftM, NT * 4), r = rng(77), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+  let k = 0;
+  for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const [cx, cz] = xzUV(su, sv), out = new THREE.Vector3(su * CU.A, 0, sv * CU.B).normalize();
+    for (let i = 0; i < NT; i++) { const dir = out.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), (r() - .5) * 1.1); dir.y = (r() - .5) * .5 - .15; dir.normalize();
+      q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); m4.compose(new THREE.Vector3(cx - out.x * .02, CU.seam + (r() - .5) * .02, cz - out.z * .02), q, new THREE.Vector3(1, .1 + r() * .09, 1)); tufts.setMatrixAt(k++, m4); }
+    const knot = new THREE.Mesh(knotG, velPlain); knot.scale.set(1.2, .8, 1.2); knot.position.set(cx - out.x * .01, CU.seam, cz - out.z * .01); knot.castShadow = true; grp.add(knot);
+  }
+  tufts.castShadow = true; grp.add(tufts);
+  PILLOW = grp;
+}
+// the pillow gives under the brush: a soft elliptical dip around the contact patch
+let BP = null;
+function dentAt(x, z, y0) {
+  if (!BP) return y0;
+  const ex = x - BP.x, ez = z - BP.z, lx = ex * BP.ca + ez * BP.sa, lz = -ex * BP.sa + ez * BP.ca;
+  const fx = 1 - sm((Math.abs(lx) - BP.hx * .6) / (BP.hx * .7 + .08)), fz = 1 - sm((Math.abs(lz) - BP.hz * .5) / (BP.hz * .8 + .08));
+  return y0 - BP.d * fx * fz;
+}
+function updatePillow() {
+  const p = topGeo.attributes.position.array, b = topBase; let any = false;
+  for (let i = 0; i < p.length; i += 3) { const y = dentAt(b[i], b[i + 2], b[i + 1]); if (p[i + 1] !== y) { p[i + 1] = y; any = true; } }
+  if (any) { topGeo.attributes.position.needsUpdate = true; topGeo.computeVertexNormals(); }
+}
+
+function walnutMaps() {   // 2K walnut: colour, a grain height -> normal map, and a roughness map
+  const N = 2048, r = rng(14), lines = [];
+  for (let i = 0; i < 420; i++) lines.push([r() * N, .6 + r() * 3.2, r(), r() * 6, r() * 100, .15 + r() * .3]);
+  const draw = (g, mode) => { g.fillStyle = mode === 0 ? '#5a3a26' : mode === 1 ? '#808080' : '#7a7a7a'; g.fillRect(0, 0, N, N);
+    for (const [y0, wd, dk, ph, k, a] of lines) { const dark = dk < .5;
+      g.strokeStyle = mode === 0 ? `rgba(${dark ? '40,24,14' : '128,90,60'},${a})` : mode === 1 ? (dark ? `rgba(0,0,0,${a * .9})` : `rgba(255,255,255,${a * .5})`) : (dark ? `rgba(255,255,255,${a * .5})` : `rgba(0,0,0,${a * .4})`);
+      g.lineWidth = wd * 2; g.beginPath(); for (let x = -16; x <= N + 16; x += 24) g.lineTo(x, y0 + Math.sin(x * .006 + ph) * 12 + Math.sin(x * .0015 + k) * 30); g.stroke(); }
+    if (mode === 0) { for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(30,18,10,${.1 + r() * .2})`; g.beginPath(); g.ellipse(r() * N, r() * N, 2 + r() * 10, .8 + r() * 1.5, 0, 0, TAU); g.fill(); } } };
+  const map = canvasTex(N, N, g => draw(g, 0));
+  const rough = canvasTex(N, N, g => draw(g, 2), null, false);
+  const hc = document.createElement('canvas'); hc.width = hc.height = N; const hg = hc.getContext('2d'); draw(hg, 1);
+  const hd = hg.getImageData(0, 0, N, N).data, h = new Float32Array(N * N); for (let i = 0; i < h.length; i++) h[i] = hd[i * 4] / 255;
+  const normal = normalTex(N, h, 4, null);
+  return { map, normal, rough };
+}
+function fibreGeo(pts, rad, lift = .002) {   // a thin triangular tube along a polyline lying in the local XZ plane
+  const pos = [], idx = [], n = pts.length, S = 3;
+  for (let i = 0; i < n; i++) { const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const t = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), nx = new THREE.Vector3(0, 1, 0).cross(t).normalize(), ny = t.clone().cross(nx).normalize();
+    const taper = Math.min(1, Math.min(i, n - 1 - i) / 1.5 + .35) * rad;
+    for (let s = 0; s < S; s++) { const ang = s / S * TAU; pos.push(p[0] + (nx.x * Math.cos(ang) + ny.x * Math.sin(ang)) * taper, p[1] + lift + rad + (nx.y * Math.cos(ang) + ny.y * Math.sin(ang)) * taper, p[2] + (nx.z * Math.cos(ang) + ny.z * Math.sin(ang)) * taper); } }
+  for (let i = 0; i < n - 1; i++) for (let s = 0; s < S; s++) { const a = i * S + s, b = i * S + (s + 1) % S, c = a + S, d = b + S; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function fluffGeo(r) {   // a soft tangle: 4-6 curled fibres of random length, clustered angles, a barely lifted centre
+  const n = 4 + Math.floor(r() * 3), a0 = r() * TAU, parts = [];
+  for (let k = 0; k < n; k++) { const a = a0 + (r() - .5) * 2.4 + (k % 2) * Math.PI * (r() < .35 ? 1 : 0), L = .02 + r() * .05, c = Math.cos(a), s = Math.sin(a), cu = (r() - .5) * 7, off = [(r() - .5) * .012, (r() - .5) * .012];
+    parts.push(fibreGeo(curvePts(L, 7, (u, LL) => { const x = (u + .5) * LL * .9, z = Math.sin((u + .5) * cu) * LL * .25; return [off[0] + x * c - z * s, .004 * (1 - 4 * u * u) + .001, off[1] + x * s + z * c]; }), .0019 + r() * .0006, 0)); }
+  return mergeGeos(parts);
+}
+function mergeGeos(gs) { const pos = [], idx = []; let off = 0; for (const g of gs) { pos.push(...g.attributes.position.array); idx.push(...g.index.array.map(i => i + off)); off += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
+function curvePts(len, n, f) { const p = []; for (let i = 0; i < n; i++) { const u = i / (n - 1) - .5; p.push(f(u, len)); } return p; }
+// ---------- the brush: contoured walnut back, inlaid brass plate, a splayed bristle skirt ----------
+let brush, BTILT, WALNUT, BRASS;
+function makeBrush() {
+  // the short-05 walnut clothes brush, 13.5 cm, with an oval bristle bed (a narrow, rounded toe to draw with).
+  // brush (at the toe, yawed, on the surface normal) > BTILT (pivots on the toe) > body (offset so the toe is the origin)
+  BRASS = new THREE.MeshStandardMaterial({ color: '#c9a063', metalness: 1, roughness: .28, envMapIntensity: 1.3 });
+  const Wm = walnutMaps(); WALNUT = new THREE.MeshStandardMaterial({ map: Wm.map, normalMap: Wm.normal, normalScale: new THREE.Vector2(.6, .6), roughnessMap: Wm.rough, roughness: 1, envMapIntensity: .9 });
+  const root = new THREE.Group(); root.scale.setScalar(EV.BS); scene.add(root);
+  BTILT = new THREE.Group(); root.add(BTILT);
+  brush = new THREE.Group(); brush.position.x = -EV.TIPX / EV.BS; BTILT.add(brush);
+  const outer = root; brush = Object.assign(brush, {});
+  // oval (superellipse) back, extruded with a deep rounded chamfer
+  const shp = new THREE.Shape(), L = .5, Wd = .17, NS = 72;
+  for (let i = 0; i <= NS; i++) { const a = i / NS * TAU, c = Math.cos(a), sn = Math.sin(a); const x = L * Math.sign(c) * Math.pow(Math.abs(c), .62), y = Wd * Math.sign(sn) * Math.pow(Math.abs(sn), .75); i ? shp.lineTo(x, y) : shp.moveTo(x, y); }
+  const bodyG = new THREE.ExtrudeGeometry(shp, { depth: .07, bevelEnabled: true, bevelThickness: .055, bevelSize: .055, bevelSegments: 6, curveSegments: 72 });
+  bodyG.rotateX(-Math.PI / 2); bodyG.computeBoundingBox();
+  { const p = bodyG.attributes.position, uv = bodyG.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) * .9 + .5, p.getZ(i) * .9 + .5); }
+  const body = new THREE.Mesh(bodyG, WALNUT); body.position.y = .145 + .055; body.castShadow = body.receiveShadow = true; brush.add(body);
+  const topY = body.position.y + .07 + .055;
+  // inlaid brass plate: a dark recess, then a bevelled plate sitting a hair below the walnut surface
+  const rr = (w, h, r) => { const s = new THREE.Shape(); s.moveTo(-w / 2 + r, -h / 2); s.lineTo(w / 2 - r, -h / 2); s.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + r); s.lineTo(w / 2, h / 2 - r); s.quadraticCurveTo(w / 2, h / 2, w / 2 - r, h / 2);
+    s.lineTo(-w / 2 + r, h / 2); s.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - r); s.lineTo(-w / 2, -h / 2 + r); s.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2); return s; };
+  const rec = new THREE.Mesh(new THREE.ShapeGeometry(rr(.47, .105, .03), 8), new THREE.MeshBasicMaterial({ color: '#1c120b' })); rec.rotation.x = -Math.PI / 2; rec.position.y = topY + .0015; brush.add(rec);
+  const plG = new THREE.ExtrudeGeometry(rr(.44, .08, .025), { depth: .004, bevelEnabled: true, bevelThickness: .004, bevelSize: .006, bevelSegments: 3, curveSegments: 8 }); plG.rotateX(-Math.PI / 2);
+  const plate = new THREE.Mesh(plG, BRASS); plate.position.y = topY - .002; brush.add(plate);
+  // stock (the bristle block) a little narrower than the back
+  const stock = new THREE.Mesh(new RoundedBoxGeometry(1.06, .05, .44, 3, .02), new THREE.MeshStandardMaterial({ color: '#2e1f15', roughness: .75 })); stock.position.y = .125; brush.add(stock);
+  // bristle tufts: thin strands splaying out past the back's outline, leaning against the direction of travel (+z local)
+  const strands = []; const r = rng(61);
+  for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + r() * .5, sp = .1 + r() * .12; const g = new THREE.CylinderGeometry(.0028, .0042, .125, 4, 1); g.translate(0, .0625, 0);
+    g.rotateX(Math.sin(a) * sp); g.rotateZ(Math.cos(a) * sp); g.translate(Math.cos(a) * .008, 0, Math.sin(a) * .008); strands.push(g); }
+  const tuftG = mergeGeos(strands); tuftG.rotateX(Math.PI); tuftG.translate(0, .12, 0);   // hang down from the stock
+  const rows = 8, cols = 22, tm = new THREE.InstancedMesh(tuftG, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .7, envMapIntensity: .8 }), rows * cols);
+  let k = 0; const e = new THREE.Euler(), qq = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), ps = new THREE.Vector3(), col = new THREE.Color();
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const fx = (i + .5) / cols * 2 - 1, fz = (j + .5) / rows * 2 - 1, edge = Math.max(Math.abs(fx) ** 3, Math.abs(fz) ** 2);
+    ps.set(fx * .54 + (r() - .5) * .03, 0, fz * .235 * Math.pow(Math.max(0, 1 - fx ** 4), .45) + (r() - .5) * .03);   // oval bed: the ends narrow to a rounded toe   // +-30 % of the tuft spacing: no comb-row teeth
+    // splay outward at the skirt, trail the tips backwards (-z) as the brush is pulled along +z
+    e.set(-(fz * .55 * edge) + .2 + r() * .06, 0, fx * .5 * edge + (r() - .5) * .08); qq.setFromEuler(e);
+    sc.set(1, .75 + r() * .5, 1); _m.compose(ps, qq, sc); tm.setMatrixAt(k, _m);
+    col.set(r() < .15 ? '#b59f80' : '#d9c9ab').multiplyScalar(.9 + r() * .15); tm.setColorAt(k++, col); }
+  tm.castShadow = true; brush.add(tm);
+  brush.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  brush = outer;
+}
+
+// ---------- camera: a three-quarter top view, a slow 3 % push toward the payoff and back ----------
+function setCamera(t) {
+  const P = EV.payoff, k = sm((t - (P.t0 - 2.2)) / 2.4) * (1 - sm((t - (P.t1 + .6)) / 2.4));
+  const el = 53 * Math.PI / 180, az = -9 * Math.PI / 180, dist = 21.0 * (1 - .03 * k), tgt = new THREE.Vector3(.05, .5, .3 + .12 * k);
+  camera.position.set(tgt.x + dist * Math.cos(el) * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el) * Math.cos(az)); camera.lookAt(tgt);
+}
+
+// ---------- frame ----------
+const _up = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4();
+function render(v) {
+  const t = v < EV.TEND ? v : v - EV.duration;
+  setCamera(t);
+  // brush
+  const vis = atI(TR.vis, t); brush.visible = !!vis; BP = null; let bct = [0, 0, 0, 0], bce = [.2, .2];
+  if (vis) {
+    const bx = at(TR.x, t), bz = at(TR.z, t), yaw = at(TR.yaw, t), tilt = at(TR.tilt, t), lift = at(TR.lift, t);
+    const flat = 1 - clamp(tilt / .3);                    // 1 = laid flat (the wipe), 0 = on its toe (drawing)
+    const e = .2, gx = (hXZ(bx + e, bz) - hXZ(bx - e, bz)) / (2 * e), gz = (hXZ(bx, bz + e) - hXZ(bx, bz - e)) / (2 * e);
+    const ca = Math.cos(yaw), sa = Math.sin(yaw);
+    // contact patch centre: the toe while drawing, the bed centre when flat
+    const cx = bx - ca * EV.TIPX * flat, cz = bz - sa * EV.TIPX * flat;
+    const press = 1 - clamp(lift / .02), sink = lerp(.012, .022, flat) * press;
+    brush.position.set(bx, hXZ(cx, cz) + (hXZ(bx, bz) - hXZ(cx, cz)) * (1 - flat) - sink + lift, bz);
+    brush.rotation.set(0, 0, 0); brush.rotateY(-yaw);
+    const nrm = new THREE.Vector3(-gx, 1, -gz).normalize(); brush.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(_up, nrm));
+    BTILT.rotation.z = -tilt;
+    const hx = lerp(.13, EV.TIPX + .05, flat), hz = lerp(.12, .3, flat);
+    if (press > 0) BP = { x: cx, z: cz, ca, sa, hx, hz, d: lerp(.016, .03, flat) * press };
+    bct = [cx, cz, yaw, clamp(1 - lift / .25)]; bce = [hx, hz];
+  }
+  VU.uBCt.value.set(...bct); VU.uBCe.value.set(...bce);
+  updatePillow();
+  // the wipe's fresh band: a faint gloss that follows the wipe and fades over ~1.6 s
+  const P = EV.payoff, W = EV.strokes[EV.strokes.length - 1];
+  if (t >= P.t0 && t < P.t1 + 1.8) { const zl = at(TR.z, Math.min(t, P.t1)); VU.uFresh.value.set(EV.WIPE_HW, W.pts[0][1] - .3, t <= P.t1 ? zl + .3 : W.pts[W.pts.length - 1][1] + .3, 1 - sm((t - P.t1) / 1.6)); }
+  else VU.uFresh.value.set(0, 0, 0, 0);
+  updateDraw(t);
+  renderer.render(scene, camera);
+  octx.drawImage(renderer.domElement, 0, 0);
+}
+window.render = render; window.DBG = () => ({ brush, BTILT, camera, THREE, EV });
+window.ready = (async () => {
+  EV = await (await fetch('events.json')).json(); CU = EV.CU; TR = EV.track;
+  setupLook(); props(); makeDraw(); makePillow(); makeBrush(); render(0); window.DURATION = EV.duration;
+})();
+const q = new URLSearchParams(location.search);
+if (!q.has('headless')) { let t = parseFloat(q.get('t') || 0), playing = q.has('play'), last = performance.now();
+  window.ready.then(() => { const loop = now => { if (playing) t += (now - last) / 1000; last = now; if (t > EV.duration) t = 0; render(t); document.getElementById('ui').textContent = t.toFixed(2) + 's'; requestAnimationFrame(loop); }; requestAnimationFrame(loop); });
+  addEventListener('keydown', e => { if (e.key === ' ') playing = !playing; if (e.key === 'ArrowRight') t += 1; if (e.key === 'ArrowLeft') t = Math.max(0, t - 1); }); }
+</script></body></html>
