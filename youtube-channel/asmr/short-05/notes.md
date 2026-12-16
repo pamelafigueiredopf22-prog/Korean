@@ -15,8 +15,24 @@ Suggested first upload: (b) (no "ASMR" in it, keeps the channel near half of tit
 ## Description
 ```
 Tacky lint-roller crackle, velvet sheen flipping stripe by stripe, one slow sheet peel. Headphones on.
-Fully computer-generated 3D animation and synthesized sound, made procedurally.
+Fully computer-generated 3D animation, made procedurally. The sound is real recorded foley (sticky tape, fabric and brush recordings from Freesound), placed frame by frame.
 Which material next? Comment below.
+
+Sound effects (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) from Freesound.org via FSD50K, edited:
+"ae.Packaging Tape.aif" by Bunyi - freesound.org/s/45657/
+"Despegando cinta transparente (Taking off transparent tape).wav" by cdangels - freesound.org/s/403192/
+"Tape!!!" by danehager - freesound.org/s/235708/
+"Sticky Tape Unroll and Cut 2.wav" by digifishmusic - freesound.org/s/30653/
+"two thumps.aif" by gpenn76 - freesound.org/s/235689/
+"strip off duct tape" by lebcraftlp - freesound.org/s/253711/
+"Adhesive_Tape.wav" by MaxDemianAGL - freesound.org/s/130042/
+"Brush Writing SFX" by runirasmussen - freesound.org/s/178445/
+"Putting coat on and off with zippers.wav" by ryanconway - freesound.org/s/260743/
+"props duct tape using short pulls mono 8040.wav" by Soundholder - freesound.org/s/425641/
+"Tape_Pull_Rip_1.aif" by SunnySideSound - freesound.org/s/66814/
+"Tape_Pull_Rip_2.aif" by SunnySideSound - freesound.org/s/66815/
+"duct tape.aif" by Tomlija - freesound.org/s/75368/
+Other sounds CC0.
 ```
 (Spa short: the "No real objects were harmed" line is dropped, per critic amendment 10. Stylized, not photoreal:
 the synthetic-content box is optional; tick it if in doubt.)
@@ -47,13 +63,23 @@ The mid payoff is the macro sheet peel, 8.3-10.0 s.
 - 18.4-20.0 is stroke 1's first 1.6 s (state at t - 20), which flows into frame 1
 
 ## Sound
-- Bed and roller: a room-tone loop bed. A tacky crackle stream whose density follows roller speed. One tack tick per picked-up lint piece, placed at its x. A soft knock once per roller turn.
-- Low end: a faint centred 70-220 Hz pressure layer that pulses with the roll. Centred cushion fwumps on set-downs.
-- Lifts and payoff: tacky releases on lift-offs. The payoff adds a 240-300 Hz "thock".
-- Peel: one long crackling peel tear with a paper flutter on release.
-- Brush: a bristle-granular brush. It uses three combs with randomly wandering delays (0.6-2.8 ms, gains of 0.17) plus bristle ticks at 800-1800 Hz, low-passed at 4.5 kHz. No static comb, so no tonal bands. Bristle touchdown and lift-off sounds. Body high-passed at 200 Hz plus a light 250-500 Hz band; nothing muddy below 200 Hz. Fwumps are high-passed at 55 Hz and sit 3 dB lower, except on the payoff.
-- Exit and reset: a sheet rustle as the roller glides out. Fabric slides for the two cushions, moving L and R, then a settle and a few lint ticks. The swoop pans in from the left.
-- Stereo: |pan| ≤ 0.4, so ILD stays ≤ 6 dB. Sub-200 Hz is centred and the side level is trimmed for mono safety.
+v2 (Dec 16, owner feedback "sounds fake/synthetic", "not very quiet in the background"): re-scored with REAL recorded
+foley (`sound.py`, from `asmr/foley/` via `foley.py`). The synthesized v1 score is kept as `sound_synth.py`.
+- Rolling (4 strokes): a granular stream of real tape-peel crackle (steady regions of tape_peel_tex_01/03/05) whose
+  grain density (up to 70/s) and level follow the roller speed from `track.z`, plus a soft real velvet/hand-rub layer
+  (fabric_rub_tex_03, HP 300 Hz). One real tack tick per picked-up lint piece (1899 `snd.picks`, short slices of
+  tape_peel one-shots; fluff = fabric-rub crinkle, threads = thin tape rip), placed at the lint's own x.
+- Sheet seam, once per turn: dull soft thud + tacky tick. Set-downs: soft felt-dull thud + fabric + tack tick.
+  Lift-offs: a real tape release (tape_peel long one-shots) + tick.
+- Macro peel 8.3-10.0: tab separation ticks, then real peel crackle grains (tape_peel_tex_01/03/04) whose density
+  (up to 110/s) follows `track.peel` speed, thin tape-rip accents, and the release (tape rip + tick + plastic flutter).
+- Breath 11.0-11.4 and rest 12.2-12.45: digital silence. PAYOFF 12.45: long sellotape release + slow peel burst +
+  tape rip + second release + velvet rub + cushion thud, with a synthesized 56->42 Hz sub-bass weight (the only synthesis).
+  The roller's exit glide is airborne and silent.
+- Brush 14.0-16.6: soft fabric rub/brush grains following the brush speed and x, bristle flicks ~3/s, touchdown thud, lift-off rub.
+- Reset 17.2-17.8: two quiet fabric slides moving L and R, settle thud and a few lint ticks. Swoop: silent, until the set-down at 18.4.
+- No bed, no room tone: every sample tail is gated, grains end <= 60 ms after the motion stops, and an activity gate from
+  events.json makes every gap digitally silent. Pan from on-screen x, |pan| <= .4; side trimmed to 85 % for mono safety.
 
 ## Variation log fields
 tool: lint roller + clothes brush · material: velvet (fabric) · accents: sage velvet, walnut, brass on bone/travertine ·
@@ -92,3 +118,24 @@ Sound
 Bench (encode ms; A/B means of two interleaved runs, original vs round 3, at load average 7.5-10.7 from a parallel render):
 0.3 s 2063 -> 2108, 9.3 s macro 2614 -> 2421 (-7 %), 12.45 s 1858 -> 1885. qc.py: -15.0 LUFS, TP -2.6, LRA 9.2, centroid 1930 Hz,
 L/R corr 0.43, mono loss -1.46 dB, loudest at 12.51 s, edges -17.2 / -19.0 dB.
+
+### Independent audit pass (Dec 16)
+- Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam, so the seam is continuous and events stay sample-locked.
+
+## Sound credits
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 15 CC0 sources + the 13 CC BY 3.0
+sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited:
+trimmed, sliced into grains, resampled/re-pitched, EQ, level. The only synthesis is the sub-bass weight under the payoff.
+- "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_06, tape_peel_08)
+- "Despegando cinta transparente (Taking off transparent tape).wav" by cdangels, https://freesound.org/s/403192/, CC BY 3.0 (tape_peel_14)
+- "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20, tape_peel_tex_01)
+- "Sticky Tape Unroll and Cut 2.wav" by digifishmusic, https://freesound.org/s/30653/, CC BY 3.0 (tape_tear_01)
+- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_07, soft_thud_13)
+- "strip off duct tape" by lebcraftlp, https://freesound.org/s/253711/, CC BY 3.0 (tape_peel_tex_05)
+- "Adhesive_Tape.wav" by MaxDemianAGL, https://freesound.org/s/130042/, CC BY 3.0 (tape_peel_17)
+- "Brush Writing SFX" by runirasmussen, https://freesound.org/s/178445/, CC BY 3.0 (fabric_brush_01, fabric_brush_02)
+- "Putting coat on and off with zippers.wav" by ryanconway, https://freesound.org/s/260743/, CC BY 3.0 (fabric_rub_04, fabric_rub_tex_02)
+- "props duct tape using short pulls mono 8040.wav" by Soundholder, https://freesound.org/s/425641/, CC BY 3.0 (tape_peel_05, tape_peel_09, tape_peel_tex_03)
+- "Tape_Pull_Rip_1.aif" by SunnySideSound, https://freesound.org/s/66814/, CC BY 3.0 (tape_tear_09)
+- "Tape_Pull_Rip_2.aif" by SunnySideSound, https://freesound.org/s/66815/, CC BY 3.0 (tape_tear_03)
+- "duct tape.aif" by Tomlija, https://freesound.org/s/75368/, CC BY 3.0 (tape_peel_01, tape_peel_03, tape_peel_10)

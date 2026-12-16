@@ -15,9 +15,11 @@ Suggested upload: (b). The question drives comments, and the title has no "ASMR"
 ## Description
 ```
 Eight pastel chalk sticks, one slow steel stamp, and a rosette pressed into slate. Headphones on.
-Fully computer-generated 3D animation and synthesized sound, made procedurally. No real objects were harmed.
+Fully computer-generated 3D animation (CG), made procedurally. No real objects were harmed.
+The sound uses real recorded foley (dry snaps, crunches, crumbles, taps; Freesound, CC0 / CC BY 3.0, credits below).
 Which material next? Comment below.
 ```
+Paste the CC BY lines from "## Sound credits" (below) under the description.
 
 ## Hashtags (4)
 `#oddlysatisfying #asmr #crushing #satisfyingcrush`
@@ -86,7 +88,7 @@ The payoff is the press into powder and the rosette reveal (beats 4 and 5).
 - **Accents:** an 8-colour pastel wheel, which the critic asked for (more than the usual 2 hues).
 - **Camera:** low 8-10° 3/4 shot, a 12.5-13.5° macro of the rim, and a 62° high angle.
 - **Structure:** 8 quick sequential snaps, a slow grind, a breath, a slow-motion press, a reveal, then a tray-slide reset.
-- **Sound:** dry chalk snaps, crazing ticks, granular crumble, powder puff, stone glide.
+- **Sound:** (v2, real foley) dry real snaps + crunch + crumble, real crack-tick crazing, real crushing textures that follow the stamp's stick-slip, chalk-on-slate taps, sandpaper glide, true silence between beats.
 
 ## Disclosure
 Clearly stylized CG. The "altered or synthetic content" box is optional, but tick it if in doubt: the chalk is fairly photoreal.
@@ -158,3 +160,53 @@ Clearly stylized CG. The "altered or synthetic content" box is optional, but tic
 
   short-07 is at or below the reference on the same load.
 - **Loop:** snap SSIM between frame 0 and 20.033 s is 0.994.
+
+## Sound v2: real recorded foley (Dec 16)
+Owner feedback on the synth score: "sounds fake/synthetic, not crunchy/crisp enough, doesn't match the action" and "not very
+quiet in the background". `sound.py` is rebuilt on real recordings from `asmr/foley/` (the old score is kept as
+`sound_synth.py`). The **Sound** section above describes the old synth score. Every primary contact is placed with
+`foley.place_sample`, so its 5 ms onset lands on the event's sample in events.json. Each hit is varied (±100-200 cents,
+±2 dB, tilt) and levelled by the RMS of its first 35 ms. There is no room tone, bed, hum or hiss: every sample tail is gated to digital zero.
+
+| beat | layers |
+|---|---|
+| crazing (crack events, 1.6 s into each snap; wraps over the loop seam) | ~100 real crack-tick grains (5-12 ms) cut from dry bone, nutshell and walnut cracks and twig/grissini/chalk snaps. The rate rises from 2.5 to 28 per second and the level rises toward the snap, panned at the stick |
+| 8 snaps | a dry real snap (snap_brittle: grissini 20, chalk 17, stick 04, wood-panel 07/10/11, twig 01/06/09/15, chop 19) + a crunch_crisp layer + a crumble_powder one-shot 12-25 ms later + a 0.2-0.28 s real crush-texture crumble tail. A 3-part split adds a second smaller crunch 30-45 ms later. A very muted press creak (LP 1.5 kHz) sits in the 0.2 s of load before each snap |
+| 36 landings | a small real wood-on-wood tap (the hard "tok" of chalk on slate; HP 150 Hz, LP 7 kHz for edge hits, 5 kHz for flat), shortened to ~80 ms + a crumble grain (+ a crack tick on big edge hits). The gain comes from the piece size and flat hits are 4 dB under edge hits |
+| 244 crumbs | one real crumble grain each, gain from the crumb size. The 5 late crumbs in the hold are -9 dB |
+| grind 6.88-10.47 | crumble_powder_tex_01 (dirt crunch) + tex_02 (pepper-mill grind) + tex_03 (paprika crush). The level follows the stamp speed from events.json (the 0.014 u/s creep in the holds counts as still), so there are 10 stick-slip moves with silence in the holds. Every bite and slip onset gets a real crunch + crumble. When the steel first lands on 4 of the stubs there is a barely-there steel knock (LP 1.8 kHz, no ring). Half the slips get a muted creak |
+| breath 10.47-11.17 | digital silence |
+| **payoff 11.17** | crunch_crisp 05 + 07 + 10 (pitched down) + snap_brittle 19 + crumble 01/03 + ~140 crunch + ~140 crumble grains collapsing over 0.42 s + crushing textures L/R following the slow-motion drive (11.17-11.60) + a muted creak + a **synth 55 Hz sub (the only synthesis)**. Then the squeeze-out fans: a soft real powder "fff" (pepper mill L, sandpaper R, LP 2.4 kHz), gone by 12.0. Then the crumb rain |
+| release 13.34 | muted creak + 2 small crumble one-shots + a soft thud (LP 1.2 kHz) + 0.5 s of faint real dust. Very soft (-16 dB) |
+| tray slide 16.09-17.94 | sandpaper + dirt texture, LP 1.8 kHz. The level follows the tray speed and the pan moves R to L |
+| contact 19.15 | a nutshell crunch + 5 crack ticks within 12 ms + a very muted steel knock |
+
+Loudness: a 2x-oversampled soft clipper takes off the 1-3 ms spikes of the cracks. Median peak reduction is 7.4 dB on the snaps and 8 dB on the bites, with no gain hold, so their body and grit keep their level. The payoff is set 5 dB (100 ms RMS) over the loudest other moment. raw.wav sits 23 dB under the final level, so master.sh's compressor barely acts.
+
+**QC (qc.py, after master.sh):** -15.0 LUFS, true peak -2.6 dBTP, LRA 7.3 LU, centroid 2995 Hz, L/R correlation 0.52,
+mono loss -1.19 dB, loudest moment 11.22 s (the payoff: 100 ms RMS -8.5 dBFS vs -11.8 for the loudest other moment, the 7.71 s
+bites). The third-octave spectrum peaks at 1.6 kHz and falls smoothly above 2.5 kHz, with no 3-6 kHz spike.
+**Gaps:** every gap of 150 ms or more between events and motions falls to digital silence after mastering (14 gaps, including the breath
+10.47-11.17 and the hold 12.0-13.34 / 13.84-16.09).
+**Sync:** in the mastered mix, the envelope onset of 23 key events is within ±4 ms of events.json (8 snaps, the payoff, 8 grind onsets,
+3 bites, 2 edge landings, the contact). In the primary-only stem, 88% of all 65 primary onsets are within ±16.7 ms. The misses are the detector
+locking onto a neighbouring event 13-25 ms away (bite after a grind, flat landing after its edge hit), not displaced samples.
+**Clicks:** 2 ms second-derivative scan outside intended transients: max 3.9x the local median (limit 8x).
+**Loop:** the crazing that leads into the first snaps is rendered past the end and folded onto the head. Both ends are at digital zero at the seam.
+
+### Independent audit pass (Dec 16)
+- The tone stage had a -3.5 dB shelf above 5 kHz and a 12 kHz roll-off on top of 2.6-8 kHz low-passes on every layer: 6-12 kHz was ~1% of the energy and the centroid ~3.0 kHz, so the chalk read dull. The shelf is gone (roll-off now 16 kHz, the 4 kHz -3 dB dip stays) and the per-layer low-passes are opened to 7-12 kHz. The crumble one-shots, grains and textures are high-passed at 150-200 Hz (the recordings carry ~30% < 200 Hz rumble). Result: centroid 4.1 kHz, 6-12 kHz 6%, < 200 Hz 47% -> 23%, no 3-6 kHz 1/3-octave bump.
+- Non-payoff ceiling -3.5 -> -2.5 dBFS: ~1.3 dB less soft-clipping on snaps and bites. The release dust texture is soft-limited harder (one crackle spike read as a click).
+- qc: -15.1 LUFS, TP -2.1, LRA 7.4, loudest 11.22 s (payoff +5 dB, 100 ms RMS).
+
+## Sound credits
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound): 31 CC0 sources and the 7 CC BY 3.0
+sources below (see `foley/LICENSES.csv`; the exact files are listed in `build/foley_used.json` -> `used`). Edited:
+trimmed, re-pitched, granulated, EQ, soft-clipped, level. The only synthesis is the sub-bass weight under the payoff.
+- "snap snapping breadsticks grissini crunch munch crack eating.wav" by bulbastre, https://freesound.org/s/126988/, CC BY 3.0 (snap_brittle_20)
+- "Drawer-Wooden-Empty-Close-03.wav" by D W, https://freesound.org/s/152304/, CC BY 3.0 (wood_tap_20)
+- "sfx-creaks-1.wav" by davilca, https://freesound.org/s/158199/, CC BY 3.0 (creak_02)
+- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
+- "Breaking bones.wav" by apolloaiello, https://freesound.org/s/333910/, CC BY 3.0 (crunch_crisp_07, crunch_crisp_09, crunch_crisp_11)
+- "Squeaky Appliance Door" by Nightflame, https://freesound.org/s/397603/, CC BY 3.0 (creak_05)
+- "Footstep_Dirt.wav" by FallujahQc, https://freesound.org/s/403164/, CC BY 3.0 (crumble_powder_tex_01)

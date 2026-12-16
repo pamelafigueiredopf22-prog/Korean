@@ -13,8 +13,21 @@ Suggested first upload: (c). It has no "ASMR" in it, which keeps the channel at 
 ## Description
 ```
 Seven frosted candy panes, one slow knurled roller. Every pane breaks its own way. Headphones on.
-Fully computer-generated 3D animation and synthesized sound, made procedurally. No real objects were harmed.
+Fully computer-generated 3D animation, made procedurally. The sound is real recorded foley (candy, nut and glass crunches from Freesound), placed frame by frame. No real objects were harmed.
 Which material next? Comment below.
+
+Sound effects (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) from Freesound.org via FSD50K, edited:
+"1240_walnut_crack.WAV" by reinsamba - freesound.org/s/65420/
+"Walnut4.aif" by jcbatz - freesound.org/s/114245/
+"sfx-creaks-1.wav" by davilca - freesound.org/s/158199/
+"Dropping glass shard 5" by jorickhoofd - freesound.org/s/179263/
+"WALNUT_BREAKING_016.aiff" by fridobeck - freesound.org/s/234613/
+"CracklesAfterCrunch.wav" by zimbot - freesound.org/s/244481/
+"CowFleckCrunch.wav" by zimbot - freesound.org/s/244482/
+"Breaking bones.wav" by apolloaiello - freesound.org/s/333910/
+"1clack drop 2.wav" by sforsman - freesound.org/s/382238/
+"Footstep_Dirt.wav" by FallujahQc - freesound.org/s/403164/
+Other sounds CC0.
 ```
 
 ## Hashtags (4)
@@ -56,9 +69,28 @@ slow-motion burst, a coral-to-lilac gradient road of crushed candy glass, and cl
 ## Variation log entry
 tool: knurled steel roller with brass caps · material: frosted sugar-glass candy panes · accents: coral and lilac
 (blush between) · camera: 3/4 tracking (el 24) plus a low 3/4 from the opposite side (el 22), slow-motion burst toward the lens · structure: 7 sequential
-breaks with a stall-and-burst outlier at 62% · sound: glass plate partials with a walnut body, granular crush grit,
-centred low roll.
+breaks with a stall-and-burst outlier at 62% · sound (v2, real foley): candy/nut crunch + brittle snap + thin-glass crackle
+per break, crackle-slice stress ticks, glass-shard clicks, crunch-grain stream gated to the rolling crush, sparse low creaks
+in the stall, layered shatter + half-speed glass + synth sub only under the burst; digital silence between actions.
 
 ## Disclosure
 The panes are stylised (impossible frosted candy glass), so the "altered or synthetic" box is optional. Tick it
 anyway if in doubt, since the walnut and steel are fairly photoreal.
+
+### Independent audit pass (Dec 16)
+- Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam, so the seam is continuous and events stay sample-locked.
+
+## Sound credits
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 40 CC0 sources + the 10 CC BY 3.0
+sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited:
+trimmed, resampled/re-pitched, EQ, level. The only synthesis is the sub-bass weight under the burst.
+- "1240_walnut_crack.WAV" by reinsamba, https://freesound.org/s/65420/, CC BY 3.0 (crunch_candy_19)
+- "Walnut4.aif" by jcbatz, https://freesound.org/s/114245/, CC BY 3.0 (crunch_candy_04)
+- "sfx-creaks-1.wav" by davilca, https://freesound.org/s/158199/, CC BY 3.0 (creak_01, creak_02)
+- "Dropping glass shard 5" by jorickhoofd, https://freesound.org/s/179263/, CC BY 3.0 (tinkle_08)
+- "WALNUT_BREAKING_016.aiff" by fridobeck, https://freesound.org/s/234613/, CC BY 3.0 (crunch_candy_17)
+- "CracklesAfterCrunch.wav" by zimbot, https://freesound.org/s/244481/, CC BY 3.0 (crunch_candy_02, _07, _12)
+- "CowFleckCrunch.wav" by zimbot, https://freesound.org/s/244482/, CC BY 3.0 (crunch_candy_05)
+- "Breaking bones.wav" by apolloaiello, https://freesound.org/s/333910/, CC BY 3.0 (crunch_crisp_07, _09, _11)
+- "1clack drop 2.wav" by sforsman, https://freesound.org/s/382238/, CC BY 3.0 (soft_thud_02, _03, _06)
+- "Footstep_Dirt.wav" by FallujahQc, https://freesound.org/s/403164/, CC BY 3.0 (crumble_powder_tex_01)

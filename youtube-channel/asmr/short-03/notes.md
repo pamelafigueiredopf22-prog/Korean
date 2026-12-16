@@ -12,7 +12,8 @@ new roll and the peel eases back to the frame-1 speed, so the last frame matches
 
 ## Description
 Line 1: Slow, crackly film peel off a mirror-gloss slab, then one clean release. Headphones on.
-Line 2: Fully computer-generated 3D animation and synthesized sound, made procedurally.
+Line 2: Fully computer-generated 3D animation (CG). The sound uses real recorded foley (film and tape peels, pops, taps; Freesound, CC0 / CC BY 3.0, credits below).
+Line 2b (paste under the hashtags): the CC BY credits from "## Sound credits" below.
 Line 3: Which material next? Comment below.
 
 Hashtags: #asmr #oddlysatisfying #satisfying #asmrcleaning #shorts
@@ -24,7 +25,7 @@ Do you peel the film off right away, or leave it on for months? Be honest.
 9.60 s: the roll lets go. It rips across the last 15% (the near strip, closest to the lens) in 4 frames: milky -> mirror,
 a soft bloom lying ON the lacquer over the last strip, a specular streak that follows the roll, and a 0.15 s gleam that
 sweeps the whole slab during the loudest audio. The roll springs off frame-right (gone by ~9.85 s, below y≈1150) and lands
-off-frame at 9.95 s. Near-silent breath 9.28-9.60 s (-58 dBFS). A slower mirror gleam follows (9.9-11.3 s).
+off-frame at 9.95 s. Breath 9.28-9.60 s: true digital silence after a 60 ms peel fade. A slower mirror gleam follows (9.9-11.3 s).
 
 ## Beat timings (s)
 - 0.0 frame 1: the roll is already turning at the far edge (peel ~.24 units/s from frame 1), on the frame's centre line (peel line at ~x 450-540, y ~680)
@@ -43,10 +44,12 @@ off-frame at 9.95 s. Near-silent breath 9.28-9.60 s (-58 dBFS). A slower mirror 
 - pillar: Object Spa; object: lacquer slab (coral to magenta to violet) with brass medallion
 - camera: 22 deg FOV, 24 deg elevation, -4 deg yaw (+2.5 deg drift after the payoff), 2.5% push-in then back
 - palette: limestone table, travertine tray, clay pull-tab core, sage eucalyptus, terry towels
-- sound signature: tack crackle + low rustle (density follows peel speed, gentle -4.5 dB sidechain duck), soft bubble tiks with
-  a 500-900 Hz body, rip-and-rush release with a long dark body, off-frame roll landing, two soft dowel taps
-- master: -15.0 LUFS, TP -2.8, LRA ~7, centroid ~1170 Hz, lr_corr ~0.77; payoff 100 ms RMS -10.9 dBFS vs loudest beat
-  event -15.9 (+5.0 dB), payoff is the only sample peak at the limiter
+- sound signature (v2, real foley): granular real tape-peel crackle (density/level follow peel speed, travels with the peel
+  front, -9 dB duck around bubbles/medallion), real bubble-wrap/blister pops + tack ticks, double tack click + muted brass on the
+  medallion, real tape rip x2 + sellotape release + peel-grain sweep + film whip over a 52 Hz synth sub (payoff), real soft
+  thud for the off-frame roll landing, real wood-on-wood dowel taps, true silence between beats
+- master (v2): -15.0 LUFS, TP -2.1, LRA 5.6, centroid ~3680 Hz, lr_corr ~0.60; payoff 100 ms RMS -11.7 dBFS vs -13.9 for the
+  loudest other moment (the 9.2 s fast run), loudest at 9.65 s; every gap >= 150 ms is digital silence
 
 ## Changelog: round 4 (fix pass after QC visual 6 / sound 6.5)
 Audio
@@ -82,3 +85,30 @@ Visual
   The film is drawn single-pass and skipped in the mirror pass unless it is falling. The shadow map is redrawn only while the dowel
   is on screen. Interleaved min-of-3 bench under load ~9: short-03 4.17 s vs short-02 4.10 s per frame (1.02x).
 - Remaining: the payoff stands +3.8 dB over the loudest beat (round 3 +5.1; traded for +2 dB tack-tick contrast).
+
+## Changelog: round 5 (Sound rules v2: real foley, quiet background)
+- sound.py rebuilt on real recorded foley (old synth score kept as sound_synth.py); see its docstring for layers per beat.
+- Audit pass: fall flutter and settle are soft continuous real-rustle textures (no isolated ticks), rasp grains soft-limited,
+  bubble samples cycle without repeats, payoff denser and peel -1 dB, raw.wav at -23 dB so master.sh's compressor spares the payoff.
+- Verified after mastering: all 16 key events onset within +-4 ms of events.json; gaps (9.34-9.60, 10.20-10.70, 11.0-11.5,
+  11.8-12.45) are digital silence (< -71 dBFS 50 ms RMS); click scan max 6.99x (limit 8x), loop seam 6.99x, -0.2 dB step.
+
+### Independent audit pass (Dec 16)
+- The RMS-normalized granular peel lifted the recordings' quiet handling-rumble stretches: the peel bus had 28% of its energy < 200 Hz and 25% at 200-500 Hz (centroid 1.3 kHz against 2-7 kHz for the source peels). A circular 400 Hz high-pass on the peel bus removes the mud and the bus low-pass opens from 8 to 10 kHz: peel-section centroid 2.5 kHz, < 200 Hz 1%, 4-12 kHz 19%. Payoff margin +4.1 -> +6.9 dB.
+- Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole in the peel at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam.
+
+## Sound credits
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 19 CC0 sources + the 11 CC BY 3.0
+sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_used.json` -> `used`). Edited:
+trimmed, resampled/re-pitched, granulated, EQ, level. The only synthesis is the sub-bass weight under the payoff.
+- "Sellotape Dispensed.MP3" by Percy Duke, https://freesound.org/s/23633/, CC BY 3.0 (tape_peel_13)
+- "candy wrapper crinkle big A.wav" by volivieri, https://freesound.org/s/37172/, CC BY 3.0 (rustle_plastic_tex_05)
+- "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_06)
+- "Tearing tape 01 090420.wav" by LG, https://freesound.org/s/71435/, CC BY 3.0 (tape_tear_06)
+- "duct tape.aif" by Tomlija, https://freesound.org/s/75368/, CC BY 3.0 (tape_peel_01)
+- "Store_Crinkling Bag2.mp3" by CGEffex, https://freesound.org/s/89579/, CC BY 3.0 (rustle_plastic_tex_02)
+- "Adhesive_Tape.wav" by MaxDemianAGL, https://freesound.org/s/130042/, CC BY 3.0 (tape_peel_17)
+- "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20, tape_peel_tex_01)
+- "strip off duct tape" by lebcraftlp, https://freesound.org/s/253711/, CC BY 3.0 (tape_peel_tex_05)
+- "MEDICINE_ Popping Pills out of Package Cracking Plastic Package(SFX).wav" by GuntherDorksen, https://freesound.org/s/328063/, CC BY 3.0 (pop_small_06, pop_small_07)
+- "props duct tape using short pulls mono 8040.wav" by Soundholder, https://freesound.org/s/425641/, CC BY 3.0 (tape_peel_05, tape_peel_tex_03)

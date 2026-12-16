@@ -17,9 +17,16 @@ Beats
   + a plastic film whip + a crisp pop accent, over a synthesized sub-bass weight (the only synthesis in the short).
 - the roll flies off frame-right (a short real film flutter) and lands off-frame at 9.95 (real soft thud + crinkle).
 - dowel taps 10.70 / 11.50: real small wood-on-wood taps (+ a low wood body layer), different pitch each.
-- the reset: a faint real film flutter while it floats down, a soft real thump + crinkle as it lands (13.05),
-  tiny real crinkle grains as air squeezes out (13.05-13.55), a real tack lift as the corner curls (13.55).
+- the reset: a faint, soft real-rustle texture while it floats down (level follows the fall, gone 30 ms before the
+  landing), a soft real thump + crinkle as it lands (13.05), a soft real-rustle settle texture + 5 tiny crinkles as air
+  squeezes out (13.05-13.55), a real tack lift as the corner curls (13.55).
 - no room tone, no bed: silence between events is digital zero (every sample tail is gated to zero).
+
+Round 5b (audit, Dec 16): verified after mastering (gaps < -55 dBFS, sync, clicks). Fall flutter and settle rebuilt as
+soft continuous real-rustle textures (the sparse crisp grains read as isolated ticks in the near-silence); rasp grains
+soft-limited at 4x RMS (the odd recording spike made 2 ms click-scan hits); bubble pops / tack ticks cycle without
+repeats; payoff denser (soft clip 1.15x) and the peel bed -1 dB so the payoff stays the loudest moment; raw.wav 23 dB
+under the target so master.sh's compressor spares the payoff; build/stem_events.wav = primary contact layers only.
 """
 import json, os, sys
 import numpy as np
@@ -103,12 +110,15 @@ def fade_io(x, fi=.002, fo=.004):
 main = np.zeros((2, NT), np.float32)      # events
 peel = np.zeros((2, NT), np.float32)      # the peel texture bus (ducked around events)
 pay = np.zeros((2, NT), np.float32)       # payoff bus
+hits = np.zeros((2, NT), np.float32)      # primary contact layers only (sync-check stem, not mixed)
 ONSETS = []                               # intended transient onsets (for sync + click-scan exclusions)
+TRANS = []                                # other intended transients (tack releases inside the peel) for the click scan
 
 
 def put(bus, x, t, pan, gain, onset=True):
     if onset:
         ONSETS.append(t)
+        F.place_sample(hits, gate_tail(x), t, float(np.clip(pan, -1, 1)), gain)   # primary contact layers only
     F.place_sample(bus, gate_tail(x), t, float(np.clip(pan, -1, 1)), gain)
 
 
@@ -144,6 +154,7 @@ FINE = grain_pool(PEEL_TEX, (12, 35))          # tacky micro-crackle
 COARSE = grain_pool(PEEL_TEX, (35, 80), thr_db=-18)   # larger crackle / unsticking
 RUSTLE = grain_pool(['rustle_plastic/rustle_plastic_tex_01.wav', 'rustle_plastic/rustle_plastic_tex_05.wav'], (25, 70), thr_db=-20)
 
+CLIP = .25 * 4.0
 def body_pool(rels, lens_ms, thr_db=-30, per=60):
     """grains cut at RANDOM points inside the active (>= peak+thr_db, 10 ms RMS) parts of real recordings, normalized
     by RMS, Tukey window (25% tapers): overlapped, they rebuild a continuous texture with the recording's own grain."""
@@ -159,7 +170,8 @@ def body_pool(rels, lens_ms, thr_db=-30, per=60):
             if len(g) < L:
                 continue
             g *= signal.windows.tukey(len(g), .5).astype(np.float32)
-            pool.append((g / (np.sqrt(np.mean(g ** 2)) + 1e-9) * .25).astype(np.float32))
+            g = g / (np.sqrt(np.mean(g ** 2)) + 1e-9) * .25
+            pool.append((CLIP * np.tanh(g / CLIP)).astype(np.float32))   # tame the odd recording spike (crest <= ~12 dB)
     return pool
 
 
@@ -208,7 +220,7 @@ while tau < END:
     if tau >= END:
         break
     v = vnorm(tau); gt = peel_gate(tau); pan = at_frame(fpan, tau) + U(-.18, .18)
-    lvl = (.30 + .70 * v ** .9) * gt / np.sqrt(rate / 32)
+    lvl = (.30 + .62 * v ** .9) * gt / np.sqrt(rate / 32)
     add_grain(peelA, clip_end(grain(BODY, 150), tau), tau, pan, .30 * lvl * 10 ** (U(-2, 2) / 20)); n_body += 1
 peel += peelA
 # (b) the tack: peak-anchored micro-crackle grains on top (density follows speed), coarser unsticking grains, and
@@ -224,13 +236,17 @@ while tau < END:
     add_grain(peel, clip_end(grain(FINE), tau), tau, pan, .09 * lvl * 10 ** (U(-6, 2) / 20)); n_fine += 1
     if U() < (4 + 18 * v ** 1.2) / rate and tau < T1:
         add_grain(peel, clip_end(grain(COARSE, 120), tau), tau, pan, .11 * lvl * 10 ** (U(-4, 2) / 20)); n_coarse += 1
+        TRANS.append(tau % DUR)
     if U() < (.8 + 2.0 * v) / rate and gt > .9 and tau < T1 - .12:
         put(peel, vary(load('tape_peel', int(rng.choice([1, 4, 5, 6, 9, 16, 17, 18, 20])))), tau, pan, .08 * (.7 + .3 * v), onset=False); n_tack += 1
+        TRANS.append(tau % DUR)
 print(f'peel: {n_body} rasp grains, {n_fine} fine, {n_coarse} coarse grains, {n_tack} tack releases')
 LOG.append(('peel 0-9.28 & 13.55-15 (loops)', None, f'granular tape_peel_tex_01..05 ({n_body} rasp + {n_fine} tack + {n_coarse} crackle grains) + {n_tack} tape_peel one-shots'))
 
 # ---------------------------------------------------------------- 2. bubbles
 SOFT_POPS = [1, 2, 4, 5, 9, 10]
+POP_CYC = [int(v) for v in rng.permutation(SOFT_POPS)] + [int(v) for v in rng.permutation(SOFT_POPS)]
+TICK_CYC = [int(v) for v in rng.permutation([1, 6, 16, 17, 18])] + [int(v) for v in rng.permutation([1, 6, 16, 17, 18])]
 for b in ev['bubbles']:
     t, s, p = b['t'], b['s'], b['pan']; k = s ** .6
     if b['big']:
@@ -246,12 +262,13 @@ for b in ev['bubbles']:
         put(main, vary(load('tape_peel', 17)), t + .012, p + .05, .18, onset=False)
         # the fresnel ring / wrinkles relaxing: 3 tiny late crinkles
         for j in range(3):
-            add_grain(main, grain(RUSTLE, 150), t + .07 + .05 * j + U(0, .02), p + U(-.25, .25), .05 * (1 - .25 * j))
+            tc = t + .07 + .05 * j + U(0, .02); TRANS.append(tc)
+        add_grain(main, grain(RUSTLE, 150), tc, p + U(-.25, .25), .05 * (1 - .25 * j))
         LOG.append(('big bubble', t, 'pop_small_06 + pop_small_10 + soft_thud_01 + tape_peel_17, rustle_plastic grains (swell)'))
     else:
-        i = int(rng.choice(SOFT_POPS))
+        i = POP_CYC.pop(0)                             # cycle through the pops / tack ticks: no pair repeats
         put(main, lp(vary(load('pop_small', i)), 6500), t, p, .60 * k)
-        j = int(rng.choice([1, 6, 16, 17, 18]))
+        j = TICK_CYC.pop(0)
         put(main, vary(load('tape_peel', j)), t + .003, p, .20 * k, onset=False)
         LOG.append(('bubble', t, f'pop_small_{i:02d} + tape_peel_{j:02d}'))
 
@@ -265,9 +282,9 @@ for t, (a, b, m) in zip(ev['med_t'], [(2, 11, 13), (7, 12, 16)]):
 
 # ---------------------------------------------------------------- 4. PAYOFF 9.60
 TR, rp, TRU = ev['t_rel'], ev['release_pan'], ev['t_rush']
-put(pay, lp(vary(load('tape_tear', 2), 60, 120), 11000), TR, rp, 1.0)
-put(pay, lp(vary(load('tape_tear', 6), 60, 120), 11000), TR + .006, rp + .12, .7, onset=False)
-put(pay, vary(load('tape_peel', 13), 60, 120), TR + .002, rp - .05, .75, onset=False)
+put(pay, lp(vary(load('tape_tear', 2), 100, 150), 11000), TR, rp, 1.0)
+put(pay, lp(vary(load('tape_tear', 6), 100, 150), 11000), TR + .006, rp + .12, .7, onset=False)
+put(pay, vary(load('tape_peel', 13), 100, 150), TR + .002, rp - .05, .75, onset=False)
 put(pay, lp(vary(load('pop_small', 7), 100, 150), 9000), TR, rp, .35, onset=False)
 # the last strip rips across in 4 frames: a dense burst of real peel grains sweeping left -> right
 nb = 0; tb = TR
@@ -314,18 +331,34 @@ for k, tp in enumerate(ev['taps']):
 
 # ---------------------------------------------------------------- 6. the reset
 TF, TL, TL1, lpn = ev['t_fall'], ev['t_land'], ev['t_land1'], ev['land_pan']
-tf = TF + .1
-while tf < TL - .02:                                   # faint real film flutter while it floats down
+# faint real film flutter while it floats down: a soft continuous texture rebuilt from real plastic-rustle recordings
+# (overlapping RMS-normalized grains, LP 3.2 kHz), its level following the sheet's fall (sin envelope, peak at mid-fall),
+# fading in over 120 ms and gone 30 ms before the landing (no isolated crisp ticks in the near-silence)
+RBODY = body_pool(['rustle_plastic/rustle_plastic_tex_01.wav', 'rustle_plastic/rustle_plastic_tex_02.wav'], (40, 90), per=40)
+flut = np.zeros_like(main); tf = TF + .1
+while tf < TL - .03:
     u = (tf - TF) / (TL - TF)
-    add_grain(main, lp(grain(RUSTLE, 200), 4000), tf, lpn + U(-.5, .5), .022 * np.sin(np.pi * u) ** 1.2 + .006)
-    tf += rng.exponential(1 / 16)
+    gtf = min(1.0, (tf - TF - .1) / .12) * min(1.0, (TL - .03 - tf) / .06)
+    add_grain(flut, grain(RBODY, 150), tf, lpn + .3 * np.sin(2 * np.pi * 1.4 * (tf - TF)), .032 * (np.sin(np.pi * u) ** 1.2 + .15) * gtf)
+    tf += U(.6, 1.4) / 40
+main += lp(flut, 3200, 4)
 put(main, lp(vary(load('soft_thud', 1)), 2200), TL, lpn, .26)
 put(main, lp(vary(load('rustle_plastic', 8)), 4500), TL + .004, lpn, .10, onset=False)
-for j in range(9):                                     # air squeezing out to the edges, centre-first
-    ts = TL + .06 + j * (TL1 - TL - .1) / 9 + U(0, .03)
-    add_grain(main, lp(grain(RUSTLE, 150), 6000), ts, lpn + (1 if j % 2 else -1) * (.2 + .06 * j), .05 * (1 - .07 * j))
+# air squeezing out to the edges, centre-first (13.05-13.55): a soft real-rustle texture spreading outward and easing
+# off as the sheet settles (gone by 13.55, where the corner lifts), with 5 tiny real crinkles riding on it
+sq = np.zeros_like(main); ts = TL + .05
+while ts < TL1 - .02:
+    u = (ts - TL - .05) / (TL1 - .02 - TL - .05)
+    gq = min(1.0, (ts - TL - .05) / .04) * min(1.0, (TL1 - .02 - ts) / .06)
+    add_grain(sq, grain(RBODY, 150), ts, lpn + (1 if rng.random() < .5 else -1) * (.15 + .5 * u), .026 * (1 - .6 * u) * gq)
+    ts += U(.6, 1.4) / 45
+main += lp(sq, 4000, 4)
+for j in range(5):
+    ts = TL + .08 + j * (TL1 - TL - .16) / 5 + U(0, .03)
+    add_grain(main, lp(grain(RUSTLE, 150), 4500), ts, lpn + (1 if j % 2 else -1) * (.2 + .1 * j), .016 * (1 - .1 * j))
+    TRANS.append(ts)
 put(main, vary(load('tape_peel', 16)), ev['t_peel0'] + .02, at_frame(fpan, ev['t_peel0'] + .2), .22)
-LOG.append(('film lands', TL, 'soft_thud_01 + rustle_plastic_08, then 9 rustle grains (settle)'))
+LOG.append(('film lands', TL, 'soft_thud_01 + rustle_plastic_08, then a rustle_plastic_tex settle texture + 5 rustle crinkles'))
 LOG.append(('corner curls / peel restarts', ev['t_peel0'] + .02, 'tape_peel_16 + peel texture'))
 
 
@@ -336,7 +369,7 @@ def fold(b):
     return o
 
 
-main, peel, pay = fold(main), fold(peel), fold(pay)
+main, peel, pay, hits = fold(main), fold(peel), fold(pay), fold(hits)
 from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
 
 
@@ -348,7 +381,11 @@ def bus_limit(x, thr, look=.002, rel=.03):
     return (x * g).astype(np.float32), float((g < .89).mean())
 
 
-peel = lp(peel, 8000)
+# (audit fix) the RMS-normalized granular rebuild lifted the recordings' quiet, handling-rumble stretches: the peel bus
+# measured 28% of its energy < 200 Hz and 25% at 200-500 Hz (centroid 1.3 kHz vs 2-7 kHz for the source peels).
+# A circular 400 Hz high-pass (4th order) removes that mud; the top opens to 10 kHz for the tacky crackle detail.
+_k = SR // 2
+peel = hp(lp(np.concatenate([peel[:, -_k:], peel, peel[:, :_k]], axis=1), 10000), 400, 4)[:, _k:-_k]
 _mv = np.zeros(N, bool); _mv[:int(ev['t_hold'] * SR)] = True; _mv[int(ev['t_peel0'] * SR):] = True
 PEEL_RMS = float(np.sqrt(np.mean(peel[:, _mv] ** 2)))
 peel, _f = bus_limit(peel, PEEL_RMS * 10 ** (18 / 20))     # only the wildest spikes
@@ -360,7 +397,7 @@ for te in [b['t'] for b in ev['bubbles']] + list(ev['med_t']):
     a = int((te - .015) * SR); r1 = int(.15 * SR); r0 = int(.01 * SR)
     seg = np.concatenate([np.linspace(1, DK, r0), np.full(int(.04 * SR), DK), np.linspace(DK, 1, r1)]).astype(np.float32)
     duck[a - r0:a - r0 + len(seg)] = np.minimum(duck[a - r0:a - r0 + len(seg)], seg)
-PEELG = 10 ** (-8 / 20)
+PEELG = 10 ** (-9 / 20)
 
 
 def rms100(x):
@@ -392,7 +429,7 @@ def lufs(x):
 # everything except the payoff is peak-held at NONPAY_CEIL; only the payoff may touch the master limiter.
 NONPAY_CEIL, PAY_PEAK = -5.0, -2.5
 peelb = tone(peel * duck * PEELG); mainb = tone(main)
-pr = float(np.sqrt(np.mean(pay[:, int(TR * SR):int((TR + .1) * SR)] ** 2))); sd = 1.6 * pr
+pr = float(np.sqrt(np.mean(pay[:, int(TR * SR):int((TR + .1) * SR)] ** 2))); sd = 1.15 * pr
 payb = tone((sd * np.tanh(pay / sd)).astype(np.float32))     # dense, sustained, soft-clipped (~8 dB crest)
 pw = slice(int((TR - .05) * SR), int((TR + .3) * SR))
 G = 0.0
@@ -412,13 +449,19 @@ _r = rms100(mix); _o = _r.copy(); _o[pw] = 0
 print(f'payoff 100 ms RMS {20 * np.log10(_r[pw].max() / _o.max()):+.1f} dB over the loudest other moment (pre-master)')
 mix = (mix * 10 ** (G / 20)).astype(np.float32)               # mix is now at the level master.sh should output
 mix[np.abs(mix) < 1e-7] = 0                                   # true zero between events (filter-tail dust < -140 dBFS)
-RAW_DB = float(os.environ.get('RAW_DB', -20))                 # raw.wav sits 20 dB under it: master.sh's -24 dB compressor
+RAW_DB = float(os.environ.get('RAW_DB', -23))                 # raw.wav sits 23 dB under it: master.sh's -24 dB compressor
 _norm = 10 ** (-RAW_DB / 20)                                  # barely touches the beats, its gain stage restores the level
 mix = mix / _norm
+# (audit fix) master.sh's alimiter delays the audio by 47 samples and starts audio.wav with 47 zeros, a 1 ms hole in the
+# peel texture at the loop point. Advance raw.wav by 47 samples (sync stays sample-locked after mastering) and dip the
+# seam smoothly (3 ms fade out / the 47 zeros / 3 ms fade in) so the hole cannot click.
+MD = 47; _f3 = int(.003 * SR); _dip = np.ones(N, np.float32)
+_dip[N - _f3:] = np.cos(np.linspace(0, np.pi / 2, _f3)) ** 2; _dip[:MD] = 0; _dip[MD:MD + _f3] = np.sin(np.linspace(0, np.pi / 2, _f3)) ** 2
+mix = np.roll(mix * _dip, -MD, axis=1)
 os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
 sf.write(os.path.join(HERE, 'build', 'raw.wav'), mix.T, SR, subtype='PCM_24')
-# events-only stem at the same scaling (for the objective sync check; not used by the master)
-stem = (ml + payb * gain_pay) * 10 ** (G / 20) / _norm
+# primary-contacts-only stem at the same scaling (for the objective sync check; not used by the master)
+stem = tone(hits) * 10 ** (G / 20) / _norm      # (not advanced: it shows where the hits land after mastering)
 sf.write(os.path.join(HERE, 'build', 'stem_events.wav'), stem.T, SR, subtype='PCM_24')
-json.dump(dict(onsets=ONSETS, used=sorted(USED), log=LOG), open(os.path.join(HERE, 'build', 'foley_used.json'), 'w'), indent=1)
+json.dump(dict(onsets=ONSETS, transients=sorted(TRANS), used=sorted(USED), log=LOG), open(os.path.join(HERE, 'build', 'foley_used.json'), 'w'), indent=1)
 print(f'files used: {len(USED)}; wrote build/raw.wav')

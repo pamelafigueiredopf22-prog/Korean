@@ -3,7 +3,7 @@
 18.717 s, 60 fps, 1123 frames, 1080x1920. Exact hard loop: the row of brass cups is endless and periodic (cup 5 is
 cup 1 again, one period later). At the end the camera glides back down into the tracking shot on cup 5 while the
 felt mallet settles onto a fresh sage ornament and the spiderweb spreads, so the frame after the last one is frame 1.
-The soundtrack is circular too (padded and folded, periodic room-tone bed), so the seam is inaudible.
+The soundtrack is circular too (padded and folded; no room tone, the seam sits in the felt press), so the seam is inaudible.
 
 ## Title options (under 60 characters; rotate the structures)
 - (a) `Frosted glass ornaments meet a felt mallet (crunch ASMR)` (56)
@@ -16,8 +16,19 @@ half of titles with ASMR. Seasonal: publish by 21-22 Dec, at least 4 days after 
 ## Description
 ```
 Four frosted glass ornaments, one slow felt mallet, and a hidden glitter core in each. Headphones on.
-Fully computer-generated 3D animation and synthesized sound, made procedurally. No real objects were harmed.
+Fully computer-generated 3D animation, made procedurally. The sound is real recorded foley (glass, ice, crunch and cloth recordings from Freesound), placed frame by frame. No real objects were harmed.
 Which material next? Comment below.
+
+Sound effects (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/) from Freesound.org via FSD50K, edited:
+"Store_Crinkling Bag3.mp3" by CGEffex - freesound.org/s/89580/
+"wine bottle break 1.wav" by Tomlija - freesound.org/s/98054/
+"beer_glass_to_beer_glass_dry_hits.wav" by sarana - freesound.org/s/110459/
+"Walnut4.aif" by jcbatz - freesound.org/s/114245/
+"sfx-creaks-1.wav" by davilca - freesound.org/s/158199/
+"Dropping glass shard 5" by jorickhoofd - freesound.org/s/179263/
+"two thumps.aif" by gpenn76 - freesound.org/s/235689/
+"Putting coat on and off with zippers.wav" by ryanconway - freesound.org/s/260743/
+Other sounds CC0.
 ```
 
 ## Hashtags (5)
@@ -28,10 +39,10 @@ Which material next? Comment below.
 
 ## Payoff
 Beat 4, the mirror ornament (the only glossy one). The camera cuts to a low macro, and the felt ball settles on it and holds for about 2 s.
-Soft stick-slip strain ticks (150-900 Hz, nothing under 140 Hz) play while the crack web spreads across the mirror and the reflections of the studio softboxes split
-along it. The ticks and creak then stop for about 0.34 s of near-silence (the breath). The cracks flash, and at **11.77 s (63% of the runtime)**
+Sparse soft real creaks (HP 150 Hz) and a growing stream of real ice-crackle ticks play while the crack web spreads across the mirror and the reflections of the studio softboxes split
+along it. The ticks, creaks and felt rub then stop for about 0.3 s of digital silence (the breath). The cracks flash, and at **11.77 s (63% of the runtime)**
 the shell opens like a flower in 0.35x slow motion (11.08 to 12.65 s). Curved mirror shards catch the brass cup's gold, and the
-gold and seafoam glitter core slumps out. It is the loudest moment of the mix and has the brightest crack (the only one with content above 3 kHz).
+gold and seafoam glitter core slumps out. It is the loudest, richest moment of the mix (a glued stack of about 30 real layers, the brightest ice crackle of the short, a half-speed glass break for the slow motion, and a soft synthesized sub-bass weight).
 About 1.6 s of the settled, glittering crater follow (one mirror shard tips over in it), then the crane back to the row.
 
 ## Beat sheet (real time)
@@ -54,12 +65,20 @@ About 1.6 s of the settled, glittering crater follow (one mirror shard tips over
 | 18.717 | = frame 1 (exact loop) | A |
 
 ## Sound
-Felt-damped and dark, deliberately unlike short-04's sugar glass. The sounds are: muffled felt contacts (LP 3 kHz), quiet felt compression under load,
-and a Poisson stream of hairline crazing ticks (band-passed noise clicks 600 Hz-4 kHz; about 1 in 4 carries a sub-millisecond ring at 1.3-2.2 kHz) whose rate follows the crack growth. Each collapse uses
-shell partials at 300-1500 Hz with a 190-260 Hz body and a short soft crunch (LP 8 kHz). The glitter makes a "shhh" (240 ms) and then a fading trickle.
-Each shard landing is its own event, placed by where it lands: a glass tick on the brass, a muffled tick on the glitter, a darker tick on the slate, or a settle tick for the lower shards.
-There is also a brass-cap tick (1.4-1.8 kHz, kept under 3 kHz; brass landings too). Collapse partials stay under ~2.2 kHz, so the payoff is the only event with tonal content above 3 kHz. A very soft glitter-settle trickle runs under the crane, wide and fly-along. The mirror payoff has the brightest crack (partials up to about 5.4 kHz, LP 9.5 kHz, decay under 120 ms) with a 180-450 Hz
-body and a stretched crumble; it sits about 6 dB (50 ms RMS, mastered) above the ordinary collapses. Late shard tips in the tail get a short glitter slide and a tick. Everything is binaurally placed from the on-screen position.
+**v2 (Dec 16): real recorded foley** (`sound.py`; the old fully synthesized score is kept as `sound_synth.py`). Owner feedback on v1: "sounds fake/synthetic, not crunchy/crisp
+enough, doesn't match the action" and "not very quiet in the background". Every contact is a real recording from `asmr/foley/` (FSD50K / Freesound), its 5 ms
+transient sample-locked to the event in `events.json`, varied per hit (file, pitch +-100-200 cents, gain +-2 dB, tilt), panned from the on-screen x (ITD + head shadow).
+- **Felt contact:** dull cloth thump (soft_thud) + a little jacket-cloth fibre + a faint glass click, low-passed 2-3.5 kHz. **Felt lift:** a tiny cloth brush.
+- **Felt under load:** real cloth-rub recordings, level-steadied, level = the felt squash rate from `mal` (q); silent when the felt is not compressing and during the breath.
+- **Hairline crazing:** a Poisson stream (rate from plan.py's crack growth, capped at 7 per 100 ms) of 12-30 ms slices of real ice / thin-glass cracking, scaled by
+  the crack energy `a`; about 1 in 4 also gets a tiny real glass click. **Mirror hold:** plus sparse real creaks (HP 150 Hz, LP 1.5 kHz), ending before the breath.
+- **Collapse (x3):** a glued stack of a dry bottle hit + ice crackle + a small crisp crunch + the felt thud (LP 9-11 kHz), then three side-shard crackles.
+- **Shards:** lower petals settling = dark short crackle; onto the glitter = muffled glass click + grains; onto the brass cup = glass click over a muted, low-passed
+  metal knock; the brass cap = a small dull metal tap. Glitter specks = 8-18 ms real grains.
+- **Glitter spill:** a real-grain stream (pepper mill, paprika, puffed rice, crinkle) whose density follows the spill: a dense "shhh", then a fading trickle.
+- **Payoff:** see above; 100 ms RMS loudest at 11.82 s and about 4 dB louder (momentary) than any collapse. **Tail tips:** a short grain slide, a glass click, and the displaced glitter settling.
+- **Quiet background:** no bed, no room tone, no hiss. An activity gate from the placed events fades to digital silence between events: every gap >= 150 ms
+  measures below -55 dBFS (50 ms RMS, mastered; in fact digital silence). The 2 s crane/fly-along stretch is silent apart from the two shard tips.
 
 ## Why it is satisfying
 It has a timely seasonal object, hidden coloured interiors and a one-by-one rhythm (beats about every 3 s). The suspense outlier is
@@ -70,13 +89,17 @@ later splits, the shards fold open like petals, and the sound is close and delic
 tool: felt-ball mallet on a brushed brass shaft · material: frosted glass ornament shells with glitter cores ·
 accents: sage / blush / butter shells, gold / silver / seafoam cores, one mirror ornament · camera: 3/4 side tracking (el 12),
 low macro (el 8) tilting down to the crater, a dolly back and up (el 20) gliding back into tracking · structure: 3 quick presses, then
-a hold-and-bloom outlier at 63% · sound: felt-damped shell partials, crazing tick streams, glitter grains, brass/slate landing ticks.
+a hold-and-bloom outlier at 63% · sound: real foley (ice-crackle crazing streams, felt cloth thumps, bottle/crunch collapse stacks, glass clicks on brass, glitter grains).
 
 ## Disclosure
 Tick YouTube's "altered or synthetic content" box: frosted and mirrored glass ornaments are photoreal enough to pass as
 real footage (critic's rule for ornaments).
 
 ## Changelog
+**Sound v2 (Dec 16): re-scored with real recorded foley** (owner feedback). `sound_synth.py` = the old synth score; `sound.py` = foley score (see Sound).
+qc: -15.1 LUFS, TP -1.6 dBTP, LRA 9.7, loudest at 11.82 s (payoff 11.77). All gaps >= 150 ms are digital silence; no clicks found by the 2 ms
+second-derivative scan; contacts / collapses / payoff / cap landings / tips / lifts land within 5 ms of their events.
+
 **Round 4 (final fix pass after QC r3: visual 5.5 / sound 7.5)**
 - **Mallet jump at the breaks (blocker).** plan.py's post-break clamp now uses the core's real support distance along the tilted
   contact axis (`core_axial`, the same slump as `moundPos`), not `core_top / CA[1]`. The felt follows through 0.14 over 0.40 story-s
@@ -105,3 +128,19 @@ real footage (critic's rule for ornaments).
   - The wide went from 360k to 291k triangles and from 23.4k to 13.6k points. The far double-sided pass is kept so flipped shards still show.
 - **Unchanged.** Duration, cuts, camera, contact, break and creak times are the same, and the loop still matches. The crazing-tick Poisson stream
   reshuffled (seeded rng order).
+
+### Independent audit pass (Dec 16)
+- 4-12 kHz was ~4% of the energy (thin glass read dull). Hairline ticks and glass-land crackle are opened from LP 4.5-6 kHz to 8-10 kHz, the collapse layers from 7-8.5 kHz to 9-11 kHz, the payoff crackle_hi / smash_hi to 14 kHz, and the high shelf is -1.5 dB (was -3). No 3-6 kHz 1/3-octave bump; payoff margin 1.3 -> 1.7 dB (100 ms RMS). qc: -15.0 LUFS, TP -1.5, LRA 9.9, loudest 11.82 s.
+
+## Sound credits
+Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; CC0 sources + the 8 CC BY 3.0 sources below, see
+`foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited: trimmed, resampled/re-pitched, EQ, level.
+The only synthesis is the sub-bass weight under the payoff.
+- "Store_Crinkling Bag3.mp3" by CGEffex, https://freesound.org/s/89580/, CC BY 3.0 (rustle_plastic_12, _15)
+- "wine bottle break 1.wav" by Tomlija, https://freesound.org/s/98054/, CC BY 3.0 (shatter_small_06)
+- "beer_glass_to_beer_glass_dry_hits.wav" by sarana, https://freesound.org/s/110459/, CC BY 3.0 (shatter_small_16)
+- "Walnut4.aif" by jcbatz, https://freesound.org/s/114245/, CC BY 3.0 (crunch_candy_04)
+- "sfx-creaks-1.wav" by davilca, https://freesound.org/s/158199/, CC BY 3.0 (creak_01, creak_02)
+- "Dropping glass shard 5" by jorickhoofd, https://freesound.org/s/179263/, CC BY 3.0 (tinkle_08)
+- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
+- "Putting coat on and off with zippers.wav" by ryanconway, https://freesound.org/s/260743/, CC BY 3.0 (fabric_rub_tex_02)

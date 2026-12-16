@@ -9,7 +9,7 @@ v2 (owner feedback Dec 15: "sounds fake/synthetic, not crunchy/crisp enough, doe
   pitch +-100-200 cents, gain +-2 dB, tilt) and scaled by the event's size.
 - Material: candy pane breaks = crisp crunch (nut / celery / shell cracks) + dry snap + thin-ice crackle;
   hairline ticks = short slices of thin-ice crackle; shards landing = glass clicks; crumbs = dry crumble grains;
-  roller meeting a pane edge = muted wood tap with a faint, low-passed metal tick; roller dropping into the mosaic =
+  roller meeting a pane edge = muted wood tap + short candy-crunch bite with a faint, low-passed metal tick; roller dropping into the mosaic =
   soft thud; stall = sparse real wood creaks; payoff = bottle-smash + shell crunch + chips crumple + ice crackle
   stack, a half-speed (slow-motion) glass layer, and a synthesized sub-bass weight (the only synthesis).
 - Rolling over crushed candy = a stream of real crunch grains whose density follows drive.crush x drive.v, with a
@@ -206,9 +206,10 @@ for cat_seed, side in ((1, -.35), (2, .35)):
 def contact(e):
     """roller meets a pane's leading edge: muted wood-ish tock + very faint low-passed steel tick + sugar bite."""
     t, s = e['t'], e['size'] / .045
-    put(get('tap', cut=5000, hpf=180), t, e['x'], 0, .40 * min(1.4, s ** .5), 'contact')
+    put(get('tap', cut=5000, hpf=180), t, e['x'], 0, .32 * min(1.4, s ** .5), 'contact')   # ~2 dB under a break
     put(get('metal', cut=3500), t, e['x'], 0, .05, 'contact')
-    put(get('crackle', length=.03, cut=9000), t, e['x'], 0, .10, 'contact')
+    put(get('nutcrack', length=.045, cut=8500), t + .002, e['x'], 0, .13 * min(1.4, s ** .5), 'contact')   # sugar bite
+    put(get('crackle', length=.03, cut=9000), t + .004, e['x'], 0, .06, 'contact')
 
 
 def pane_break(e):
@@ -372,6 +373,7 @@ L *= g2; R *= g2
 def tone(x):
     x = hp(x, 35)
     x = peq(x, 4300, -2.5, .8)
+    x = peq(x, 3200, -1.5, 1.4)      # the one remaining presence bump (1/3-oct analysis): keep the crunch, lose the edge
     x = peq(x, 180, 1.5, .7)
     x = shelf_hi(x, 8000, -2.5)
     return x
@@ -435,6 +437,12 @@ for it in range(4):
 # raw level: about -28 LUFS, so master.sh's compressor (threshold -24 dBFS) only grazes the loudest hits
 x = x * db(-28 - lufs_of(x))
 print(f'  raw: {lufs_of(x):.1f} LUFS, true peak {20 * np.log10(tpeak(x).max()):.1f} dBTP')
+# (audit fix) master.sh's alimiter delays the audio by 47 samples and starts audio.wav with 47 zeros: a 1 ms hole at
+# the loop point. Advance raw.wav by 47 samples (events stay sample-locked after mastering) and dip the seam smoothly
+# (3 ms fade out / the 47 zeros / 3 ms fade in) so the hole cannot click.
+MD = 47; _f3 = int(.003 * SR); _dip = np.ones(x.shape[1], np.float32)
+_dip[-_f3:] = np.cos(np.linspace(0, np.pi / 2, _f3)) ** 2; _dip[:MD] = 0; _dip[MD:MD + _f3] = np.sin(np.linspace(0, np.pi / 2, _f3)) ** 2
+x = np.roll(x * _dip, -MD, axis=1)
 wavfile.write(os.path.join(HERE, 'build', 'raw.wav'), SR, (x.T * 32767).astype(np.int16))
 json.dump(dict(log=log, gate_open_s=float(g2.mean() * DUR), used=sorted(used)),
           open(os.path.join(HERE, 'build', 'foley_log.json'), 'w'))
