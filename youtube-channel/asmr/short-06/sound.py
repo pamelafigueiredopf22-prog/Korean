@@ -1,45 +1,44 @@
-"""Close-mic ASMR soundtrack for short-06 (frosted glass ornaments under a felt-ball mallet), REAL recorded foley.
+"""Close-mic ASMR soundtrack for short-06 (frosted glass ornaments under a felt-ball mallet), sound rules v3.
 
-v2 (owner feedback Dec 15: "sounds fake/synthetic, not crunchy/crisp enough, doesn't match the action",
-"it's not very quiet in the background"). The synthesized score is kept as sound_synth.py.
+v3 (owner feedback Dec 16: "too loud, dirty, not a clean and satisfying sound"; approved direction: warm, soft, the
+2-6 kHz band tamed, highs quiet). The v2 score is kept unchanged as sound_v2.py, the synthesized one as sound_synth.py.
 
-- Every felt contact, hairline crazing tick, collapse, shard landing (glass petals, glitter mound, brass cup, brass cap),
-  glitter grain, shard tip, felt lift and the payoff is a real recording (or a 2-30 layer stack of real recordings) from
-  ../foley (FSD50K / Freesound, CC0 + CC-BY 3.0), placed with foley.place_sample so the recording's 5 ms transient
-  lands exactly on the event sample from events.json. Each hit is varied (file, pitch +-100-200 cents, gain +-2 dB,
-  tilt) and scaled by the event's size / crack energy ('a').
-- Material: felt = dull cloth thumps (soft_thud + jacket cloth), thin frosted glass = ice/glass crackle slices + short
-  glass clicks, collapse = dry bottle hit + crackle + small crisp crunch + felt thud (a glued stack), glitter = tiny
-  pepper / paprika / puffed-rice / crinkle grains, brass = muted metal knock under a glass click (low-passed, subtle).
-- The only continuous texture is the felt compressing under load (real cloth-rub recordings, level-steadied), its level
-  following the felt squash rate d(q)/dt from events.json 'mal'; it is silent (fades within ~60 ms) whenever the felt
-  is not being compressed, and silent during the breath. The glitter spill is a grain stream whose density follows
-  the spill (shhh, then a fading trickle).
-- No bed, no room tone, no hiss: an activity gate built from the placed events fades the mix to digital silence in
-  the gaps, so sample noise floors never stack.
-- Payoff (mirror ornament, 0.35x slow motion): a glued 30-layer stack (bright ice crackle + bottle smash x2 + bright
-  bottle break + crisp crunches + felt thud + the same glass break at half speed + a dense crackle/crunch crumble over
-  0.45 s), then a thinning crumble, and a synthesized sub-bass weight (the only synthesis). The breath before it is
-  silent (felt texture, ticks and creaks all stop).
-- Loudness: three buses (press / hits / debris) get a local look-ahead peak limiter relative to their own 100 ms
-  loudness, then a transparent circular peak-to-loudness stage, so master.sh does not pin every crunch to one ceiling.
-- master.sh delays by 47 samples (alimiter look-ahead, leading zeros): raw.wav is advanced by that much and the loop
-  seam gets a smooth 3 ms dip so the zeros cannot click.
-- The clip loops: everything is rendered on a padded timeline and the head and tail are folded back (circular).
-- Debug hooks (env): SOLO=kind,kind writes build/solo.wav with only those kinds (sync checks); STEMS=1, DBG=1,
-  LIMDIAG=1 print per-kind / per-stage levels."""
-import json, os, re, subprocess, sys
+- Only the cleaned library (foley.load_clean / files_clean, grade A; nothing from the old foley.load()). Every placed
+  clip starts and ends in true digital zero, so every gap between sounds is digital silence, without any gate.
+- Clean, few and deliberate: each contact is ONE primary sample + at most one quieter body layer. No grain swarms:
+  the 155 crazing ticks, 166 shard landings and 314 glitter specks of events.json are thinned to a sparse, well
+  spaced subset (37 / 24 / 9; each kept one is sample-locked to its own event time). The two textures (the felt
+  squashing, the glitter spill) are single contiguous slices of one clean texture recording each.
+- Tone at the source: every clip gets its own warm close-mic EQ before it is mixed (proximity low shelf +3..+6 dB at
+  160-220 Hz, a wide -6..-15 dB bell at 3-3.6 kHz, a high shelf cut at 4-8 kHz, a gentle low-pass), and the glass is
+  pitched down (the felt-damped, slow-motion shell reads warmer and fuller), so detail comes from soft, quiet highs.
+- Material: felt = round dull thumps (soft_thud) + a soft fibre rub while it squashes (hand-rub texture, dark),
+  felt lifting off = a soft brush on canvas, thin frosted glass = short dark ice/glass crackle slices and spoon-on-cup
+  glass clicks, the collapses = a dark bottle break (pitched down) over a warm granular dirt crunch, glitter =
+  puffed-rice / paprika / coffee-grinder crumble, brass = a muted metal tube on carpet.
+- Payoff (mirror ornament, 0.35x slow motion): a long hammer-on-bottle break at 0.63x speed over the fullest dirt
+  crunch, then the glitter spill (cereal crumble, pitched down a fifth) and a few soft petal clicks.
+- Dynamics without a compressor: no saturation, no soft clipping, no bus compressor, no limiter here. Only two clip-
+  level gain envelopes: tame() rounds the first-ms spikes of a single clip (a smooth gain dip, never waveshaping), and
+  the felt-rub texture slice gets a slow 150 ms gain ride so it stays even. master_v3.sh does the loudness (-16 LUFS)
+  and its limiter is only a safety net (about 4 dB on the payoff's first milliseconds, <= 3 dB anywhere else).
+- master_v3.sh's alimiter delays by 96 samples (2 ms look-ahead): raw.wav is advanced by that much (circularly) so
+  every onset stays sample-locked after mastering; the loop seam gets a smooth 3 ms dip around those 96 zeros.
+- The clip loops: rendered on a padded timeline, head and tail folded back (circular).
+- Deterministic: one seeded rng; SOLO=kind,kind renders build/solo.wav with only those kinds (sync checks)."""
+import json, os, sys
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
-from scipy.ndimage import minimum_filter1d, maximum_filter1d
+from scipy.ndimage import maximum_filter1d, minimum_filter1d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'foley'))
 import foley  # noqa: E402
 
 SR = foley.SR
-rng = np.random.default_rng(606)
+ON = foley.ONSET
+rng = np.random.default_rng(6063)
 ev = json.load(open(os.path.join(HERE, 'events.json')))
 FPS, DUR, NF, PER, S = ev['fps'], ev['duration'], ev['frames'], ev['PER'], ev['S']
 NS = NF * SR // FPS                      # exact samples of the loop
@@ -49,21 +48,15 @@ N = NS + 2 * P
 cam = np.array(ev['cam'])
 sfr = np.array(ev['sf'])
 db = lambda x: 10 ** (x / 20)
-
-
 class Mix:
-    def __init__(self, n):
-        self.L = np.zeros(n, np.float32); self.R = np.zeros(n, np.float32)
+    def __init__(self, n): self.L = np.zeros(n, np.float32); self.R = np.zeros(n, np.float32)
 
 
-BUS = dict(tick='press', felt_tex='press', contact='press', creak='press', lift='press',
-           brk='hit', burst='hit', sub='hit')            # everything else (shards, glitter, tips) -> 'debris'
-buses = {b: Mix(N) for b in ('press', 'hit', 'debris')}
-CREST = dict(brk=2.2, burst=2.0, land=2.6, cap=2.6)   # crest (peak / loudest 10 ms RMS) per kind: body, not spikes
-STEMS = {} if os.environ.get('STEMS') else None
-SOLO = [k for k in os.environ.get('SOLO', '').split(',') if k]   # debug: render only these kinds (sync check)
-used = set()                              # foley files actually placed (for credits)
-log = []                                  # (t, kind, dur) of every placed sound (gate / click scan / sync check)
+MX = Mix(N); L, R = MX.L, MX.R
+SOLO = [k for k in os.environ.get('SOLO', '').split(',') if k]
+used = set()
+log = []                                  # (t, kind, dur, primary) of every placed sound
+edges = [0.0]                             # worst |first| / |last| sample of a placed clip re its peak (click guard)
 
 
 def real_of(s):
@@ -72,338 +65,326 @@ def real_of(s):
     return float(np.interp(sb, np.append(sfr, S), np.arange(NF + 1) / FPS) + k * DUR)
 
 
-# ---------- screen position -> pan (same camera maths as the synth score) ----------
-def pan_of(x, y, z, t):
+def pan_of(x, y, z, t, w=.5):
+    """screen position -> gentle binaural pan (never more than +-w: no hard-panned clicks)."""
     f = int(round(t * FPS)); k = f // NF; c = cam[f - k * NF].copy(); c[0] += k * PER; c[3] += k * PER
     pos, tgt, fov = c[0:3], c[3:6], c[6]
     fw = tgt - pos; fw /= np.linalg.norm(fw); rt = np.cross(fw, [0, 1, 0]); rt /= np.linalg.norm(rt)
     rel = np.array([x, y, z]) - pos; depth = max(.3, rel @ fw)
     hf = np.tan(np.radians(fov) / 2) * 9 / 16
-    return float(np.clip((rel @ rt) / depth / hf * .7, -.8, .8))   # gentle binaural, never hard-panned
+    return float(np.clip((rel @ rt) / depth / hf * .6, -w, w))
 
 
-# ---------- filters ----------
+# ---------- per-clip tone (applied to every clip before it is mixed) ----------
+def biq(x, b, a): return signal.lfilter(np.array(b) / a[0], np.array(a) / a[0], x).astype(np.float32)
+
+
+def peq(x, f0, g, q=.8):
+    A = 10 ** (g / 40); w = 2 * np.pi * f0 / SR; al = np.sin(w) / (2 * q)
+    return biq(x, [1 + al * A, -2 * np.cos(w), 1 - al * A], [1 + al / A, -2 * np.cos(w), 1 - al / A])
+
+
+def shelf(x, f0, g, hi):
+    A = 10 ** (g / 40); w = 2 * np.pi * f0 / SR; c = np.cos(w); al = np.sin(w) / 2 * np.sqrt(2); r = 2 * np.sqrt(A) * al
+    if hi:
+        b = [A * ((A + 1) + (A - 1) * c + r), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - r)]
+        a = [(A + 1) - (A - 1) * c + r, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - r]
+    else:
+        b = [A * ((A + 1) - (A - 1) * c + r), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - r)]
+        a = [(A + 1) + (A - 1) * c + r, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - r]
+    return biq(x, b, a)
+
+
 def lp(x, f, o=2): return signal.sosfilt(signal.butter(o, f, 'lowpass', fs=SR, output='sos'), x).astype(np.float32)
 def hp(x, f, o=2): return signal.sosfilt(signal.butter(o, f, 'highpass', fs=SR, output='sos'), x).astype(np.float32)
 
 
-def peq(x, f0, gain_db, q=1.0):
-    A = 10 ** (gain_db / 40); w = 2 * np.pi * f0 / SR; al = np.sin(w) / (2 * q)
-    b = [1 + al * A, -2 * np.cos(w), 1 - al * A]; a = [1 + al / A, -2 * np.cos(w), 1 - al / A]
-    return signal.lfilter(np.array(b) / a[0], np.array(a) / a[0], x).astype(np.float32)
+def warm(x, ls=(200, 5), bell=(3500, -8), hs=(7000, -6), lpf=None, hpf=30, tail_ms=25):
+    """close-mic tone for one clip: proximity low shelf, tamed 2-6 kHz, soft top. Tail padded, then faded to zero."""
+    x = np.concatenate([x, np.zeros(int(.06 * SR), np.float32)])
+    if hpf: x = hp(x, hpf)
+    if ls: x = shelf(x, ls[0], ls[1], False)
+    if bell: x = peq(x, bell[0], bell[1], .7)
+    if hs: x = shelf(x, hs[0], hs[1], True)
+    if lpf: x = lp(x, lpf)
+    return fade_tail(x, tail_ms)
 
 
-def shelf_hi(x, f0, gain_db):
-    A = 10 ** (gain_db / 40); w = 2 * np.pi * f0 / SR; al = np.sin(w) / 2 * np.sqrt(2); c = np.cos(w); r = 2 * np.sqrt(A) * al
-    b = [A * ((A + 1) + (A - 1) * c + r), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - r)]
-    a = [(A + 1) - (A - 1) * c + r, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - r]
-    return signal.lfilter(np.array(b) / a[0], np.array(a) / a[0], x).astype(np.float32)
-
-
-# ---------- sample access ----------
-PAL = {   # curated per material (1-based file numbers); chewing/eating, finger snaps and long musical clinks excluded
-    'felt': [('soft_thud', i) for i in (1, 4, 13, 14)],                 # cloth / body thumps, 450-1100 Hz centroid
-    'cloth': [('fabric_rub', i) for i in (2, 3, 6)],                       # jacket cloth, dull
-    'crackle': [('crackle_glass_thin', i) for i in range(1, 9)],           # ice/thin-glass cracking (tier A)
-    'crackle_hi': [('crackle_glass_thin', i) for i in (2, 6, 7, 1)],       # the brightest: payoff only
-    'click': [('tinkle', i) for i in (3, 7, 11, 13, 14, 15, 17, 19)],      # short glass clicks (no long ringing clinks)
-    'shard': [('tinkle', i) for i in (8, 11, 19, 3, 13)],                  # small glass shard drops
-    'smash': [('shatter_small', i) for i in (2, 9, 15, 16, 17, 18, 19)],   # dry, darker bottle hits (2-4 kHz centroid)
-    'smash_hi': [('shatter_small', i) for i in (4, 5, 6, 11, 13)],         # bright bottle breaks: payoff only
-    'smash_l': [('shatter_small', i) for i in (1, 3, 10, 14)],             # long bottle-smash finales: payoff only
-    'crunch': [('crunch_crisp', i) for i in (3, 6, 8, 13, 15)] + [('crunch_candy', i) for i in (4, 8, 14, 16)],
-    'grain': [('crumble_powder', i) for i in (1, 2, 3, 4)],                # pepper mill / paprika crush
-    'fleck': [('crumble_powder', i) for i in (5, 6, 7)] + [('rustle_plastic', i) for i in (12, 14, 15, 20)],
-    'metal': [('metal_knock_soft', i) for i in (11, 13, 16, 20)],          # metal clank / tap, low centroid
-    'creak': [('creak', i) for i in (1, 2, 4, 9)],
-}
-_last = {}
-
-
-def pick(pal):
-    """a random member of a palette, never the same file twice in a row."""
-    L = PAL[pal]
-    while True:
-        j = int(rng.integers(len(L)))
-        if len(L) == 1 or j != _last.get(pal): break
-    _last[pal] = j
-    cat, i = L[j]
-    rel = foley.files(cat)[(i - 1) % len(foley.files(cat))]
-    used.add(rel)
-    return foley.load(cat, i - 1).astype(np.float32)
-
-
-def fade_tail(x, ms=6):
+def fade_tail(x, ms):
     n = min(len(x), int(ms * SR / 1000))
-    if n > 1: x[-n:] *= np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+    if n > 1: x[-n:] *= (np.cos(np.linspace(0, np.pi / 2, n)) ** 2).astype(np.float32)
     return x
 
 
-def get(pal, cents=150, gain_db=2, cut=None, length=None, hpf=None, fade_ms=6):
-    """a varied copy of a real sample (onset kept at 5 ms). length: keep only that many seconds (cosine fade)."""
-    x = foley.vary(pick(pal), rng, pitch_cents=cents, gain_db=gain_db, tilt_db=1.5)
-    if length is not None:
+def soft_attack(x, ms=1.0, floor=.35):
+    """round the first ms of the attack (a raised-cosine gain ramp floor -> 1 from the onset): no bright spike."""
+    n = int(ms * SR / 1000); r = floor + (1 - floor) * (.5 - .5 * np.cos(np.linspace(0, np.pi, n)))
+    x = x.copy(); x[ON:ON + n] *= r.astype(np.float32); return x
+
+
+def repitch(x, cents):
+    """resample (cents < 0 = slower, lower, longer), re-anchoring the 5 ms onset."""
+    ratio = 2 ** (-cents / 1200)
+    y = signal.resample_poly(x, int(round(ratio * 1000)), 1000).astype(np.float32)
+    pk = int(round(ON * ratio))
+    return y[pk - ON:] if pk >= ON else np.concatenate([np.zeros(ON - pk, np.float32), y])
+
+
+def clip(cat, i, length=None, start=None, fade_ms=8):
+    """a grade-A clean clip by its file number (as in its file name). start/length: a slice (seconds) with the
+    slice's own onset put at 5 ms and a cosine fade-in/out (for texture recordings)."""
+    L_ = foley.files_clean(cat, 'A', 'all')
+    rel = next(p for p in L_ if p.endswith(f'_{i:02d}.wav') and ('_tex_' in p) == (start is not None))
+    used.add(rel)
+    x = foley.load_clean(cat, 'A', L_.index(rel), kind='all').astype(np.float32)
+    if start is not None:
+        s0 = int(start * SR); n = int(length * SR); y = x[s0:s0 + n].copy(); fi = int(.004 * SR)
+        y[:fi] *= np.sin(np.linspace(0, np.pi / 2, fi)) ** 2
+        x = np.concatenate([np.zeros(ON - fi // 2, np.float32), y])
+    elif length is not None:
         x = x[:int(length * SR)].copy()
-    if cut: x = lp(x, cut)
-    if hpf: x = hp(x, hpf)
     return fade_tail(x, fade_ms)
 
 
-def soft(x, crest=3.2):
-    """tame only the first-millisecond spike of a recording (peak -> crest x its loudest 10 ms RMS); body untouched."""
-    w = int(.01 * SR)
-    if len(x) < w: return x
-    r = np.sqrt(np.convolve(x * x, np.ones(w) / w, 'same')).max() + 1e-9; lim = r * crest
-    return (np.tanh(x / lim) * lim).astype(np.float32)
+def tame(x, c=3.5, win=.02):
+    """felt-damped attack: a smooth gain dip (1 ms look-ahead, 10 ms release) wherever a peak stands more than c x the
+    clip's own loudest `win` RMS. A gain envelope on one clip, not waveshaping: no saturation, no clipping."""
+    w = int(win * SR); r = np.sqrt(np.convolve(x * x, np.ones(w) / w, 'same')).max() + 1e-12
+    pk = maximum_filter1d(np.abs(x), int(.002 * SR)); g = np.minimum(1, c * r / np.maximum(pk, 1e-12))
+    g = minimum_filter1d(g, int(.012 * SR), origin=-int(.005 * SR))          # 1 ms ahead, ~10 ms hold behind
+    h = np.hanning(int(.004 * SR)); h /= h.sum()
+    return (x * np.convolve(g, h, 'same')).astype(np.float32)
 
 
-def put(x, t, px=0.0, pz=0.0, gain=1.0, kind='x', pan=None, py=.6, crest=None):
-    """place so the sample's 5 ms onset lands on event time t (real seconds; the padded timeline adds PAD)."""
+def edge_fade(x, n=48):
+    """1 ms raised-cosine at the very first and last samples (the pre-roll before the 5 ms onset and the faded tail),
+    so every clip starts and ends in a true zero even after resampling (whose filter can leave a tiny pre-ring)."""
+    x = x.copy(); r = (.5 - .5 * np.cos(np.linspace(0, np.pi, n))).astype(np.float32)
+    x[:n] *= r; x[-n:] *= r[::-1]; return x
+
+
+def norm(x):
+    """unit loudest-20-ms RMS, so the gains below are levels (dB re a reference body), not peak-chasing."""
+    w = int(.02 * SR); r = np.sqrt(np.convolve(x * x, np.ones(w) / w, 'same')).max() + 1e-12
+    return (x / r).astype(np.float32)
+
+
+def put(x, t, pan=0.0, gain_db=0.0, kind='x', primary=True, c=2.5):
+    """place so the clip's 5 ms onset lands exactly on event time t (real seconds; the padded timeline adds PAD)."""
     if SOLO and kind not in SOLO: return
-    if kind != 'sub': x = soft(x, crest or CREST.get(kind, 3.2))
-    p = pan_of(px, py, pz, t) if pan is None else pan
-    foley.place_sample(buses[BUS.get(kind, 'debris')], x, t + PAD, p, gain)
-    if STEMS:
-        st = STEMS.setdefault(kind, np.zeros(N, np.float32)); i = int(round((t + PAD) * SR)) - foley.ONSET
-        st[i:i + len(x)] += x[:max(0, N - i)] * gain
-    log.append((float(t), kind, len(x) / SR))
+    if c: x = norm(tame(x, c))
+    x = edge_fade(x)
+    edges.append(float(max(abs(x[0]), abs(x[-1])) / (np.abs(x).max() + 1e-12)))
+    foley.place_sample(MX, x, t + PAD, pan, db(gain_db))
+    log.append((float(t), kind, len(x) / SR, primary))
 
 
-def slowed(cat, i, speed, cut):
-    """a real recording played at `speed` (0.5 = half speed, one octave down) for the slow-motion payoff."""
-    x = foley.load(cat, i - 1); used.add(foley.files(cat)[i - 1])
-    up = int(round(1 / speed * 100)); y = signal.resample_poly(x, up, 100).astype(np.float32)
-    on = int(round(foley.ONSET / speed)); y = y[on - foley.ONSET:]          # re-anchor the transient at 5 ms
-    return fade_tail(lp(y, cut), 120)
+# ---------- sample palettes (grade A file numbers, picked by material, spectrum and envelope) ----------
+THUD = [8, 9, 13]                 # felt: round, dull thumps (95 / 84 / 83 % below 500 Hz)
+GLASS_TICK = [4, 8, 10, 11]       # frosted crazing: the darker ice/glass crackles (centroid 3.5-5.7 kHz)
+GLASS_CLICK = [11, 17, 19]        # spoon-on-cup glass clicks: short, round, ~3.2-4.2 kHz centroid
+BREAK = [1, 16, 3]                # dark, mid-heavy bottle breaks, lowest crest after pitch-down, one per collapse
+DIRT = [3.345, 5.285, 4.305]      # the most sustained warm granular crunch bursts in the dirt-step recording
+CRUMB = [3, 4, 7]                 # paprika / coffee-grinder crumble grains (glitter)
+_last = {}
 
 
-# ---------- 1. felt compressing under load: real cloth texture, level = felt squash rate, only while it squashes ----------
+def cyc(name, L_):
+    """next member of a palette, cycling (deterministic, never the same twice in a row)."""
+    j = _last.get(name, int(rng.integers(len(L_)))) + 1; _last[name] = j
+    return L_[j % len(L_)]
+
+
+def sparkle_tone(x):
+    """for the quiet glass details (crazing, petal clicks, shard tips): a deep cut where the ear hears harshness
+    (2-6 kHz), a little air left on top, so they read as soft, delicate sparkle, not as clicks."""
+    return warm(x, ls=(220, 6), bell=(3600, -15), hs=(8000, -4), lpf=9000)
+
+
+def glass_tone(x, lpf=5200, bell=-10):
+    return warm(x, ls=(220, 6), bell=(3400, bell), hs=(6500, -8), lpf=lpf)
+
+
+# ---------- 1. felt squashing under load: one contiguous slice of a clean hand-rub texture per press ----------
 q = np.array(ev['mal'])[:, 3]
-dq = (np.roll(q, -1) - np.roll(q, 1)) / 2 * FPS                 # circular derivative, per second
-press = np.clip((dq - .012) / .07, 0, 1.0)                       # 0 when the felt is not being compressed
+dq = (np.roll(q, -1) - np.roll(q, 1)) / 2 * FPS
+press = np.clip((dq - .012) / .07, 0, 1.0)
 tf = np.arange(NS) / SR
 penv = np.interp(tf * FPS, np.arange(NF + 1), np.append(press, press[0])).astype(np.float32)
-w = int(.03 * SR); k_ = np.hanning(w); k_ /= k_.sum()
+w = int(.06 * SR); k_ = np.hanning(w); k_ /= k_.sum()
 penv = np.convolve(np.concatenate([penv[-w:], penv, penv[:w]]), k_, 'same')[w:-w]
 penv = np.maximum(np.roll(penv, int(.02 * SR)) - .02, 0).astype(np.float32)
-for e in ev['audio']:      # the breath before the payoff: the felt keeps sinking in slow motion, but silently
-    if e['k'] == 'creak':
-        b0, b1 = real_of(e['s'] + e['dur']), ev['t_pay']; i0, i1 = int(b0 * SR), int(b1 * SR); fo = int(.06 * SR)
-        penv[i0:i0 + fo] *= np.linspace(1, 0, fo); penv[i0 + fo:i1 + int(.2 * SR)] = 0   # 20 ms behind the motion (never before the
-# felt touches), hard zero when idle (fade-out ~50-70 ms after the squash stops)
-TEX = ['fabric_rub/fabric_rub_tex_03.wav', 'fabric_rub/fabric_rub_tex_02.wav']   # hands rubbing (CC0), coat cloth (CC BY)
-
-
-def cloth_texture(n, r, xf=int(.08 * SR)):
-    out = np.zeros(n + xf, np.float32); pos = 0; fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32)
-    while pos < n:
-        rel = TEX[int(r.integers(len(TEX)))]; used.add(rel)
-        x = foley._read(rel)
-        m = int(r.uniform(.5, 1.2) * SR); s0 = int(r.integers(xf, len(x) - m - xf)); y = x[s0:s0 + m].copy()
-        y = y / (np.sqrt(np.mean(y * y)) + 1e-9) * .03            # every segment at the same RMS: a steady fibre rub
-        if pos: y[:xf] *= fin
-        y[-xf:] *= fin[::-1]
-        e = min(pos + m, len(out)); out[pos:e] += y[:e - pos]; pos += m - xf
-    return out[:n]
-
-
-mal_x = np.array(ev['mal'])[:, 0]
-for seed, side in (() if SOLO else ((1, -.12), (2, .12))):
-    tex = cloth_texture(NS, np.random.default_rng(60 + seed))
-    tex = lp(hp(tex, 140), 2400)
-    ev_ = np.sqrt(np.convolve(tex * tex, np.ones(int(.06 * SR)) / int(.06 * SR), 'same'))
-    ev_ = np.maximum(ev_, .5 * np.median(ev_)) + 1e-6
-    tex = tex / ev_ * .03                                              # level-steady (AGC): the felt envelope sets the level
-    tex = (np.tanh(tex / .066) * .066).astype(np.float32)              # the recordings' own bumps -> no clicks
-    tex = lp(tex, 2000, 4)                                             # and smooth what the soft clip leaves
-    tex = tex * penv * float(os.environ.get('FT', .15))
-    blk, hop = int(.25 * SR), int(.125 * SR); wb = np.hanning(blk).astype(np.float32)
-    for s0 in range(0, NS, hop):
-        seg = tex[s0:s0 + blk]
-        if not np.any(seg): continue
-        tt = s0 / SR; f = min(NF - 1, int(tt * FPS))
-        p = float(np.clip(pan_of(mal_x[f], 1.0, 0, tt) + side, -1, 1))
-        y = seg * wb[:len(seg)]; ang = (p + 1) * np.pi / 4
-        mb = buses['press']; mb.L[P + s0:P + s0 + len(y)] += y * np.cos(ang); mb.R[P + s0:P + s0 + len(y)] += y * np.sin(ang)
-        if STEMS is not None: STEMS.setdefault('felt_tex', np.zeros(N, np.float32))[P + s0:P + s0 + len(y)] += y * .7
+creak_e = next(e for e in ev['audio'] if e['k'] == 'creak')
+b0 = real_of(creak_e['s'] + creak_e['dur']); i0 = int(b0 * SR); fo = int(.12 * SR)
+penv[i0:i0 + fo] *= np.linspace(1, 0, fo); penv[i0 + fo:int((ev['t_pay'] + .2) * SR)] = 0   # the silent breath
+penv = np.sqrt(np.clip(penv, 0, 1))                     # level follows the squash rate, softly
+if not SOLO or 'felt_tex' in SOLO:
+    TEXF = 'fabric_rub/fabric_rub_tex_03.wav'; used.add(TEXF)
+    src = foley.load_clean('fabric_rub', 'A', foley.files_clean('fabric_rub', 'A', 'all').index(TEXF), kind='all')
+    on_ = np.concatenate([[0], (penv > 0).astype(np.int8), [0]]); d_ = np.diff(on_)
+    wins = list(zip(np.where(d_ == 1)[0], np.where(d_ == -1)[0]))
+    if len(wins) > 1 and wins[0][0] == 0 and wins[-1][1] == NS:          # the press that wraps over the loop seam
+        wins = [(wins[-1][0], wins[0][1] + NS)] + wins[1:-1]
+    mal_x = np.array(ev['mal'])[:, 0]
+    for n_, (a_, b_) in enumerate(wins):
+        m = b_ - a_; s0 = int((.15 + .9 * n_) * SR) % (len(src) - m - 1)
+        y = src[s0:s0 + m].copy()
+        y = lp(warm(y, ls=(180, 4), bell=(3000, -12), hs=(4000, -12), lpf=None, hpf=60), 1100, 4)[:m]
+        hw = np.hanning(int(.15 * SR)); hw /= hw.sum()                   # level-steady: a slow (150 ms) gain ride on
+        ev_ = np.sqrt(np.convolve(y * y, hw, 'same')); ev_ = np.maximum(ev_, .5 * np.median(ev_)) + 1e-9   # this one
+        y = (y / ev_).astype(np.float32)                                 # clip, so the rub stays even (no clipping)
+        tt_ = np.arange(m) / SR; fo_ = min(.08, m / SR / 4)                # every press: one steady soft fibre rub,
+        pe = (np.clip(tt_ / fo_, 0, 1) * np.clip((m / SR - tt_) / fo_, 0, 1)).astype(np.float32)   # on only while pressing
+        y = norm(tame(y, float(os.environ.get('CTEX', 1.8)), .1)) * pe
+        f = min(NF - 1, int(a_ / SR * FPS) % NF)
+        p = pan_of(mal_x[f], 1.0, 0, a_ / SR, .3)
+        for ch, gch, dd in ((L, np.cos((p + 1) * np.pi / 4), 0), (R, np.sin((p + 1) * np.pi / 4), int(.0004 * SR))):
+            yy = np.roll(y, dd) * gch * db(float(os.environ.get('FT', -21.5))) * np.sqrt(2)             # a soft fibre rub, tiny ITD for width
+            idx = (P + a_ + np.arange(m))
+            ch[idx % N] += yy
+        log.append((a_ / SR, 'felt_tex', m / SR, False))
 
 
 # ---------- 2. discrete events ----------
 def contact(e):
-    """the felt ball settling onto the frosted shell: a dull cloth thump, the felt fibres, a faint glass answer."""
-    t, x = e['t'], e['x']
-    put(get('felt', cut=2200, hpf=90), t, x, 0, float(os.environ.get('CT', .035)), 'contact', py=1.05)
-    put(get('cloth', cut=3000, hpf=150, length=.12), t + .003, x, 0, .025, 'contact', py=1.05)
-    put(get('click', cents=200, cut=3500, length=.03), t + .004, x, 0, .02, 'contact', py=1.0)
+    """felt ball settling onto the frosted shell: one round felt thump + a very quiet brush of the fibres."""
+    t, x = e['t'], e['x']; p = pan_of(x, 1.05, 0, t)
+    y = warm(clip('soft_thud', cyc('thud', THUD)), ls=(160, 5), bell=(3000, -6), hs=(6000, -6), lpf=2500)
+    put(norm(y), t, p, float(os.environ.get('CT', -21.5)), 'contact', c=2.0)
+    y = warm(clip('fabric_brush', 1), ls=(200, 3), bell=(3500, -9), hs=(6000, -9), lpf=3000)
+    put(norm(y), t + .004, p * .8, -24, 'contact_body', primary=False)
 
 
-# (audit) hairline ticks / glass-land crackle opened from LP 4.5-6 kHz to 8-10 kHz, collapse layers from 7-8.5 kHz to
-# 9-11 kHz, payoff crackle_hi / smash_hi to 14 kHz, high shelf -3 -> -1.5 dB: 4-12 kHz was ~4% of the energy (thin
-# glass read dull); no 3-6 kHz 1/3-octave bump after the change, payoff margin 1.3 -> 1.7 dB (100 ms RMS).
 def tick(e):
-    """hairline crazing: a short slice of real thin ice/glass crackle; ~1 in 4 also gets a tiny glass click."""
-    a = e['a']; mirror = e['j'] == 3
-    x = e['x'] + rng.uniform(-.12, .12); z = rng.uniform(-.12, .12)
-    put(get('crackle', cents=200, length=rng.uniform(.012, .03), cut=9000 if not mirror else 10000), e['t'], x, z,
-        float(os.environ.get('TK', .12)) * a * db(rng.uniform(-5, 0)), 'tick', py=1.0)
-    if rng.uniform() < .25:
-        put(get('click', cents=200, length=rng.uniform(.012, .02), cut=8000), e['t'] + .001, x, z,
-            .03 * a * db(rng.uniform(-4, 0)), 'tick', py=1.0)
+    """hairline crazing: one short, dark crackle slice, pitched down, very quiet."""
+    a = e['a']; x = e['x'] + rng.uniform(-.1, .1); z = rng.uniform(-.1, .1)
+    y = clip('crackle_glass_thin', cyc('tick', GLASS_TICK), length=rng.uniform(.03, .05), fade_ms=12)
+    y = sparkle_tone(soft_attack(repitch(y, rng.uniform(-500, -250)), 1.0, .4))
+    put(norm(y), e['t'], pan_of(x, 1.0, z, e['t']), float(os.environ.get('TK', -31)) + 6 * a + rng.uniform(-2, 0), 'tick', c=2.0)
 
 
-class Stack:
-    """layers of one hit summed into one buffer, so the stack's summed peak can be glued (soft-limited against its own
-    10 ms RMS) before it is placed: the hit keeps its body and crunch instead of being one spike for the limiter."""
-    def __init__(self): self.L = []
-
-    def add(self, x, dt, g): self.L.append((x, dt, g))
-
-    def put(self, t, px, gain, kind, crest, pan=None, py=.8, c100=None):
-        n = max(int(dt * SR) + len(x) for x, dt, g in self.L); y = np.zeros(n, np.float32)
-        for x, dt, g in self.L: i = int(round(dt * SR)); y[i:i + len(x)] += x * g
-        w = int(.1 * SR); y /= np.sqrt(np.convolve(y * y, np.ones(w) / w, 'same')).max() + 1e-9   # gain = loudest-100-ms RMS
-        if c100:   # look-ahead peak limiter local to this hit: peaks <= c100 x its loudest 100 ms RMS (dense, not spiky)
-            for _ in range(2):   # (more passes spiral down: noise-like crunch cannot go below ~10 dB crest)
-                w = int(.1 * SR); r = np.sqrt(np.convolve(y * y, np.ones(w) / w, 'same')).max() + 1e-9
-                pk = maximum_filter1d(np.abs(y), int(.003 * SR)); gg = np.minimum(1, c100 * r / np.maximum(pk, 1e-9))
-                gg = minimum_filter1d(gg, int(.004 * SR)); h = np.hanning(int(.004 * SR)); h /= h.sum()
-                y = (y * np.convolve(gg, h, 'same')).astype(np.float32)
-            if os.environ.get('DBG'): print(f'    stack {kind}: peak {20 * np.log10(np.abs(y).max()):.1f}, max 100 ms RMS {20 * np.log10(r):.1f}, len {len(y) / SR:.2f}s')
-        put(y, t, px, 0, gain, kind, pan=pan, py=py, crest=crest)
+def stack(layers, t, pan, gain_db, c):
+    """one hit = its primary + one body layer, summed, then the felt-damped attack (tame) on the sum, so the hit keeps
+    its full body and loses only the first-ms spike. layers: (clip, dt seconds, level dB, kind, primary)."""
+    n = max(int(round(dt * SR)) + len(x) for x, dt, g, k, pr in layers); y = np.zeros(n, np.float32)
+    for x, dt, g, k, pr in layers:
+        i = int(round(dt * SR)); y[i:i + len(x)] += norm(x) * db(g)
+    y = norm(tame(y, c, .1))
+    if SOLO and not any(k in SOLO for x, dt, g, k, pr in layers): return
+    y = edge_fade(y)
+    edges.append(float(max(abs(y[0]), abs(y[-1])) / (np.abs(y).max() + 1e-12)))
+    foley.place_sample(MX, y, t + PAD, pan, db(gain_db))
+    for x, dt, g, k, pr in layers: log.append((float(t + dt), k, len(x) / SR, pr))
 
 
 def collapse(e):
-    """a frosted ornament caving in under felt: dry bottle hit + thin crackle + small crisp crunch + felt thud, then the
-    side-shard crackle wave. Felt-damped: low-passed 7-8.5 kHz (only the payoff is bright)."""
-    t, x = e['t'], e['x']; G = db(rng.uniform(-1, 1) + float(os.environ.get('BRK', -37)))   # stack RMS (100 ms)
-    st = Stack()
-    st.add(get('smash', cut=9000), 0, .50)
-    st.add(get('crackle', cut=11000), .004, .34)
-    st.add(get('crunch', cut=9000, length=.12), .009, .32)
-    st.add(get('felt', cut=1600, hpf=60), 0, .40)
-    st.put(t, x, G, 'brk', float(os.environ.get('CB', 2.0)), c100=float(os.environ.get('CB100', 4.0)))
-    for k in range(3):                         # the second wave as the side shards let go
-        put(get('crackle', cents=200, cut=9500, length=rng.uniform(.03, .06)), t + .045 + .03 * k + rng.uniform(0, .01),
-            x + rng.uniform(-.25, .25), 0, .16 * G * (1 - k / 4), 'brk', py=.8)
+    """a frosted ornament caving in under felt: a dark bottle break pitched down + a warm granular crunch body."""
+    t, x = e['t'], e['x']; p = pan_of(x, .8, 0, t)
+    y = clip('shatter_small', BREAK[e['j'] % 3], fade_ms=40)
+    y = glass_tone(soft_attack(repitch(y, -300 - 80 * e['j']), 4, .15), lpf=5200, bell=-11)
+    b = warm(clip('crumble_powder', 1, start=DIRT[e['j'] % len(DIRT)], length=.32, fade_ms=60), ls=(180, 3),
+             bell=(3200, -8), hs=(6000, -8), lpf=3500)
+    stack([(y, 0, 0, 'brk', True), (b, .003, float(os.environ.get('BRKB', -4)), 'brk_body', False)], t, p,
+          float(os.environ.get('BRK', -18)), float(os.environ.get('CB', 1.8)))
 
 
 def payoff(e):
-    """the mirror ornament: the loudest, brightest, richest moment. Real layers + one synthesized sub-bass weight."""
-    t, x = e['t'], e['x']; B = db(float(os.environ.get('PAYDB', -17)))   # stack RMS (100 ms)
-    st = Stack()
-    st.add(get('crackle_hi', cents=100, cut=14000), 0, .55)
-    st.add(get('smash_l', cents=100, cut=10500), .003, .75)
-    st.add(get('smash_hi', cents=100, cut=14000), .009, .45)
-    st.add(get('crunch', cents=100, cut=9000), .015, .45)
-    st.add(get('smash_l', cents=100, cut=9000), .021, .45)
-    st.add(get('crackle', cents=100, cut=10000), .024, .30)
-    st.add(get('crunch', cents=100, cut=8000), .031, .35)
-    st.add(get('crackle', cents=100, cut=10000), .038, .25)
-    st.add(get('felt', cut=1500, hpf=45), 0, .60)
-    # the 0.35x slow motion: a real glass break at half speed and a dense real crunch/crackle crumble over ~0.45 s
-    # (the shell opening like a flower), all inside the glued stack so the payoff is sustained, not one spike
-    st.add(slowed('shatter_small', 8, .5, 7000), .006, .55)          # 'Glass breaking' at half speed
-    st.add(slowed('shatter_small', 12, .6, 6500), .05, .35)          # a bottle-smash finale at 0.6x
-    dt = .03
-    while dt < .45:
-        u = dt / .45
-        pal = 'crackle' if rng.uniform() < .55 else 'crunch'
-        st.add(get(pal, cents=200, length=rng.uniform(.04, .09), cut=9000 - 3000 * u), dt, .32 * (1 - .6 * u))
-        dt += rng.uniform(.012, .028)
-    st.put(t, x, B, 'burst', float(os.environ.get('CP', 1.8)), c100=float(os.environ.get('CP100', 2.5)))
-    PB = db(4)
-    tt = t + .45                               # the rest of the crumble, thinning out and spreading
-    while tt < t + 1.0:
-        u = (tt - t - .45) / .55
-        put(get('crackle', cents=200, length=rng.uniform(.03, .07), cut=6500 - 2000 * u), tt,
-            x + rng.uniform(-.35, .35), rng.uniform(-.3, .3), .16 * PB * (1 - u) ** 1.5, 'burst', py=.8)
-        tt += rng.uniform(.03, .07) * (1 + 1.5 * u)
-    # synthesized sub-bass weight (allowed): 52 -> 40 Hz, 3 ms attack, 160 ms decay
-    n = int(.65 * SR); ts = np.arange(n) / SR
-    sub = np.sin(2 * np.pi * np.cumsum(52 - 12 * np.minimum(ts / .22, 1)) / SR) * np.exp(-ts / .16) * np.minimum(1, ts / .003)
-    sub = np.concatenate([np.zeros(foley.ONSET), sub]).astype(np.float32)
-    put(fade_tail(sub, 60), t, x, 0, .03, 'sub', pan=0.0)
-
-
-def land(e):
-    s, surf = e['size'], e['surf']; g = float(np.clip(s / .26, .5, 1.0)) * db(rng.uniform(-3, 1) + float(os.environ.get('LND', -3)))
-    t, x, z = e['t'], e['x'], e['z']
-    if surf == 'glass':      # lower shell petals settling in the cup: short, dark frosted crackle
-        put(get('crackle', cents=200, length=rng.uniform(.025, .05), cut=8000), t, x, z, .12 * g, 'land', py=.25)
-    elif surf == 'glitter':  # onto the glitter mound: muffled glass click + a few grains
-        put(get('click', cents=200, length=rng.uniform(.025, .045), cut=3500), t, x, z, .11 * g, 'land', py=.3)
-        put(get('grain', cents=200, length=.03, cut=6000), t + .002, x, z, .05 * g, 'land', py=.3)
-    else:                    # brass cup: glass click with a faint muted metal answer
-        put(get('shard', cents=200, length=rng.uniform(.04, .08), cut=6000), t, x, z, .15 * g, 'land', py=.2)
-        put(get('metal', cents=150, length=.06, cut=3000, hpf=200), t + .001, x, z, .035 * g, 'land', py=.2)
-    if e['cap']:             # the brass cap landing: small dull metal tap, low-passed
-        put(get('metal', cents=150, length=.12, cut=3200, hpf=150), t, x, z, .13, 'cap', py=.2)
+    """the mirror ornament: the richest crunch. A long hammer-on-bottle break at 0.62x (slow motion), over the
+    fullest dirt crunch."""
+    t, x = e['t'], e['x']; p = pan_of(x, .8, 0, t, .3)
+    y = clip('shatter_small', 14, fade_ms=80)
+    y = glass_tone(soft_attack(repitch(y, -800), 4, .15), lpf=5500, bell=-11)
+    b = warm(clip('crumble_powder', 1, start=1.835, length=.45, fade_ms=90), ls=(170, 3), bell=(3200, -8),
+             hs=(6000, -8), lpf=3500)
+    stack([(y, 0, 0, 'pay', True), (repitch(b, -200), .004, float(os.environ.get('PAYB', -3)), 'pay_body', False)], t, p,
+          float(os.environ.get('PAY', -14.8)), float(os.environ.get('CP', 1.8)))
 
 
 def spill(e):
-    """the glitter core slumping out: a dense real-grain 'shhh' over the spill, then a sparse fading trickle."""
-    t = e['t']; d = real_of(e['s'] + e['dur']) - t; dd = 2.2 if e['j'] == 3 else 1.3; x = e['x']
-    tt = t; end = t + d + dd; G = 1.25 if e['j'] == 3 else 1.0
-    while tt < end:
-        if tt < t + d:
-            u = (tt - t) / d; rate = 70 * min(1, u / .15 + .5); a = .055
-        else:
-            u = (tt - t - d) / dd; rate = 30 * (1 - u) ** 1.5 + .5; a = .04 * (1 - u) ** 1.2
-        pal = 'grain' if rng.uniform() < .6 else 'fleck'
-        put(get(pal, cents=200, length=rng.uniform(.012, .035), cut=6500, hpf=300), tt, x + rng.uniform(-.25, .25),
-            rng.uniform(-.25, .25), a * G * db(rng.uniform(-6, 0)), 'grain', py=.4)
-        tt += rng.exponential(1 / rate)
+    """the glitter core slumping out: one contiguous slice of the clean paprika crush (pitched down a fifth:
+    heavier, warmer, softer grains), sustained while the core pours, then thinning out."""
+    t = e['t']; d = real_of(e['s'] + e['dur']) - t; big = e['j'] == 3
+    tail = .8 if big else .45; n = d + tail; r = 2 ** (700 / 1200)    # critic fix: shorter thinning tail (was 1.3 / .6 s: isolated pops)
+    y = clip('crumble_powder', 3, start=.26 + .28 * (e['j'] % 3), length=n / r + .01, fade_ms=10)   # critic fix: paprika crush (was puffed rice tex_05: 25 pops/s over 8x)
+    y = warm(repitch(y, -700), ls=(200, 4), bell=(3000, -13), hs=(5000, -9), lpf=2600)
+    tt = np.arange(len(y)) / SR - ON / SR
+    env = np.clip(tt / .03, 0, 1) * np.where(tt < d, 1, np.cos(np.clip((tt - d) / tail, 0, 1) * np.pi / 2) ** 1.5)
+    for l_ in ev['audio']:          # critic fix: the pour steps back 6 dB under a felt lift, so the two never stack
+        if l_['k'] == 'lift' and t < l_['t'] < t + n:
+            u = tt - (l_['t'] - t); env = env * (1 - .5 * np.clip(np.minimum((u + .05) / .02, (.18 - u) / .04), 0, 1))
+    put(norm(y * env.astype(np.float32)), t, pan_of(e['x'], .4, 0, t, .25),
+        float(os.environ.get('SPB', -21)) if big else float(os.environ.get('SPS', -24)), 'spill', c=2.0)
+
+
+def land(e):
+    """a sparse, well-spaced subset of the shard landings (see thinning below)."""
+    s, surf = e['size'], e['surf']; t, x, z = e['t'], e['x'], e['z']; p = pan_of(x, .25, z, t)
+    g = float(os.environ.get('LD', -31)) + 6 * float(np.clip(s / .26, .4, 1.0)) + rng.uniform(-2, 1)
+    if e['cap']:     # brass cap: a muted metal tube on carpet, the start only
+        y = warm(clip('metal_knock_soft', 14, length=.16, fade_ms=50), ls=(200, 4), bell=(3200, -9), hs=(6000, -8), lpf=3000)
+        put(norm(y), t, p, -22, 'cap', c=1.8); return
+    if surf == 'glass':      # petals settling in the cup: a soft spoon-on-glass click
+        y = clip('tinkle', cyc('click', GLASS_CLICK), length=rng.uniform(.05, .08), fade_ms=30)
+        y = sparkle_tone(soft_attack(repitch(y, rng.uniform(-400, -150)), 1.0, .4))
+    elif surf == 'glitter':  # onto the glitter mound: a muffled crumble grain
+        y = clip('crumble_powder', cyc('crumb', CRUMB), length=.06, fade_ms=25)
+        y = warm(repitch(y, -300), ls=(200, 5), bell=(3000, -10), hs=(6000, -9), lpf=3500); g -= 3
+    else:                    # brass cup: the dull metal tube, very short
+        y = warm(clip('metal_knock_soft', 14, length=.08, fade_ms=30), ls=(200, 4), bell=(3200, -9), hs=(6000, -8), lpf=3000)
+    put(norm(y), t, p, g, 'land', c=1.8)
 
 
 def speck(e):
-    put(get('fleck', cents=200, length=rng.uniform(.008, .018), cut=6000, hpf=400), e['t'], e['x'], e['z'],
-        .03 * db(rng.uniform(-6, 0)), 'speck', py=.1)
+    y = clip('crumble_powder', cyc('crumb', CRUMB), length=.035, fade_ms=15)
+    y = warm(repitch(y, -200), ls=(200, 3), bell=(3200, -10), hs=(6000, -9), lpf=3800)
+    put(norm(y), e['t'], pan_of(e['x'], .1, e['z'], e['t']), -27 + rng.uniform(-3, 0), 'speck', c=1.8)
 
 
 def lift(e):
-    """the felt peeling off the broken shell: a tiny soft cloth brush."""
-    put(get('cloth', cut=2500, hpf=200, length=.1), e['t'], e['x'], 0, .06, 'lift', py=1.1)
-
-
-TIPG = float(os.environ.get('TIPG', 1.0))
+    """the felt peeling off the broken shell: a soft brush on canvas."""
+    y = warm(clip('fabric_brush', 1, fade_ms=40), ls=(200, 3), bell=(3500, -9), hs=(6000, -9), lpf=2500)
+    put(norm(y), e['t'], pan_of(e['x'], 1.1, 0, e['t'], .3), -17, 'lift')
 
 
 def tip(e):
-    """a late shard rolling over in the crater: a few glitter grains, then a small glass click as it lands on its side."""
-    t, x, z = e['t'], e['x'], e['z']
-    for k in range(7):        # the slide (0.17 s): grains pushed along by the tipping shard
-        put(get('grain', cents=200, length=.03, cut=5500, hpf=300), t + k * .024 + rng.uniform(0, .008), x, z,
-            TIPG * .07 * (1 - k / 9), 'tipgrain', py=.25)
-    put(get('shard', cents=200, length=.06, cut=4800), t + .17, x, z, TIPG * .2, 'tip', py=.25)
-    tt = t + .2               # the glitter it displaced settles back (sparse, fading)
-    for k in range(7):
-        tt += rng.uniform(.04, .09) * (1 + k * .3)
-        put(get('fleck', cents=200, length=rng.uniform(.01, .02), cut=6000, hpf=400), tt, x + rng.uniform(-.06, .06),
-            z + rng.uniform(-.06, .06), TIPG * .05 * (1 - k / 8), 'tipgrain', py=.2)
+    """a late shard rolling over in the crater: one grain as it starts, one soft glass click as it lands on its side."""
+    t, x, z = e['t'], e['x'], e['z']; p = pan_of(x, .25, z, t)
+    y = warm(repitch(clip('crumble_powder', cyc('crumb', CRUMB), length=.05, fade_ms=20), -300), ls=(200, 4), bell=(3000, -10), hs=(6000, -9), lpf=3500)
+    put(norm(y), t, p, -26, 'tip', c=1.8)
+    y = clip('tinkle', 15, length=.09, fade_ms=40)
+    y = sparkle_tone(soft_attack(repitch(y, -250), 1.0, .4))
+    put(norm(y), t + .17, p, -25, 'tip2', primary=False, c=1.8)
 
 
 def creak(e):
-    """the felt holding on the mirror: sparse, soft real creaks (strain), HP 150 Hz, growing, ending before the breath."""
-    t0 = e['t']; end = real_of(e['s'] + e['dur']) - .32; t = t0 + .2      # last creak rings out before the breath
-    while t < end:
-        u = (t - t0) / (end - t0)
-        put(get('creak', cents=150, cut=1500, hpf=150), t, e['x'], 0, (.025 + .055 * u ** 1.4), 'creak', py=.9)
-        t += rng.uniform(.38, .7) * (1 - .35 * u)
+    """the felt holding on the mirror: three sparse, soft strain creaks, growing, ending before the silent breath."""
+    t0 = e['t']; end = real_of(e['s'] + e['dur']) - .35
+    for k, u in enumerate((.15, .5, .85)):
+        t = t0 + (end - t0) * u
+        y = warm(clip('creak', [12, 15, 12][k], fade_ms=40), ls=(180, 3), bell=(3000, -10), hs=(5000, -10), lpf=2200, hpf=80)
+        put(norm(y), t, pan_of(e['x'], .9, 0, t, .3), -31 + 4 * k, 'creak', c=2.0)
 
 
-# tick-rate cap (~7 per 100 ms) so the crazing stays a crackle, not a buzz; thin the petal clusters (>= 12 ms apart)
-cnt = {}
-for e in sorted(ev['audio'], key=lambda e: e['t']):
-    if e['k'] == 'tick':
-        w_ = int(np.floor(e['t'] * 10)); cnt[w_] = cnt.get(w_, 0) + 1
-        if cnt[w_] > 7: e['k'] = 'skip'
-lastl = {}
-for e in sorted([e for e in ev['audio'] if e['k'] == 'land'], key=lambda e: e['t']):
-    key = (e['j'], e['surf'])
-    if e['t'] - lastl.get(key, -1) < .012 and not e['cap']: e['k'] = 'skip'
-    else: lastl[key] = e['t']
+# ---------- thinning: sparse and deliberate, never a swarm ----------
+def thin(evs, gap, cap=None):
+    out = []; last = -9
+    for e in sorted(evs, key=lambda e: e['t']):
+        if e['t'] - last >= gap: out.append(e); last = e['t']
+    return out if cap is None else out[:cap]
 
-for e in ev['audio']:
+
+A = ev['audio']
+keep = []
+keep += thin([e for e in A if e['k'] == 'tick'], .14)
+for j in range(4):
+    lj = [e for e in A if e['k'] == 'land' and e['j'] == j]
+    keep += [e for e in lj if e['cap']]
+    keep += thin([e for e in lj if not e['cap'] and e['surf'] == 'glass'], .09, 4)
+    keep += thin([e for e in lj if not e['cap'] and e['surf'] == 'glitter'], .12, 3)
+    keep += thin([e for e in lj if not e['cap'] and e['surf'] not in ('glass', 'glitter')], .12, 3)
+    keep += thin([e for e in A if e['k'] == 'speck' and e['j'] == j], .22, 3)
+keep += [e for e in A if e['k'] not in ('tick', 'land', 'speck')]
+for e in sorted(keep, key=lambda e: e['t']):
     k = e['k']
     if k == 'contact': contact(e)
     elif k == 'tick': tick(e)
@@ -416,143 +397,23 @@ for e in ev['audio']:
     elif k == 'creak': creak(e)
 
 
-# ---------- 3. fold the padded timeline into an exact loop ----------
-def dbg(tag, L, R):
-    if not os.environ.get('DBG'): return
-    m = (L + R) / 2
-    def r(a, b):
-        v = m[int(a * SR):int(b * SR)]; return 20 * np.log10(np.sqrt(np.convolve(v * v, np.ones(4800) / 4800, 'valid')).max() + 1e-12)
-    print(f'  [{tag}] brk0 {r(1.35, 1.95):.1f} brk1 {r(4.35, 4.95):.1f} brk2 {r(7.1, 7.7):.1f} press3 {r(9.9, 10.5):.1f} pay {r(11.67, 12.27):.1f}')
-
-
+# ---------- 3. fold the padded timeline into an exact loop, level, write ----------
 def fold(x):
     y = x[P:P + NS].copy(); tail = x[P + NS:]; head = x[:P]
     y[:len(tail)] += tail[:NS]; y[NS - len(head):] += head
     return y
 
 
-def bus_limit(L, R, c, win=.1, span=.3):
-    """circular look-ahead peak limiter relative to the bus's own local loudness: peaks <= c x the loudest 100 ms RMS
-    within +-span/2. It only shaves the first-ms spikes of the recordings (crisp attack kept, no pumping), so the
-    final loudness stage does not have to pin every hit to one ceiling."""
-    k = int(.5 * SR); ext = lambda v: np.concatenate([v[-k:], v, v[:k]])
-    l, r = ext(L), ext(R); m2 = (l * l + r * r) / 2; w = int(win * SR)
-    rms = np.sqrt(np.convolve(m2, np.ones(w) / w, 'same')); rl = maximum_filter1d(rms, int(span * SR))
-    pk = maximum_filter1d(np.maximum(np.abs(l), np.abs(r)), int(.003 * SR))
-    g = np.minimum(1, c * rl / np.maximum(pk, 1e-9)); g = minimum_filter1d(g, int(.004 * SR))
-    h = np.hanning(int(.004 * SR)); h /= h.sum(); g = np.convolve(g, h, 'same')
-    return (l * g)[k:-k].astype(np.float32), (r * g)[k:-k].astype(np.float32)
-
-
-BUSC = dict(press=float(os.environ.get('CPRESS', 3.5)), hit=float(os.environ.get('CHIT', 3.0)), debris=float(os.environ.get('CDEB', 4.0)))
-L = np.zeros(NS, np.float32); R = np.zeros(NS, np.float32)
-for b_, mb in buses.items():
-    l_, r_ = bus_limit(fold(mb.L), fold(mb.R), BUSC[b_]); L += l_; R += r_
-dbg('fold', L, R)
-if STEMS:
-    ref = np.max(np.abs(L + R)) / 2
-    def r100(v, a, b):
-        v = v[int(a * SR):int(b * SR)]; return 20 * np.log10(np.sqrt(np.convolve(v * v, np.ones(4800) / 4800, 'valid')).max() / ref + 1e-9)
-    for nm, a, b in [('c1', 3.24, 3.6), ('c2', 6.19, 6.55), ('press0', .2, 1.3), ('brk0', 1.4, 2.0), ('press2', 6.2, 7.1), ('brk2', 7.15, 7.8), ('press3', 9.3, 11.3), ('pay', 11.7, 12.4), ('tail', 14.8, 15.8)]:
-        print(nm.ljust(7), ' '.join(f'{k}:{r100(fold(v), a, b):.0f}' for k, v in sorted(STEMS.items())))
-    sys.exit(0)
-
-# tiny dry 'close desk' early reflections (3-8 ms, ~ -18 dB, no tail), circular
-for ch in (L, R):
-    ref = np.zeros_like(ch)
-    for d, g in ((.0033, .08), (.0051, .06), (.0074, .04)):
-        i = int((d + rng.uniform(0, .0006)) * SR); ref += np.roll(ch, i) * g
-    ch += lp(ref, 5000)
-
-
-# ---------- 4. activity gate (circular): silence between events / motions ----------
-HOLD = dict(tick=.05, land=.11, cap=.16, speck=.04, grain=.06, tipgrain=.06, tip=.09, contact=.22, lift=.12,
-            brk=.5, burst=1.2, creak=.3, sub=.6)
-gate = np.zeros(NS, np.float32)
-
-
-def open_(a, b):
-    i, j = int(np.floor(a * SR)), int(np.ceil(b * SR))
-    gate[np.arange(i, j) % NS] = 1
-
-
-for t, k, d in log:
-    h = HOLD.get(k, .2)
-    open_(t - .008, t + min(h, d + .01))
-gate[penv > 0] = 1
-sm = int(.025 * SR); kern = np.hanning(2 * sm + 1); kern /= kern.sum()          # ~25 ms fades, circular
-g2 = signal.fftconvolve(np.concatenate([gate[-sm:], gate, gate[:sm]]), kern, 'same')[sm:-sm]
-g2 = np.clip(g2, 0, 1).astype(np.float32)
-L *= g2; R *= g2
-dbg('gate', L, R)
-
-
-# ---------- 5. close-mic tone: gentle warmth, tame 3-6 kHz harshness, soft top ----------
-def tone(x):
-    x = hp(x, 32)
-    x = peq(x, 4200, -2.5, .8)
-    x = peq(x, 3000, -1.0, 1.4)
-    x = peq(x, 200, 1.5, .7)
-    x = shelf_hi(x, float(os.environ.get('SHF', 7000)), float(os.environ.get('SHG', -1.5)))
-    return x
-
-
-def circ(x, fn, k=SR // 2):
-    """apply a (causal IIR) filter as if the loop were endless: the head sees the tail's filter state."""
-    z = fn(np.concatenate([x[-k:], x, x[:k]])); return z[k:len(x) + k]
-
-
-L, R = circ(L, tone), circ(R, tone)
-L *= g2; R *= g2                         # re-apply: filter ringing must not leak into the silent gaps
-dbg('tone', L, R)
-x = np.stack([L, R])
-x = x / (np.max(np.abs(x)) + 1e-9) * db(-1)
-
-# ---------- 6. peak-to-loudness control: transparent look-ahead limiter on the first-ms spikes (circular) ----------
-os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
-
-
-def lufs_of(x):
-    tmp = os.path.join(HERE, 'build', '_plr.wav'); wavfile.write(tmp, SR, (x.T * 32767).astype(np.int16))
-    r = subprocess.run(['ffmpeg', '-nostats', '-i', tmp, '-af', 'ebur128', '-f', 'null', '-'], capture_output=True, text=True).stderr
-    os.remove(tmp); return float(re.findall(r'I:\s+(-?[\d.]+) LUFS', r)[-1])
-
-
-def tpeak(x):
-    u = np.abs(signal.resample_poly(x, 4, 1, axis=1)).max(0)
-    return u[:x.shape[1] * 4].reshape(-1, 4).max(1)
-
-
-la, rel = int(.0015 * SR), int(.006 * SR)
-PLR = float(os.environ.get('PLR', 14.0))
-for it in range(4):
-    I = lufs_of(x); ceil = db(I + PLR)
-    g = np.minimum(1, ceil / np.maximum(tpeak(x), 1e-9))
-    kk = la + rel; ge = np.concatenate([g[-kk:], g, g[:kk]])
-    gm = minimum_filter1d(ge, size=la + rel + 1, origin=(rel - la) // 2)
-    wl = np.hanning(2 * la + 1); wl /= wl.sum()
-    gs = np.convolve(gm, wl, 'same')[kk:-kk]
-    print(f'  limiter pass {it}: {I:.1f} LUFS, TP ceiling {I + PLR:.1f}, max reduction {-20 * np.log10(gs.min()):.1f} dB, '
-          f'{np.mean(gs < db(-1)) * 100:.2f}% of samples > 1 dB')
-    if it == 0 and os.environ.get('LIMDIAG'):
-        red = -20 * np.log10(gs)
-        for nm, a_, b_ in [('press0', .2, 1.3), ('brk0', 1.4, 2.0), ('press2', 6.2, 7.1), ('brk1', 4.4, 5), ('brk2', 7.15, 7.8), ('press3', 9.3, 11.3), ('pay', 11.7, 12.4), ('tail', 14.8, 15.8)]:
-            seg = red[int(a_ * SR):int(b_ * SR)]; print(f'    {nm:7s} max {seg.max():5.1f} dB, mean {seg.mean():4.1f} dB')
-    x = x * gs
-dbg('limit', x[0], x[1])
-x = x * db(float(os.environ.get('RAW', -34)) - lufs_of(x))             # raw level ~-28 LUFS: master.sh's compressor only grazes the loudest hits
-print(f'  raw: {lufs_of(x):.1f} LUFS, true peak {20 * np.log10(tpeak(x).max()):.1f} dBTP')
-# master.sh's ffmpeg chain delays the audio by 47 samples (alimiter look-ahead) and starts the file with 47 zeros.
-# Advance raw.wav by that much so every event stays sample-locked after mastering, and dip the loop seam smoothly
-# (3 ms fade out / the 47 zeros / 3 ms fade in) so the zeros cannot click at the loop point.
-MD = 47; f3 = int(.003 * SR); dip = np.ones(NS, np.float32)
+x = np.stack([fold(L), fold(R)])
+x = x * db(float(os.environ.get('RAWG', -18)))           # plain fixed gain only; master_v3.sh sets the loudness
+MD = 96; f3 = int(.003 * SR); dip = np.ones(NS, np.float32)    # alimiter look-ahead in master_v3.sh = 96 samples
 dip[NS - f3:] = np.cos(np.linspace(0, np.pi / 2, f3)) ** 2; dip[:MD] = 0; dip[MD:MD + f3] = np.sin(np.linspace(0, np.pi / 2, f3)) ** 2
 x = np.roll(x * dip, -MD, axis=1)
-wavfile.write(os.path.join(HERE, 'build', 'solo.wav' if SOLO else 'raw.wav'), SR, (x.T * 32767).astype(np.int16))
+os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
+wavfile.write(os.path.join(HERE, 'build', 'solo.wav' if SOLO else 'raw.wav'), SR, x.T.astype(np.float32))
 if SOLO: sys.exit(0)
-motion = []                               # felt-press windows (for the gap analysis)
-on = np.concatenate([[0], (penv > 0).astype(np.int8), [0]]); d_ = np.diff(on)
+motion = []
+on_ = np.concatenate([[0], (penv > 0).astype(np.int8), [0]]); d_ = np.diff(on_)
 for a_, b_ in zip(np.where(d_ == 1)[0], np.where(d_ == -1)[0]): motion.append((a_ / SR, b_ / SR))
-json.dump(dict(log=log, motion=motion, gate_open_s=float(g2.mean() * DUR), used=sorted(used)),
-          open(os.path.join(HERE, 'build', 'foley_log.json'), 'w'))
-print(f'wrote build/raw.wav ({NS / SR:.3f}s), {len(log)} placed sounds, {len(used)} foley files, gate open {g2.mean() * 100:.0f}%')
+json.dump(dict(log=log, motion=motion, used=sorted(used), clip_edge_max=max(edges)), open(os.path.join(HERE, 'build', 'foley_log.json'), 'w'))
+print(f'wrote build/raw.wav ({NS / SR:.3f}s), {len(log)} placed sounds, {len(used)} clean files')

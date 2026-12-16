@@ -133,14 +133,11 @@ second-derivative scan; contacts / collapses / payoff / cap landings / tips / li
 - 4-12 kHz was ~4% of the energy (thin glass read dull). Hairline ticks and glass-land crackle are opened from LP 4.5-6 kHz to 8-10 kHz, the collapse layers from 7-8.5 kHz to 9-11 kHz, the payoff crackle_hi / smash_hi to 14 kHz, and the high shelf is -1.5 dB (was -3). No 3-6 kHz 1/3-octave bump; payoff margin 1.3 -> 1.7 dB (100 ms RMS). qc: -15.0 LUFS, TP -1.5, LRA 9.9, loudest 11.82 s.
 
 ## Sound credits
-Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; CC0 sources + the 8 CC BY 3.0 sources below, see
-`foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited: trimmed, resampled/re-pitched, EQ, level.
-The only synthesis is the sub-bass weight under the payoff.
-- "Store_Crinkling Bag3.mp3" by CGEffex, https://freesound.org/s/89580/, CC BY 3.0 (rustle_plastic_12, _15)
-- "wine bottle break 1.wav" by Tomlija, https://freesound.org/s/98054/, CC BY 3.0 (shatter_small_06)
+Sound v3 (Dec 16, `sound.py`; the v2 score is kept as `sound_v2.py`) uses only the cleaned, graded library
+`asmr/foley_clean/` (grade A only; FSD50K / Freesound recordings, denoised, see `foley_clean/index.json` and
+`foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). All other clips used are CC0.
+Edited: trimmed, re-pitched (resampled), EQ, level, fades. No synthesis.
+- "Footstep_Dirt.wav" by FallujahQc, https://freesound.org/s/403164/, CC BY 3.0 (crumble_powder_tex_01)
+- "Brush Writing SFX" by runirasmussen, https://freesound.org/s/178445/, CC BY 3.0 (fabric_brush_01)
 - "beer_glass_to_beer_glass_dry_hits.wav" by sarana, https://freesound.org/s/110459/, CC BY 3.0 (shatter_small_16)
-- "Walnut4.aif" by jcbatz, https://freesound.org/s/114245/, CC BY 3.0 (crunch_candy_04)
-- "sfx-creaks-1.wav" by davilca, https://freesound.org/s/158199/, CC BY 3.0 (creak_01, creak_02)
-- "Dropping glass shard 5" by jorickhoofd, https://freesound.org/s/179263/, CC BY 3.0 (tinkle_08)
 - "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
-- "Putting coat on and off with zippers.wav" by ryanconway, https://freesound.org/s/260743/, CC BY 3.0 (fabric_rub_tex_02)

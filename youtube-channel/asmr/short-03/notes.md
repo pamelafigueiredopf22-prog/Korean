@@ -98,17 +98,14 @@ Visual
 - Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole in the peel at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam.
 
 ## Sound credits
-Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 19 CC0 sources + the 11 CC BY 3.0
-sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_used.json` -> `used`). Edited:
-trimmed, resampled/re-pitched, granulated, EQ, level. The only synthesis is the sub-bass weight under the payoff.
-- "Sellotape Dispensed.MP3" by Percy Duke, https://freesound.org/s/23633/, CC BY 3.0 (tape_peel_13)
-- "candy wrapper crinkle big A.wav" by volivieri, https://freesound.org/s/37172/, CC BY 3.0 (rustle_plastic_tex_05)
+Sound v3 (Dec 16) uses only the cleaned library `asmr/foley_clean/` (denoised FSD50K / Freesound recordings, all grade A;
+19 CC0 files + 9 CC BY 3.0 files from the 7 sources below, see `foley/LICENSES.csv` and `foley_clean/index.json`; the exact files are
+listed in `build/foley_used.json` -> `used`). Edited: trimmed, re-pitched by resampling, EQ, level. No synthesis.
+The v2 credits no longer apply (sound_v2.py is kept only as a record).
 - "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_06)
-- "Tearing tape 01 090420.wav" by LG, https://freesound.org/s/71435/, CC BY 3.0 (tape_tear_06)
-- "duct tape.aif" by Tomlija, https://freesound.org/s/75368/, CC BY 3.0 (tape_peel_01)
-- "Store_Crinkling Bag2.mp3" by CGEffex, https://freesound.org/s/89579/, CC BY 3.0 (rustle_plastic_tex_02)
-- "Adhesive_Tape.wav" by MaxDemianAGL, https://freesound.org/s/130042/, CC BY 3.0 (tape_peel_17)
-- "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20, tape_peel_tex_01)
-- "strip off duct tape" by lebcraftlp, https://freesound.org/s/253711/, CC BY 3.0 (tape_peel_tex_05)
-- "MEDICINE_ Popping Pills out of Package Cracking Plastic Package(SFX).wav" by GuntherDorksen, https://freesound.org/s/328063/, CC BY 3.0 (pop_small_06, pop_small_07)
-- "props duct tape using short pulls mono 8040.wav" by Soundholder, https://freesound.org/s/425641/, CC BY 3.0 (tape_peel_05, tape_peel_tex_03)
+- "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20)
+- "Light Bulb Pop.mp3" by CGEffex, https://freesound.org/s/92642/, CC BY 3.0 (pop_small_12)
+- "Store_Crinkling Bag3.mp3" by CGEffex, https://freesound.org/s/89580/, CC BY 3.0 (rustle_plastic_12, rustle_plastic_15)
+- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_07, soft_thud_13)
+- "Small Thuds" by Nightflame, https://freesound.org/s/397601/, CC BY 3.0 (soft_thud_10)
+- "Metallic Tumble.wav" by barrigan, https://freesound.org/s/60643/, CC BY 3.0 (metal_knock_soft_17)

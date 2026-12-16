@@ -63,6 +63,17 @@ The mid payoff is the macro sheet peel, 8.3-10.0 s.
 - 18.4-20.0 is stroke 1's first 1.6 s (state at t - 20), which flows into frame 1
 
 ## Sound
+v3 (Dec 16, owner: v2 "too loud, dirty, not a clean and satisfying sound"; the warm tone-filter test on short-04 was
+"the right direction"): re-scored at the source (`sound.py`; v2 kept as `sound_v2.py`). Only clean grade-A foley
+(`foley_clean`), one clean sample per contact + at most one quiet body, no grain swarms, each sound pitched down and
+warmed (low shelf, 3.3 / 5.5 kHz cuts, soft top) before mixing, no saturation / compressor, mastered with master_v3.sh
+(-16 LUFS). Rolling = a soft, dark tacky peel texture (tape_peel_tex_04 steady stretch) over a velvet-nap whisper
+(brush-on-canvas), both following roller speed; 18 single tack ticks on the clearest pick-ups (threads first) instead of
+1899; seams = small round knock; set-downs = soft cushion thud; lifts = one warm tape pull. Macro peel = the same tacky
+texture + sparse ticks, release = its fast-rip burst. PAYOFF 12.45 = the full "Tape!!!" pull + a low velvet "whumpf"
+80 ms later (loudest moment). Brush = soft brushing texture following the brush; reset = two faint slides + one settle.
+Every gap is digital silence. The v2 description below is kept for history.
+
 v2 (Dec 16, owner feedback "sounds fake/synthetic", "not very quiet in the background"): re-scored with REAL recorded
 foley (`sound.py`, from `asmr/foley/` via `foley.py`). The synthesized v1 score is kept as `sound_synth.py`.
 - Rolling (4 strokes): a granular stream of real tape-peel crackle (steady regions of tape_peel_tex_01/03/05) whose
@@ -123,19 +134,15 @@ L/R corr 0.43, mono loss -1.46 dB, loudest at 12.51 s, edges -17.2 / -19.0 dB.
 - Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam, so the seam is continuous and events stay sample-locked.
 
 ## Sound credits
-Sound v2 (Dec 16) uses real recorded foley from `asmr/foley/` (FSD50K / Freesound; 15 CC0 sources + the 13 CC BY 3.0
-sources below, see `foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). Edited:
-trimmed, sliced into grains, resampled/re-pitched, EQ, level. The only synthesis is the sub-bass weight under the payoff.
-- "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_06, tape_peel_08)
-- "Despegando cinta transparente (Taking off transparent tape).wav" by cdangels, https://freesound.org/s/403192/, CC BY 3.0 (tape_peel_14)
+Sound v3 (Dec 16) uses only the cleaned library `asmr/foley_clean/` (denoised, grade A; FSD50K / Freesound), from 10 CC0
+sources + the 8 CC BY 3.0 sources below (see `foley/LICENSES.csv` and `foley_clean/index.json`; the exact files are listed
+in `build/foley_used.json` -> `used`). Edited: trimmed / excerpted, chained with crossfades, re-pitched by resampling, EQ,
+level. No synthesis.
+- "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_08)
+- "Store_Crinkling Bag3.mp3" by CGEffex, https://freesound.org/s/89580/, CC BY 3.0 (rustle_plastic_15)
 - "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20, tape_peel_tex_01)
-- "Sticky Tape Unroll and Cut 2.wav" by digifishmusic, https://freesound.org/s/30653/, CC BY 3.0 (tape_tear_01)
-- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_07, soft_thud_13)
-- "strip off duct tape" by lebcraftlp, https://freesound.org/s/253711/, CC BY 3.0 (tape_peel_tex_05)
+- "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
 - "Adhesive_Tape.wav" by MaxDemianAGL, https://freesound.org/s/130042/, CC BY 3.0 (tape_peel_17)
+- "Small Thuds" by Nightflame, https://freesound.org/s/397601/, CC BY 3.0 (soft_thud_10)
 - "Brush Writing SFX" by runirasmussen, https://freesound.org/s/178445/, CC BY 3.0 (fabric_brush_01, fabric_brush_02)
-- "Putting coat on and off with zippers.wav" by ryanconway, https://freesound.org/s/260743/, CC BY 3.0 (fabric_rub_04, fabric_rub_tex_02)
-- "props duct tape using short pulls mono 8040.wav" by Soundholder, https://freesound.org/s/425641/, CC BY 3.0 (tape_peel_05, tape_peel_09, tape_peel_tex_03)
-- "Tape_Pull_Rip_1.aif" by SunnySideSound, https://freesound.org/s/66814/, CC BY 3.0 (tape_tear_09)
-- "Tape_Pull_Rip_2.aif" by SunnySideSound, https://freesound.org/s/66815/, CC BY 3.0 (tape_tear_03)
-- "duct tape.aif" by Tomlija, https://freesound.org/s/75368/, CC BY 3.0 (tape_peel_01, tape_peel_03, tape_peel_10)
+- "duct tape.aif" by Tomlija, https://freesound.org/s/75368/, CC BY 3.0 (tape_peel_03)
