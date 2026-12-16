@@ -28,7 +28,7 @@ LW = .21                                    # drawn line width (2.1 cm), the bru
 BS = 1.25                                   # brush scale (13.5 cm clothes brush)
 TIPX = .54 * BS                             # the toe (pivot) sits this far along the brush's long axis from the bed centre
 WIPE_HW = .78                               # half-width of the band the flat brush combs smooth
-PSI0 = math.atan2(.53, -.85)                # drawing pose: the toe points near-left, the body rises away from the lens to the far right (never hides the toe)
+PSI0 = math.atan2(.32, -.95)                # drawing pose: the toe points near-left, the body rises away from the lens to the far right (never hides the toe)
 TILT_D, TILT_W = .6, 0.0                    # drawing tilt (34 deg on the toe) / flat for the wipe
 HEART_C, STAR_C, SUN_C = (0.0, -1.55), (0.0, .02), (0.0, 1.5)
 

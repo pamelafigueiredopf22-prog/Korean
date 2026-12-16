@@ -478,7 +478,7 @@ function makeBrush() {
 // ---------- camera: a three-quarter top view, a slow 3 % push toward the payoff and back ----------
 function setCamera(t) {
   const P = EV.payoff, k = sm((t - (P.t0 - 2.2)) / 2.4) * (1 - sm((t - (P.t1 + .6)) / 2.4));
-  const el = 53 * Math.PI / 180, az = -9 * Math.PI / 180, dist = 21.0 * (1 - .03 * k), tgt = new THREE.Vector3(.05, .5, .3 + .12 * k);
+  const el = 53 * Math.PI / 180, az = -9 * Math.PI / 180, dist = 18.4 * (1 - .03 * k), tgt = new THREE.Vector3(.12, .5, .18 + .1 * k);
   camera.position.set(tgt.x + dist * Math.cos(el) * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el) * Math.cos(az)); camera.lookAt(tgt);
 }
 
