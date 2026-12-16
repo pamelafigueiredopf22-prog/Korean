@@ -135,7 +135,7 @@ tau = stroke('wipe', 'wipe', [wipe], [], tau, speed=3.6, acc=.28, dec=.34)
 W = STROKES[-1]
 AWAY, REST, BACK = .95, 1.0, 1.05                  # the brush lifts and leaves right, the clean pillow rests, it comes back
 D_TAU = tau + AWAY + REST + BACK                    # next heart touchdown
-HOOK = 2.3                                          # frame 1 = tau 2.1 (heart about half drawn: left lobe done, rounding into the tip)
+HOOK = 2.12                                         # frame 1 = the brush resting in the heart's tip, left half drawn (the loop seam sits in that silent pause)
 T0 = -HOOK
 D = round(D_TAU * FPS) / FPS
 TEND = T0 + D
@@ -247,4 +247,4 @@ json.dump(ev, open(os.path.join(HERE, 'events.json'), 'w'), separators=(',', ':'
 print(f'duration {D:.3f} s ({round(D * FPS)} frames), T0 {T0}, TEND {TEND:.3f}')
 for s in STROKES:
     print(f"  {s['shape']:7s} {s['t0']:6.2f}-{s['t1']:6.2f}  ({s['t1'] - s['t0']:.2f} s)  peak speed {np.max(np.hypot(*np.gradient(s['P'], axis=0).T) / np.gradient(s['T'])):.2f} u/s")
-print(f"payoff wipe {W['t0']:.2f}-{W['t1']:.2f}  = video {(W['t0'] - T0) / D * 0:.0f}{W['t0'] / D * 100:.0f}-{W['t1'] / D * 100:.0f} % of runtime")
+print(f"payoff wipe {W['t0']:.2f}-{W['t1']:.2f} s = {W['t0'] / D * 100:.0f}-{W['t1'] / D * 100:.0f} % of runtime")

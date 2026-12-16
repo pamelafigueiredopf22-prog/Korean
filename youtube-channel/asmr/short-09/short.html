@@ -515,7 +515,7 @@ function render(v) {
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
 }
-window.render = render; window.DBG = () => ({ brush, BTILT, camera, THREE, EV });
+window.render = render;
 window.ready = (async () => {
   EV = await (await fetch('events.json')).json(); CU = EV.CU; TR = EV.track;
   setupLook(); props(); makeDraw(); makePillow(); makeBrush(); render(0); window.DURATION = EV.duration;
