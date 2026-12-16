@@ -32,7 +32,9 @@ const srv = http.createServer((q, r) => { const f = path.join(CH, decodeURICompo
   }));
   clearInterval(tick); await b.close(); srv.close();
   fs.writeFileSync(path.join(SEG, 'segs.txt'), [...Array(WORKERS).keys()].filter(w => fs.existsSync(path.join(SEG, `${w}.mp4`))).map(w => `file '${w}.mp4'`).join('\n'));
-  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(SEG, 'segs.txt'), '-ss', String(T0), '-t', String(T1 - T0), '-i', path.join(DIR, 'build/audio.wav'),
-    '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-shortest', '-movflags', '+faststart', OUT]);
+  const VID = path.join(SEG, 'video.mp4'), AUD = path.join(DIR, 'build/audio_cut.wav');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(SEG, 'segs.txt'), '-c', 'copy', VID]);
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-ss', String(T0), '-t', String(T1 - T0), '-i', path.join(DIR, 'build/audio.wav'), AUD]);
+  execFileSync(path.join(__dirname, 'mux.sh'), [VID, AUD, OUT], { stdio: 'inherit' });  // picks an AAC setting whose decoded true peak <= -1 dBTP
   console.log('wrote', OUT, ((Date.now() - start) / 60000).toFixed(1), 'min');
 })();
