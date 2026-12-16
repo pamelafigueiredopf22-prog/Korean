@@ -70,7 +70,7 @@ tool: knurled steel roller with brass caps · material: frosted sugar-glass cand
 (blush between) · camera: 3/4 tracking (el 24) plus a low 3/4 from the opposite side (el 22), slow-motion burst toward the lens · structure: 7 sequential
 breaks with a stall-and-burst outlier at 62% · sound (v3, clean foley, warm close-mic): one pitched-down candy/glass crunch + one warm grit body per break, single
 low ice-crackle stress ticks, dark glass-shard clicks, a sparse warm grit-crunch cadence under the rolling drum, faint low
-creaks in the stall, a half-speed bottle-glass break over a felt thump for the burst; digital silence between actions.
+creaks in the stall, a half-speed bottle-glass break over a dense warm dirt-crunch body for the burst; digital silence between actions.
 
 ## Disclosure
 The panes are stylised (impossible frosted candy glass), so the "altered or synthetic" box is optional. Tick it
@@ -78,6 +78,15 @@ anyway if in doubt, since the walnut and steel are fairly photoreal.
 
 ### Independent audit pass (Dec 16)
 - Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam, so the seam is continuous and events stay sample-locked.
+
+### Payoff pass (Dec 16, sound v3)
+- The burst is now clearly the strongest, most satisfying moment: the half-speed bottle-glass break sits over a dense,
+  warm crunch body (three single steps of the clean dirt-crunch recording, 0.3 s apart in two waves, pitched down 2-4
+  semitones) instead of one felt thump; the roller's landing under it is quiet. Its peak is no higher than a contact's.
+- The rolling grind, strips, breaks, snaps and contacts sit 3-8 dB lower than before; grind grains come denser but
+  softer where the drum rolls faster, so the grind is even instead of swelling.
+- Measured on audio.wav (-18 LUFS, TP -4.0, LRA 7.6): payoff +3.3 dB over anything else on 100 ms RMS and +2.5 LU
+  on 400 ms momentary loudness; master limiter gain reduction <= 1.9 dB anywhere (only on the payoff body).
 
 ## Sound credits
 Sound v3 (Dec 16, `sound.py`; the v2 score is kept unchanged as `sound_v2.py`) uses only the cleaned, graded library

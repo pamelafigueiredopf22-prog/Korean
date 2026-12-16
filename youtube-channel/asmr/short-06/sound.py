@@ -7,21 +7,24 @@ v3 (owner feedback Dec 16: "too loud, dirty, not a clean and satisfying sound"; 
   clip starts and ends in true digital zero, so every gap between sounds is digital silence, without any gate.
 - Clean, few and deliberate: each contact is ONE primary sample + at most one quieter body layer. No grain swarms:
   the 155 crazing ticks, 166 shard landings and 314 glitter specks of events.json are thinned to a sparse, well
-  spaced subset (37 / 24 / 9; each kept one is sample-locked to its own event time). The two textures (the felt
-  squashing, the glitter spill) are single contiguous slices of one clean texture recording each.
+  spaced subset (37 / 24 / 9; each kept one is sample-locked to its own event time). The glitter spill is one
+  contiguous slice of a clean texture recording; the felt squashing is a smooth bed of two clean brush strokes.
+  The payoff alone gets a primary + three body layers (see payoff()).
 - Tone at the source: every clip gets its own warm close-mic EQ before it is mixed (proximity low shelf +3..+6 dB at
   160-220 Hz, a wide -6..-15 dB bell at 3-3.6 kHz, a high shelf cut at 4-8 kHz, a gentle low-pass), and the glass is
   pitched down (the felt-damped, slow-motion shell reads warmer and fuller), so detail comes from soft, quiet highs.
-- Material: felt = round dull thumps (soft_thud) + a soft fibre rub while it squashes (hand-rub texture, dark),
+- Material: felt = round dull thumps (soft_thud) + a soft fibre brush while it squashes (brush-on-canvas strokes, dark),
   felt lifting off = a soft brush on canvas, thin frosted glass = short dark ice/glass crackle slices and spoon-on-cup
   glass clicks, the collapses = a dark bottle break (pitched down) over a warm granular dirt crunch, glitter =
   puffed-rice / paprika / coffee-grinder crumble, brass = a muted metal tube on carpet.
 - Payoff (mirror ornament, 0.35x slow motion): a long hammer-on-bottle break at 0.63x speed over the fullest dirt
-  crunch, then the glitter spill (cereal crumble, pitched down a fifth) and a few soft petal clicks.
-- Dynamics without a compressor: no saturation, no soft clipping, no bus compressor, no limiter here. Only two clip-
-  level gain envelopes: tame() rounds the first-ms spikes of a single clip (a smooth gain dip, never waveshaping), and
-  the felt-rub texture slice gets a slow 150 ms gain ride so it stays even. master_v3.sh does the loudness (-16 LUFS)
-  and its limiter is only a safety net (about 4 dB on the payoff's first milliseconds, <= 3 dB anywhere else).
+  crunch (three single dirt-crunch steps across ~0.6 s), then the glitter spill (paprika crush, pitched down a fifth)
+  and a few soft petal clicks. It is the loudest moment (+3.7 dB 100 ms RMS, +2.8 LU momentary over anything else):
+  the felt presses, collapses, lifts, landings and spills sit lower around it.
+- Dynamics without a compressor: no saturation, no soft clipping, no bus compressor, no limiter here. Only one clip-
+  level gain envelope: tame() rounds the first-ms spikes of a single clip (a smooth gain dip, never waveshaping). The
+  felt texture is a static level. master_v3.sh does the loudness (-18 LUFS) and its limiter is only a safety net
+  (<= 2 dB gain reduction anywhere, only on the payoff).
 - master_v3.sh's alimiter delays by 95 samples (2 ms look-ahead, measured): raw.wav is advanced by that much (circularly) so
   every onset stays sample-locked after mastering; the loop seam gets a smooth 3 ms dip around those 95 zeros.
 - The clip loops: rendered on a padded timeline, head and tail folded back (circular).
@@ -205,7 +208,7 @@ def glass_tone(x, lpf=5200, bell=-10):
     return warm(x, ls=(220, 6), bell=(3400, bell), hs=(6500, -8), lpf=lpf)
 
 
-# ---------- 1. felt squashing under load: one contiguous slice of a clean hand-rub texture per press ----------
+# ---------- 1. felt squashing under load: a soft, dark fibre-brush bed per press (not hands) ----------
 q = np.array(ev['mal'])[:, 3]
 dq = (np.roll(q, -1) - np.roll(q, 1)) / 2 * FPS
 press = np.clip((dq - .012) / .07, 0, 1.0)
@@ -253,7 +256,7 @@ if not SOLO or 'felt_tex' in SOLO:
         f = min(NF - 1, int(a_ / SR * FPS) % NF)
         p = pan_of(mal_x[f], 1.0, 0, a_ / SR, .3)
         for ch, gch, dd in ((L, np.cos((p + 1) * np.pi / 4), 0), (R, np.sin((p + 1) * np.pi / 4), int(.0004 * SR))):
-            yy = np.roll(y, dd) * gch * db(float(os.environ.get('FT', -26))) * np.sqrt(2)             # tiny ITD for width
+            yy = np.roll(y, dd) * gch * db(float(os.environ.get('FT', -27))) * np.sqrt(2)             # tiny ITD for width
             idx = (P + a_ + np.arange(m))
             ch[idx % N] += yy
         log.append((a_ / SR, 'felt_tex', m / SR, False))
@@ -299,30 +302,31 @@ def collapse(e):
     b = warm(clip('crumble_powder', 1, start=DIRT[e['j'] % len(DIRT)], length=.32, fade_ms=60), ls=(180, 3),
              bell=(3200, -8), hs=(6000, -8), lpf=3500)
     stack([(y, 0, 0, 'brk', True), (b, .003, float(os.environ.get('BRKB', -4)), 'brk_body', False)], t, p,
-          float(os.environ.get('BRK', -18)), float(os.environ.get('CB', 1.8)))
+          float(os.environ.get('BRK', -21)), float(os.environ.get('CB', 1.8)))
 
 
 def payoff(e):
     """the mirror ornament: the richest crunch. A long hammer-on-bottle break at 0.62x (slow motion), over the
-    fullest dirt crunch."""
+    fullest dirt crunch: three single clean steps of the dirt-crunch recording across ~0.6 s (dense, warm, not a spike)."""
     t, x = e['t'], e['x']; p = pan_of(x, .8, 0, t, .3)
     y = clip('shatter_small', 14, fade_ms=80)
     y = glass_tone(soft_attack(repitch(y, -800), 4, .15), lpf=5500, bell=-11)
     b = warm(clip('crumble_powder', 1, start=1.835, length=.45, fade_ms=90), ls=(170, 3), bell=(3200, -8),
              hs=(6000, -8), lpf=3500)
     layers = [(y, 0, 0, 'pay', True), (repitch(b, -200), .004, float(os.environ.get('PAYB', -3)), 'pay_body', False)]
-    for it in [v for v in os.environ.get('PAYSTEPS', '').split(',') if v]:
-        s0, dt, cents, g = (float(v) for v in it.split(':'))
+    # two more single dirt-crunch steps 0.2 / 0.35 s in (a dense, warm crunch that keeps its weight for ~0.6 s instead of
+    # one spike): (source onset s, offset s, cents, level dB)
+    for s0, dt, cents, g in ((3.3462, .2, -300, -1), (0.45, .35, -400, -2)):
         b2 = warm(clip('crumble_powder', 1, start=s0, length=.45, fade_ms=90), ls=(170, 3), bell=(3200, -8), hs=(6000, -8), lpf=3500)
         layers.append((repitch(b2, cents), dt, g, 'pay_body', False))
-    stack(layers, t, p, float(os.environ.get('PAY', -14.8)), float(os.environ.get('CP', 1.8)))
+    stack(layers, t, p, float(os.environ.get('PAY', -15.2)), float(os.environ.get('CP', 1.8)))
 
 
 def spill(e):
     """the glitter core slumping out: one contiguous slice of the clean paprika crush (pitched down a fifth:
     heavier, warmer, softer grains), sustained while the core pours, then thinning out."""
     t = e['t']; d = real_of(e['s'] + e['dur']) - t; big = e['j'] == 3
-    tail = float(os.environ.get('SPT', .8)) if big else .45; n = d + tail; r = 2 ** (700 / 1200)    # critic fix: shorter thinning tail (was 1.3 / .6 s: isolated pops)
+    tail = float(os.environ.get('SPT', .7)) if big else .45; n = d + tail; r = 2 ** (700 / 1200)    # critic fix: shorter thinning tail (was 1.3 / .6 s: isolated pops)
     y = clip('crumble_powder', 3, start=.26 + .28 * (e['j'] % 3), length=n / r + .01, fade_ms=10)   # critic fix: paprika crush (was puffed rice tex_05: 25 pops/s over 8x)
     y = warm(repitch(y, -700), ls=(200, 4), bell=(3000, -13), hs=(5000, -9), lpf=2600)
     tt = np.arange(len(y)) / SR - ON / SR
@@ -331,16 +335,16 @@ def spill(e):
         if l_['k'] == 'lift' and t < l_['t'] < t + n:
             u = tt - (l_['t'] - t); env = env * (1 - .5 * np.clip(np.minimum((u + .05) / .02, (.18 - u) / .04), 0, 1))
     put(norm(y * env.astype(np.float32)), t, pan_of(e['x'], .4, 0, t, .25),
-        float(os.environ.get('SPB', -21)) if big else float(os.environ.get('SPS', -24)), 'spill', c=2.0)
+        float(os.environ.get('SPB', -23)) if big else float(os.environ.get('SPS', -26)), 'spill', c=2.0)
 
 
 def land(e):
     """a sparse, well-spaced subset of the shard landings (see thinning below)."""
     s, surf = e['size'], e['surf']; t, x, z = e['t'], e['x'], e['z']; p = pan_of(x, .25, z, t)
-    g = float(os.environ.get('LD', -31)) + 6 * float(np.clip(s / .26, .4, 1.0)) + rng.uniform(-2, 1)
+    g = float(os.environ.get('LD', -33)) + 6 * float(np.clip(s / .26, .4, 1.0)) + rng.uniform(-2, 1)
     if e['cap']:     # brass cap: a muted metal tube on carpet, the start only
         y = warm(clip('metal_knock_soft', 14, length=.16, fade_ms=50), ls=(200, 4), bell=(3200, -9), hs=(6000, -8), lpf=3000)
-        put(norm(y), t, p, float(os.environ.get('CAPG', -22)), 'cap', c=1.8); return
+        put(norm(y), t, p, float(os.environ.get('CAPG', -25)), 'cap', c=1.8); return
     if surf == 'glass':      # petals settling in the cup: a soft spoon-on-glass click
         y = clip('tinkle', cyc('click', GLASS_CLICK), length=rng.uniform(.05, .08), fade_ms=30)
         y = sparkle_tone(soft_attack(repitch(y, rng.uniform(-400, -150)), 1.0, .4))
@@ -361,7 +365,7 @@ def speck(e):
 def lift(e):
     """the felt peeling off the broken shell: a soft brush on canvas."""
     y = warm(clip('fabric_brush', 1, fade_ms=40), ls=(200, 3), bell=(3500, -9), hs=(6000, -9), lpf=2500)
-    put(norm(y), e['t'], pan_of(e['x'], 1.1, 0, e['t'], .3), float(os.environ.get('LFT', -17)), 'lift')
+    put(norm(y), e['t'], pan_of(e['x'], 1.1, 0, e['t'], .3), float(os.environ.get('LFT', -20)), 'lift')
 
 
 def tip(e):

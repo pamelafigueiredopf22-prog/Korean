@@ -132,6 +132,18 @@ second-derivative scan; contacts / collapses / payoff / cap landings / tips / li
 ### Independent audit pass (Dec 16)
 - 4-12 kHz was ~4% of the energy (thin glass read dull). Hairline ticks and glass-land crackle are opened from LP 4.5-6 kHz to 8-10 kHz, the collapse layers from 7-8.5 kHz to 9-11 kHz, the payoff crackle_hi / smash_hi to 14 kHz, and the high shelf is -1.5 dB (was -3). No 3-6 kHz 1/3-octave bump; payoff margin 1.3 -> 1.7 dB (100 ms RMS). qc: -15.0 LUFS, TP -1.5, LRA 9.9, loudest 11.82 s.
 
+### Payoff pass (Dec 16, sound v3)
+- Felt under load now reads as soft felt, not hands: the hand-rub texture is replaced by a smooth, dark bed of two clean
+  brush-on-canvas strokes (CC0, Pipe98x "Pincel en lienzo"), pitched down 5-7 semitones, low-passed at 1.3 kHz, joined
+  with 120 ms crossfades, at a static level about 5 dB lower than before (no gain ride).
+- The mirror payoff gets two more single dirt-crunch steps (0.2 / 0.35 s in) under the slow bottle break, so it is a
+  dense, warm crunch with weight for ~0.6 s rather than one spike. Collapses, felt lifts, the brass cap, shard landings
+  and the glitter spills sit 2-3 dB lower; the payoff spill tail is 0.1 s shorter and crazing ticks are capped at 33 ms
+  (one crackle each), so no stray grain clicks in the quiet tails.
+- Measured on audio.wav (-18 LUFS, TP -4.0, LRA 10.7): payoff +3.7 dB over anything else on 100 ms RMS and +2.8 LU on
+  400 ms momentary loudness; master limiter gain reduction <= 1.7 dB anywhere (only on the payoff).
+- master_v3.sh's alimiter delay is 95 samples (measured with an impulse); the score's compensation is now 95 (was 96).
+
 ## Sound credits
 Sound v3 (Dec 16, `sound.py`; the v2 score is kept as `sound_v2.py`) uses only the cleaned, graded library
 `asmr/foley_clean/` (grade A only; FSD50K / Freesound recordings, denoised, see `foley_clean/index.json` and
