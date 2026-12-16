@@ -98,14 +98,15 @@ Visual
 - Loop seam: master.sh's alimiter delays by 47 samples and starts audio.wav with 47 zeros (a 1 ms hole in the peel at the loop point). raw.wav is now advanced by 47 samples with a 3 ms dip either side of the seam.
 
 ## Sound credits
-Sound v3 (Dec 16) uses only the cleaned library `asmr/foley_clean/` (denoised FSD50K / Freesound recordings, all grade A;
-19 CC0 files + 9 CC BY 3.0 files from the 7 sources below, see `foley/LICENSES.csv` and `foley_clean/index.json`; the exact files are
+Sound v3b (Dec 16) uses only the cleaned library `asmr/foley_clean/` (denoised FSD50K / Freesound recordings, all grade A;
+19 CC0 files + 11 CC BY 3.0 files from the 7 sources below, see `foley/LICENSES.csv` and `foley_clean/index.json`; the exact files are
 listed in `build/foley_used.json` -> `used`). Edited: trimmed, re-pitched by resampling, EQ, level. No synthesis.
-The v2 credits no longer apply (sound_v2.py is kept only as a record).
-- "ae.Packaging Tape.aif" by Bunyi, https://freesound.org/s/45657/, CC BY 3.0 (tape_peel_06)
+The v2 credits no longer apply (sound_v2.py is kept only as a record). v3b dropped tape_peel_06 (Bunyi, CC BY) with the tack
+ticks; the new peel bed / payoff sources (fabric_brush_x01/x02, rustle_plastic_tex_04, tape_tear_02) are CC0.
 - "Tape!!!" by danehager, https://freesound.org/s/235708/, CC BY 3.0 (tape_peel_20)
 - "Light Bulb Pop.mp3" by CGEffex, https://freesound.org/s/92642/, CC BY 3.0 (pop_small_12)
 - "Store_Crinkling Bag3.mp3" by CGEffex, https://freesound.org/s/89580/, CC BY 3.0 (rustle_plastic_12, rustle_plastic_15)
 - "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_07, soft_thud_13)
 - "Small Thuds" by Nightflame, https://freesound.org/s/397601/, CC BY 3.0 (soft_thud_10)
-- "Metallic Tumble.wav" by barrigan, https://freesound.org/s/60643/, CC BY 3.0 (metal_knock_soft_17)
+- "MEDICINE_ Popping Pills out of Package Cracking Plastic Package(SFX).wav" by GuntherDorksen, https://freesound.org/s/328063/, CC BY 3.0 (pop_small_06, pop_small_07, pop_small_08)
+- "Popcorn_revisited_crush.wav" by digifishmusic, https://freesound.org/s/59713/, CC BY 3.0 (pop_small_11)

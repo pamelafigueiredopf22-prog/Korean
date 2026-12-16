@@ -1,4 +1,10 @@
-"""Close-mic ASMR soundtrack for short-03 (peeling the factory film off a lacquered slab). Sound v3.
+"""Close-mic ASMR soundtrack for short-03 (peeling the factory film off a lacquered slab). Sound v3b.
+
+v3b (owner, Dec 16: the peel "sounds like bees buzzing close by ... not very pleasant ... should be a bit more clean,
+smooth"). The peel bed and the payoff rip are rebuilt; everything else is v3a (kept as sound_v3a.py). The v3a bed was a
+sticky-tape unroll squeezed into one 150-500 Hz band by a very dark EQ - a pitched noise band, the "bees". Now the bed
+is a soft canvas brush + a faint plastic-bag sheen through one smooth tone curve (no hump), the ~20 tape tack ticks
+are three soft single releases, and the payoff is one clean, non-tonal tear + a fast swell of the bed + the thud.
 
 v3 (owner, Dec 16: v2 was "too loud, dirty, not a clean and satisfying sound"; a plain tone filter on a v2 mix - more
 low end, less 3.5 kHz, softer top - was "indeed the right direction"). That direction is built in at the source here.
@@ -7,15 +13,15 @@ The v2 score is kept unchanged as sound_v2.py.
 - Only the cleaned library (foley.load_clean / files_clean, ../foley_clean): grade A for everything audible, grade B
   only for one quiet underlayer, never grade C, never the old foley.load(). Clean tails end in true zeros.
 - Few, deliberate sounds. Every contact = ONE clean primary sample + at most ONE quiet body layer. No grain swarms.
-  The peel is a continuous texture chained (equal-power crossfades) from the steady, even stretch of ONE clean peel
-  recording (its low band follows its crackle, so the warmth is the film's own body), plus a sparse, well-spaced tack
-  tick (one clean one-shot at a time, >= 0.3 s apart). The payoff is the same film ripping fast (that recording's
-  own fast-peel burst), so bed and payoff are one material.
+  The peel is a continuous texture chained (long equal-power crossfades) from the steadiest stretches of a soft brush
+  and a plastic bag (no stick-slip), with three soft tack releases. The payoff is a clean tear riding a fast swell of
+  the same bed material, so bed and payoff are one material.
 - Warm, soft close-mic tone per sound BEFORE mixing: pitched down 2-7 semitones (a thicker, closer film), a proximity
   low shelf (+3..+6 dB at 220 Hz), a -6..-10 dB bell at 3.5 kHz, a -6..-9 dB high shelf at 7 kHz and a 6-11 kHz
   low-pass; a 1-4 ms raised-cosine attack rounds off each clip's first-millisecond spike.
 - Static levels: each sound has one clip gain (its peak in dBFS, before master_v3's ~+3 dB normalization); the peel
-  bed has one RMS level. No saturation, no soft clipping, no compressor, no bus limiter. raw.wav is plain gain (about
+  bed has one RMS level. No saturation, no soft clipping, no compressor, no bus limiter. The bed and payoff tone is a
+  static FIR EQ to a smooth target curve (shape()), not dynamics. raw.wav is plain gain (about
   -26 LUFS); master_v3.sh brings it to -16 LUFS (its limiter: <= 2 dB on a few payoff / fast-run peaks).
 - Stereo: one-shots follow the on-screen position (|pan| <= .55, constant power + <= .35 ms ITD); the peel texture is a
   mid/side pair of two independent chains of the same recordings (side at -5 dB), so it is wide but centred.
@@ -136,38 +142,53 @@ def at_frame(arr, t): return float(np.interp((t * FPS) % len(arr), np.arange(len
 
 # ----------------------------------------------------------------------------------------------- 1. the peel
 # One continuous stream on an unrolled clock: it starts when the corner lifts (13.55), wraps through the loop seam and
-# stops at the hold (15 + 9.28), with a 60 ms fade. Sources: the steady stretches of two clean peel recordings.
+# stops at the hold (15 + 9.28), with a 60 ms fade.
+# v3b (owner, Dec 16: the peel "sounds like bees buzzing close by ... should be more clean, smooth"). v3a chained a
+# sticky-tape unroll (tape_peel_tex_04) pitched -3/-4 st through a very dark EQ (HPF 150 + 220 Hz shelf + deep 3.3 /
+# 5.5 kHz cuts): 73 % of the bed's energy sat in one 150-500 Hz band, i.e. narrow-band noise whose envelope flutters at
+# 20-300 Hz (roughness 0.38, white noise 0.07, a pure 150-500 Hz noise band 0.42) on top of the tape's stick-slip
+# crackle - the "bees" (measured: the 315-500 Hz bands stood 8.4 dB above their octave neighbours; the waveform
+# autocorrelated .23 at ~170 Hz, i.e. a pitched noise band). v3a is kept as sound_v3a.py.
+# Now two smooth, aperiodic, broadband layers with no stick-slip in them, each a seamless chain (long equal-power
+# crossfades) of the steadiest stretch of its recording, and ONE static tone curve for the sum (shape(): a smooth
+# -2.5 dB/oct slope from 140 Hz, rolled off under 110 Hz - warm, but no hump anywhere, so nothing to hear as a pitch):
+#  - BODY: a soft brush on canvas (fabric_brush_x01 / x02, the owner's favourite short-05 brush), pitched -9 st: a
+#    soft, round "hhhhh" (its stroke has no periodic structure: envelope-periodicity at the white-noise baseline);
+#  - SHEEN: a plastic bag sliding (rustle_plastic_tex_04, 1.3-4.0 s, near-Gaussian: 13-17 dB crest per 100 ms),
+#    pitched -2 st, above 900 Hz only, 4 dB under the body: the faint, fine, airy crisp grain of film lifting. It comes
+#    up with the peel speed.
 T0, T1 = ev['t_peel0'], DUR + ev['t_hold']; FADE_OUT = .06; PD = T1 + FADE_OUT - T0
-# The steady, even stretch of tape_peel_tex_04 (a slow, continuous peel; its low band follows the crackle, so the warmth
-# is the peel's own body, not handling rumble). Used at two pitches (-4 / -3 st) for variety. tape_peel_tex_03's steady
-# stretch was rejected: 17-20 dB peak-to-loudness (spiky crackle) vs 12-13 dB here.
-STEADY = [('tape_peel/tape_peel_tex_04.wav', 1.62, 3.55, -4.0), ('tape_peel/tape_peel_tex_04.wav', 1.62, 3.55, -3.0)]
+BODY_SRC = [('fabric_brush/fabric_brush_x01.wav', .05, .45, -9.0), ('fabric_brush/fabric_brush_x02.wav', .05, .50, -9.0)]
+SHEEN_SRC = [('rustle_plastic/rustle_plastic_tex_04.wav', 1.30, 4.00, -2.0)]
 
 
-def steady_sections():
+def sections(spec):
     out = []
-    for rel, a, b, st in STEADY:
+    for rel, a, b, st in spec:
         x = clean(rel)[int(a * SR):int(b * SR)]
         x = F._resample_len(x, 2 ** (-st / 12))
         out.append(x / (np.sqrt(np.mean(x ** 2)) + 1e-12))     # RMS-matched
     return out
 
 
-SECT = steady_sections()
-
-
-def chain(dur, seed):
-    """a continuous texture of dur seconds: random 0.9-1.8 s sub-segments of the steady sections, 90 ms equal-power
-    crossfades, gain +-1 dB each."""
-    r = np.random.default_rng(seed); n = int(dur * SR); xf = int(.08 * SR)
-    fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32); out = np.zeros(n + 3 * SR, np.float32); pos = 0
+def chain(secs, dur, seed, seg=(.35, .6), xfs=.16):
+    """a continuous texture of dur seconds: random sub-segments (seg s) of the sections, joined by long equal-power
+    crossfades (xfs s, uncorrelated noise -> constant power), gain +-.7 dB each; never the same region twice running."""
+    r = np.random.default_rng(seed); n = int(dur * SR); xf = int(xfs * SR)
+    fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32); out = np.zeros(n + 3 * SR, np.float32); pos = 0; last = (-1, -1)
     while pos < n:
-        s = SECT[int(r.choice(2, p=[.55, .45]))]
-        L = int(r.uniform(.7, 1.6) * SR); L = min(L, len(s) - xf - 1); a = int(r.integers(0, len(s) - L))
-        seg = s[a:a + L].copy() * db(r.uniform(-1, 1))
-        seg[:xf] *= fin if pos else 1.0; seg[-xf:] *= fin[::-1]
-        out[pos:pos + L] += seg; pos += L - xf
+        k = int(r.integers(len(secs))); s = secs[k]
+        L = min(int(r.uniform(*seg) * SR), len(s) - 1); a = int(r.integers(0, len(s) - L))
+        if k == last[0] and abs(a - last[1]) < L // 2:
+            a = (a + len(s) // 2) % (len(s) - L)
+        last = (k, a)
+        x = s[a:a + L].copy() * db(r.uniform(-.7, .7))
+        x[:xf] *= fin if pos else 1.0; x[-xf:] *= fin[::-1]
+        out[pos:pos + L] += x; pos += L - xf
     return out[:n]
+
+
+BODY, SHEEN = sections(BODY_SRC), sections(SHEEN_SRC)
 
 
 def vnorm(tau): return float(np.clip(np.interp((tau * FPS) % 900, np.arange(900), speed) / VMAX, 0, 1))
@@ -175,38 +196,71 @@ def vnorm(tau): return float(np.clip(np.interp((tau * FPS) % 900, np.arange(900)
 
 tt = T0 + np.arange(int(PD * SR)) / SR
 v = np.array([vnorm(t) for t in tt[::480]]); v = np.interp(np.arange(len(tt)), np.arange(0, len(tt), 480)[:len(v)], v)
-env = .72 + .25 * v ** .8                                # level follows the peel speed (fast run = full level)
-env = np.convolve(env, np.ones(2400) / 2400, 'same')     # 50 ms smoothing
-gin = np.clip((tt - T0) / .04, 0, 1); gout = np.clip(1 - (tt - T1) / FADE_OUT, 0, 1) ** 2
-env *= gin * gout
-env[-1] = 0
+sm = lambda e: np.convolve(e, np.ones(4800) / 4800, 'same')       # 100 ms smoothing
+gin = np.clip((tt - T0) / .06, 0, 1); gout = np.clip(1 - (tt - T1) / FADE_OUT, 0, 1) ** 2
+env_b = sm(.70 + .27 * v ** .8) * gin * gout; env_b[-1] = 0        # level follows the peel speed (fast run = full)
+env_s = sm(.45 + .55 * v) * gin * gout; env_s[-1] = 0              # the crisp sheen comes up more with speed
+env_s[env_b <= 0] = 0
 
-PEQ = dict(shelf=6, bell=-19, bell2=-11, hs=-10, cut=10000, hpf=150)   # dark, soft crackle with a whisper of top
-mid = warm(chain(PD, 11), **PEQ)[:len(tt)] * env
-side = warm(chain(PD, 12), **PEQ)[:len(tt)] * env * db(-5)
+TILT = -2.5                                                        # dB per octave above 140 Hz: between pink and brown
+LOWROLL = 110.0                                                    # Hz, 2nd-order roll-off under the bed (no rumble)
+SHEEN_DB = -4.0                                                    # sheen RMS relative to the body, before shaping
+FC3 = 1000 * 2 ** (np.arange(-15, 12) / 3)                         # 1/3-octave centres, 31 Hz .. 12.7 kHz
+
+
+def target_db(f, tilt=None, lowroll=None):
+    """the smooth tone curve (power per 1/3 octave): a gentle tilt of `tilt` dB/oct above 140 Hz, a soft 2nd-order
+    roll-off below `lowroll` Hz (no rumble) and above 9 kHz. No bumps: a smooth slope is what reads as a clean 'shhh'."""
+    tilt = TILT if tilt is None else tilt; lowroll = LOWROLL if lowroll is None else lowroll
+    f = np.maximum(f, 1.0)
+    return (tilt * np.log2(np.maximum(f, 140) / 1000) - 10 * np.log10(1 + (lowroll / f) ** 4)
+            - 10 * np.log10(1 + (f / 9000) ** 4))
+
+
+def shape(x, ref, tilt=None, lowroll=None, minphase=False):
+    """static EQ (FIR) that turns ref's 1/3-octave-smoothed spectrum into target_db: removes any resonance / hump of
+    the sources (the v3a bees sat in a +10 dB hump at 315-500 Hz). Boosts capped at +14 dB. Linear phase (4095 taps,
+    delay compensated) for the bed; minimum phase for one-shots (no pre-ringing ahead of the onset)."""
+    f, P = signal.welch(ref, SR, nperseg=min(8192, len(ref)))
+    L = np.array([10 * np.log10(P[(f >= c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))].sum() + 1e-20) for c in FC3])
+    T = target_db(FC3, tilt, lowroll)
+    g = T - L; g -= np.median(g[(FC3 > 300) & (FC3 < 3000)]); g = np.clip(g, -40, 14)
+    ff = np.concatenate([[0], FC3, [SR / 2]]); gg = np.concatenate([[g[0] - 20], g, [g[-1] - 20]])
+    if minphase:      # scipy's homomorphic minimum_phase returns ~the square root of the magnitude: design it squared
+        h = signal.minimum_phase(signal.firwin2(4095, ff / (SR / 2), 10 ** (gg / 10), window='blackmanharris'))
+        return signal.fftconvolve(x, h)[:len(x)].astype(np.float32)
+    h = signal.firwin2(4095, ff / (SR / 2), 10 ** (gg / 20), window='blackmanharris')
+    return signal.fftconvolve(x, h)[2047:2047 + len(x)].astype(np.float32)
+
+
+BEQ = dict(shelf=0, bell=0, hs=0, cut=12000, hpf=40)                # tone comes from shape(); only safety filters
+SEQ = dict(shelf=0, bell=0, hs=0, cut=12000, hpf=900)               # the sheen adds only the fine top
+def layer(seed):
+    b = warm(chain(BODY, PD, seed), **BEQ)[:len(tt)]
+    s = warm(chain(SHEEN, PD, seed + 50, seg=(.6, 1.1), xfs=.25), **SEQ)[:len(tt)]
+    b /= np.sqrt(np.mean(b ** 2)) + 1e-12; s /= np.sqrt(np.mean(s ** 2)) + 1e-12
+    # the sheen's share follows the speed (env_s / env_b); the EQ is measured on the sum at the average share
+    ratio = env_s / np.maximum(env_b, 1e-3)
+    return shape(b + s * db(SHEEN_DB) * ratio, b + s * db(SHEEN_DB) * float(np.mean(ratio[env_b > .1]))) * env_b
+mid = layer(11); side = layer(12) * db(-5)
 # pan with the peel front (constant power), M/S -> L/R
 pn = np.array([at_frame(fpan, t) for t in tt[::480]]); pn = np.interp(np.arange(len(tt)), np.arange(0, len(tt), 480)[:len(pn)], pn) * .7
 ang = (pn + 1) * np.pi / 4
 i0 = int(round(T0 * SR))
 peel[0, i0:i0 + len(tt)] += (mid + side) * np.cos(ang) * np.sqrt(2) / 2
 peel[1, i0:i0 + len(tt)] += (mid - side) * np.sin(ang) * np.sqrt(2) / 2
-LOG.append(('peel 13.55-15 & 0-9.28 (loops)', None, 'tape_peel_tex_04 steady stretches (-4 / -3 st), two independent chains as mid/side'))
+LOG.append(('peel 13.55-15 & 0-9.28 (loops)', None, 'fabric_brush_x01/x02 body (-9 st) + rustle_plastic_tex_04 sheen (-2 st), one smooth tone curve, two independent chains as mid/side'))
 
-# sparse tack ticks riding on the peel: one clean one-shot at a time, >= .3 s apart, never near a bubble / medallion
+# three soft, single tack releases at moments that mean something (v3a had ~20 tape ticks, part of the buzz):
+# the film letting go early in the run, just before the big bubble, and as the peel speeds up for the fast run.
 EVT = [b['t'] for b in ev['bubbles']] + list(ev['med_t'])
-TACK = ['tape_peel/tape_peel_18.wav', 'tape_peel/tape_peel_16.wav', 'tape_peel/tape_peel_11.wav',
-        'tape_peel/tape_peel_12.wav', 'tape_peel/tape_peel_20.wav', 'tape_peel/tape_peel_06.wav']
-tau = T0 + .35; n_tack = 0; cyc = []
-while tau < T1 - .15:
-    vv = vnorm(tau); tau += U(.75, 1.25) / (1.1 + 2.2 * vv)
-    if tau >= T1 - .15 or min(abs(((tau - e + DUR / 2) % DUR) - DUR / 2) for e in EVT) < .22:
-        continue
-    if not cyc:
-        cyc = [TACK[i] for i in rng.permutation(len(TACK))]
-    x = soft_attack(warm(pitch(clean(cyc.pop()), U(-6, -4)), shelf=5, bell=-10, hs=-8, cut=7000, hpf=90, bell2=-4), 2)
-    put(x, tau, at_frame(fpan, tau) * .7 + U(-.12, .12), -14 + 3 * vv + U(-1.5, 1.5), 'tack', primary=False, bus='peel')
-    n_tack += 1
-LOG.append(('tack ticks on the peel', None, f'{n_tack} single tape_peel one-shots (18/16/11/12/20/06, -4..-6 st)'))
+TACKS = [(.95, 'tape_peel/tape_peel_16.wav'), (6.30, 'tape_peel/tape_peel_12.wav'), (9.00, 'tape_peel/tape_peel_20.wav')]
+for tau, rel in TACKS:
+    assert min(abs(tau - e) for e in EVT) >= .22
+    # no low shelf, HPF 160: their ~120 Hz ring-out tail would read as a small 'boing' under the smooth bed
+    x = soft_attack(warm(pitch(clean(rel), -5), shelf=0, bell=-10, hs=-9, cut=6000, hpf=160, bell2=-5), 3)
+    put(x, tau, at_frame(fpan, tau) * .7, -17 + 2 * vnorm(tau), 'tack', primary=False, bus='peel')
+LOG.append(('tack releases on the peel', None, 'tape_peel_16 / 12 / 20 (-5 st), three single soft releases at 0.95, 6.30, 9.00'))
 
 # a -7 dB duck on the peel around bubbles / medallion (15 ms before, back over 160 ms): each pop sits in its own space
 duck = np.ones(NT, np.float32); DK = db(-15)   # deeper since Dec 16: owner wants the bubbles heard
@@ -252,21 +306,26 @@ for t, (a, m) in zip(ev['med_t'], [('tape_peel/tape_peel_18.wav', 'metal_knock_s
     LOG.append(('medallion', t, f'{a.split("/")[1][:-4]} (-3 st) + {m.split("/")[1][:-4]} body (LP 2.2 kHz)'))
 
 # ----------------------------------------------------------------------------------------------- 4. PAYOFF 9.60
-# the roll lets go and the last strip rips off in 4 frames: the SAME film as the peel bed, ripping fast - the loud,
-# full, fast-peel burst of tape_peel_tex_04 (3.859-4.20 s, its strongest 0.34 s), pitched -4 st like the bed, so the
-# payoff is the peel itself letting go (dense, 0.44 s, a warm thick rrrip rather than one bright spike) + a deep, soft
-# thud as its body (the slab's weight under the film).
+# the roll lets go and the last strip rips off in 4 frames. v3b: v3a's rip (tape_peel_tex_04's fast burst, -4 st) rang
+# like the bed's bees: an 8 dB hump at 125-160 Hz with partials at 315 / 630 Hz and a pitched ~290 Hz ring (waveform
+# autocorrelation .38). Now one clean, non-tonal tear (tape_tear_02, "tearing of tape": autocorrelation .09), pitched
+# -3 st and given the bed's smooth tone curve (a little brighter), riding on a fast swell of the bed's own material (the
+# film rushing off: "shhk!"), + the deep soft thud as its body (the slab's weight under the film).
 TR, rp = ev['t_rel'], ev['release_pan']
-RIP = 'tape_peel/tape_peel_tex_04.wav'
-r0 = int(round(3.859 * SR))                                # the rip's main transient
-x = clean(RIP)[r0 - F.ONSET:int(4.20 * SR)].copy()
-x[:F.ONSET] *= (.5 - .5 * np.cos(np.linspace(0, np.pi, F.ONSET))).astype(np.float32)   # 5 ms fade-in up to the onset
-x = trim(x, len(x) / SR, .04)
-x = soft_attack(warm(pitch(x, -4), shelf=6, bell=-14, hs=-9, cut=10000, hpf=70, bell2=-8), 3)
+RIP = 'tape_tear/tape_tear_02.wav'
+x = pitch(clean(RIP), -3)
+x = soft_attack(warm(shape(x, x, tilt=-1.5, lowroll=120, minphase=True), shelf=0, bell=0, hs=0, cut=11000, hpf=60), 2)
 put(x, TR, rp, -5.0, 'PAYOFF')
+w_ = chain(sections([('fabric_brush/fabric_brush_x01.wav', .05, .45, -4.0), ('fabric_brush/fabric_brush_x02.wav', .05, .50, -4.0)]),
+           .40, 7, seg=(.3, .4), xfs=.05)
+ts = np.arange(len(w_)) / SR
+w_ = w_ * np.clip(ts / .006, 0, 1) * np.exp(-ts / .12)           # a 6 ms rise, a fast exponential fall
+w_ = np.concatenate([np.zeros(F.ONSET, np.float32), w_]).astype(np.float32)
+w_ = trim(warm(shape(w_, w_[F.ONSET:F.ONSET + int(.15 * SR)], tilt=-2.0, lowroll=110, minphase=True), shelf=0, bell=0, hs=0, cut=11000, hpf=50), .42, .05)
+put(w_, TR + .003, rp * .8, -7.0, 'PAYOFF', primary=False)
 y = soft_attack(warm(pitch(clean('soft_thud/soft_thud_12.wav'), 0), shelf=3, bell=0, hs=-6, cut=900, hpf=32), 4)
 put(y, TR + .006, rp * .5, -6.0, 'PAYOFF', primary=False)
-LOG.append(('PAYOFF', TR, 'tape_peel_tex_04 fast-rip burst 3.859-4.20 s (-4 st, warm) + soft_thud_12 body'))
+LOG.append(('PAYOFF', TR, 'tape_tear_02 (-3 st, smooth tone curve) + a fast fabric_brush_x01/x02 swell (-4 st) + soft_thud_12 body'))
 
 # the released roll lands off-frame right at 9.95: a soft, round thud + a quiet film crinkle under it
 TRL = ev['t_roll_land']
@@ -352,7 +411,7 @@ def render(pg):
     return pe + fold(ev_) + fold(fl_), fold(hi)
 
 
-PG = float(os.environ.get('PEEL_DB', -21.0))               # the peel's RMS: soft, under the contacts
+PG = float(os.environ.get('PEEL_DB', -21.5))               # the peel's RMS: soft, under the contacts (v3a: -21)
 fin, stem = render(PG)
 G2 = TARGET_LUFS - lufs(fin); fin *= db(G2); stem *= db(G2)   # = what master_v3.sh will do (before its limiter)
 print(f'master_v3 gain over the stated levels: {G2:+.2f} dB')
@@ -370,6 +429,22 @@ MD = MASTER_DELAY; f3 = int(.003 * SR); dip = np.ones(N, np.float32)
 dip[N - f3:] = np.cos(np.linspace(0, np.pi / 2, f3)) ** 2; dip[:MD] = 0; dip[MD:MD + f3] = np.sin(np.linspace(0, np.pi / 2, f3)) ** 2
 raw = np.roll(raw * dip, -MD, axis=1)                     # advanced: after master_v3.sh's 95-sample delay it is sample-locked
 os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
+if os.environ.get('STEMS'):                               # analysis stems (final domain, not advanced): peel bed alone,
+    def _bed(keep_spot, dk=True):                         # and the whole mix with the bubbles muted
+        pe = peel.copy(); pe *= db(PG) / (np.sqrt(np.mean(pe[:, pe.any(0)] ** 2)) + 1e-12)
+        e2 = np.zeros_like(peel)
+        for x, t, pn_, pk_, prim, bus in SPOTS:
+            if keep_spot(bus, t):
+                F.place_sample(pe if bus == 'peel' else e2, x, t, pn_, db(pk_))
+        return fold(pe * (duck[None, :] if dk else 1)) * db(G2), fold(e2) * db(G2)
+    bt = [b['t'] for b in ev['bubbles']]
+    p_only, _ = _bed(lambda bus, t: False)
+    p_all, e_nb = _bed(lambda bus, t: bus == 'peel' or min(abs(t - b) for b in bt) > .02)
+    sf.write(os.path.join(HERE, 'build', 'stem_peelbed.wav'), p_only.T, SR, subtype='FLOAT')
+    sf.write(os.path.join(HERE, 'build', 'stem_peelnoduck.wav'), _bed(lambda bus, t: False, False)[0].T, SR, subtype='FLOAT')
+    sf.write(os.path.join(HERE, 'build', 'stem_peel.wav'), p_all.T, SR, subtype='FLOAT')
+    sf.write(os.path.join(HERE, 'build', 'stem_nobubble.wav'), (p_all + e_nb).T, SR, subtype='FLOAT')
+    sf.write(os.path.join(HERE, 'build', 'stem_full.wav'), fin.T, SR, subtype='FLOAT')
 sf.write(os.path.join(HERE, 'build', 'raw.wav'), raw.T, SR, subtype='PCM_24')
 sf.write(os.path.join(HERE, 'build', 'stem_events.wav'), stem.T, SR, subtype='PCM_24')
 np.savez(os.path.join(HERE, 'build', 'primaries.npz'), **{f'p{i:02d}': x for i, (x, t, pn_, pk_, prim, bus) in
