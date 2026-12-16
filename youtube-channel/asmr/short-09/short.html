@@ -172,7 +172,7 @@ const VU = {
   uNap: { value: null }, uDraw: { value: null }, uDR: { value: new THREE.Vector4() }, uPileA: { value: null }, uPileF: { value: null },
   uBCt: { value: new THREE.Vector4() }, uBCe: { value: new THREE.Vector2(.2, .2) }, uMac: { value: 0 }, uFresh: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
-const PAL = { base: '#5a1428', tintD: [.60, .24, .31], tintL: [.90, .70, .74], silver: [1.0, .90, .92], plain: '#5e1a2c', rim: [.74, .42, .49], tuft: '#6c2236' };
+const PAL = { base: '#5a1428', tintD: [.60, .24, .31], tintL: [.92, .80, .83], silver: [1.0, .94, .95], plain: '#5e1a2c', rim: [.74, .42, .49], tuft: '#6c2236' };
 const VELVET_GLSL = `
 uniform sampler2D uNap, uDraw, uPileA, uPileF, uGrain; uniform vec4 uDR, uBCt, uFresh; uniform vec2 uBCe; uniform float uMac; varying vec3 vWP; varying vec2 vCU;
 float gK, gAO, gCoh, gW, gWz, gRough, gG; vec2 gNap, gP;
@@ -187,15 +187,16 @@ void groom(vec2 p) {
   float w = clamp(dr.b * 1.015, 0.0, 1.0);
   vec2 dv = dr.rg * 2.0 - 1.0; float dl = length(dv);
   vec2 dir = dl > .004 ? dv / dl : base;
-  float kb = .15 + .07 * (1.0 - coh) + .04 * wander.x;                  // the combed field: deep, a faint cloudiness
-  float kd = .8 + .2 * clamp(-dot(dir, V), -1.0, 1.0);                // a drawn line: silvery, brightest running away from the lens
+  float fresh = clamp(dv.y, 0.0, 1.0) * (1.0 - smoothstep(.0, .12, w));     // the band the wipe has just combed
+  float kb = .08 + .06 * (1.0 - coh) + .03 * wander.x;                  // the combed field: deep, a faint cloudiness
+  float kd = .86 + .14 * clamp(-dot(dir, V), -1.0, 1.0);                // a drawn line: silvery, brightest running away from the lens
   gG = texture2D(uGrain, p * .085).r;                                   // ~1.5 mm pile clumps
   float fz = .5 * (texture2D(uGrain, p * .13 + .31).r + texture2D(uGrain, p * .21 + .17).r);
   float ws = smoothstep(.12, .88, w + (fz - .91) * 2.2 * (1.0 - abs(2.0 * w - 1.0)));   // fibrous, fuzzy line edges
   gK = clamp(mix(kb, kd, ws), 0.0, 1.0);
-  // the band the wipe has just combed keeps a faint fresh gloss for a moment (fades to nothing well before the loop)
-  float fr = uFresh.w * smoothstep(uFresh.x + .05, uFresh.x - .25, abs(p.x)) * smoothstep(uFresh.y - .1, uFresh.y + .4, p.y) * (1.0 - smoothstep(uFresh.z - .5, uFresh.z + .3, p.y));
-  gK = clamp(gK + .09 * fr * (1.0 - ws), 0.0, 1.0);
+  // freshly combed: the brush's bristles leave fine streaks along z and a lighter, glossy sheen that settles within ~1 s
+  float bst = texture2D(uGrain, vec2(p.x * .55, p.y * .006)).r;
+  gK = clamp(gK + fresh * (.3 + 2.6 * (bst - .91)) * (1.0 - ws), 0.0, 1.0);
   vec2 napv = normalize(mix(base, dir, ws) + 1e-4);
   gNap = napv; gWz = napv.y * napv.y; gCoh = mix(.55 + .45 * coh, 1.0, ws); gW = ws; gP = p;
   // brush contact AO (an ellipse around the contact patch: the toe while drawing, the whole bed for the wipe)
@@ -220,8 +221,8 @@ function velvetOBC(U) {
       .replace('#include <map_fragment>', `#include <map_fragment>
         groom(vWP.xz);
         float lum0 = dot(diffuseColor.rgb, vec3(.3, .55, .15));
-        diffuseColor.rgb *= mix(.62, 1.6, gK) * (1.0 + 1.5 * (gG - .91));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum0) * ${v3(PAL.silver)} * 2.3, .6 * smoothstep(.45, 1.0, gK) * gW);   // a drawn line reads silvery
+        diffuseColor.rgb *= mix(.5, 1.75, gK) * (1.0 + 1.5 * (gG - .91));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum0) * ${v3(PAL.silver)} * 2.6,   .82 * smoothstep(.45, 1.0, gK) * gW);   // a drawn line: bright silvery lifted pile   // a drawn line reads silvery
         gAO *= mix(.85, 1.0, smoothstep(${(CU.seam - .02).toFixed(3)}, ${(CU.seam + .06).toFixed(3)}, vWP.y));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { // pile streaks run along the nap: blend a z-aligned and an x-aligned sample of the 2K anisotropic pile by nap direction
@@ -236,7 +237,7 @@ function velvetOBC(U) {
           float alignS = abs(dot(gNap, normalize(Ng.xz + 1e-4)));
           float sh = mix(.15, 1.25, gK) * (.35 + 2.6 * graze * (.4 + .6 * alignS) * gCoh);
           vec3 tint = mix(${v3(PAL.tintD)}, ${v3(PAL.tintL)}, smoothstep(.45, 1.0, gK));
-          diffuseColor.rgb += tint * sh * .3; }`)
+          diffuseColor.rgb += tint * sh * mix(.22, .42, gW); }`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         material.roughness = clamp(material.roughness + gRough * .12, 0.0, 1.0);`)
       .replace('#include <lights_fragment_maps>', NO_IBL)   // velvet: no cubeUV env sampling (SwiftShader cost); hemisphere + flat sky term instead
@@ -318,16 +319,21 @@ function updateDraw(t) {
     const P = s.pts, i1 = lastIdx(s.T, t); if (i1 < 0) continue;
     const pts = P.slice(0, i1 + 1);
     if (t < s.t1 && i1 + 1 < P.length) { const a = P[i1], b = P[i1 + 1], u = clamp((t - a[2]) / Math.max(1e-6, b[2] - a[2])); pts.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), t]); }
-    if (s.kind === 'wipe') {   // the flat bed combs a band back toward the lens: from just behind its start to its leading edge
-      const a = pts[0], b = pts[pts.length - 1], ed = .3;
-      g.fillStyle = BG_RGB; g.fillRect(X(-EV.WIPE_HW), Z(a[1] - ed), EV.WIPE_HW * 2 * DPX, (b[1] - a[1] + 2 * ed) * DPX);
+    if (s.kind === 'wipe') {   // the flat bed combs a band back toward the lens, from behind its start to its leading edge.
+      // The band is drawn in slices: each slice's freshness (g channel, b = 0) decays with the time since the bed passed it,
+      // so a lighter, streaky, freshly combed band trails the brush and settles into the uniform pile within ~1 s.
+      const a = pts[0], b = pts[pts.length - 1], ed = .45, dz = .04;
+      for (let z = a[1] - ed; z < b[1] + ed; z += dz) {
+        const k = lastIdx(P.map(q => q[1]), z), tp = k < 0 ? P[0][2] : k >= P.length - 1 ? s.t1 : lerp(P[k][2], P[k + 1][2], clamp((z - P[k][1]) / (P[k + 1][1] - P[k][1])));
+        const f = t <= tp ? 1 : Math.exp(-(t - tp) / .45) * (1 - sm((t - tp - .9) / .5));
+        g.fillStyle = `rgb(128,${Math.round(128 + 120 * f)},0)`; g.fillRect(X(-EV.WIPE_HW), Z(z), EV.WIPE_HW * 2 * DPX, dz * DPX + 1);
+      }
       continue;
     }
-    const n = pts.length, Ltot = s.taper ? pathLen(P) : 0; let acc = 0;
+    const n = pts.length, Ltot = 0; let acc = 0;
     for (let i = 1; i < n; i++) {
       const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < 1e-5) continue;
       acc += l; let wf = 1;
-      if (s.taper) { const rem = Ltot - acc; wf = .35 + .65 * clamp(rem / (Ltot * s.taper)); }
       const ux = dx / l, uz = dz / l;
       g.strokeStyle = `rgb(${Math.round(128 + 127 * ux)},${Math.round(128 + 127 * uz)},255)`;
       g.lineWidth = s.w * DPX * wf;
@@ -383,12 +389,13 @@ function makePillow() {
   PILLOW = grp;
 }
 // the pillow gives under the brush: a soft elliptical dip around the contact patch
-let BP = null;
+let BP = [];
 function dentAt(x, z, y0) {
-  if (!BP) return y0;
-  const ex = x - BP.x, ez = z - BP.z, lx = ex * BP.ca + ez * BP.sa, lz = -ex * BP.sa + ez * BP.ca;
-  const fx = 1 - sm((Math.abs(lx) - BP.hx * .6) / (BP.hx * .7 + .08)), fz = 1 - sm((Math.abs(lz) - BP.hz * .5) / (BP.hz * .8 + .08));
-  return y0 - BP.d * fx * fz;
+  let y = y0;
+  for (const c of BP) { const ex = x - c.x, ez = z - c.z, lx = ex * c.ca + ez * c.sa, lz = -ex * c.sa + ez * c.ca;
+    const fx = 1 - sm((Math.abs(lx) - c.hx * .6) / (c.hx * .7 + .08)), fz = 1 - sm((Math.abs(lz) - c.hz * .5) / (c.hz * .8 + .08));
+    y -= c.d * fx * fz; }
+  return y;
 }
 function updatePillow() {
   const p = topGeo.attributes.position.array, b = topBase; let any = false;
@@ -430,16 +437,13 @@ function mergeGeos(gs) { const pos = [], idx = []; let off = 0; for (const g of 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
 function curvePts(len, n, f) { const p = []; for (let i = 0; i < n; i++) { const u = i / (n - 1) - .5; p.push(f(u, len)); } return p; }
 // ---------- the brush: contoured walnut back, inlaid brass plate, a splayed bristle skirt ----------
-let brush, BTILT, WALNUT, BRASS;
+let brush, WALNUT, BRASS, little, LTUFT;
 function makeBrush() {
-  // the short-05 walnut clothes brush, 13.5 cm, with an oval bristle bed (a narrow, rounded toe to draw with).
-  // brush (at the toe, yawed, on the surface normal) > BTILT (pivots on the toe) > body (offset so the toe is the origin)
+  // the short-05 walnut clothes brush, scaled up to a 22 cm velvet brush: it only does the payoff wipe, laid flat
   BRASS = new THREE.MeshStandardMaterial({ color: '#c9a063', metalness: 1, roughness: .28, envMapIntensity: 1.3 });
   const Wm = walnutMaps(); WALNUT = new THREE.MeshStandardMaterial({ map: Wm.map, normalMap: Wm.normal, normalScale: new THREE.Vector2(.6, .6), roughnessMap: Wm.rough, roughness: 1, envMapIntensity: .9 });
-  const root = new THREE.Group(); root.scale.setScalar(EV.BS); scene.add(root);
-  BTILT = new THREE.Group(); root.add(BTILT);
-  brush = new THREE.Group(); brush.position.x = -EV.TIPX / EV.BS; BTILT.add(brush);
-  const outer = root; brush = Object.assign(brush, {});
+  const root = new THREE.Group(); root.scale.setScalar(EV.WS); scene.add(root);
+  brush = new THREE.Group(); root.add(brush); const outer = root;
   // oval (superellipse) back, extruded with a deep rounded chamfer
   const shp = new THREE.Shape(), L = .5, Wd = .17, NS = 72;
   for (let i = 0; i <= NS; i++) { const a = i / NS * TAU, c = Math.cos(a), sn = Math.sin(a); const x = L * Math.sign(c) * Math.pow(Math.abs(c), .62), y = Wd * Math.sign(sn) * Math.pow(Math.abs(sn), .75); i ? shp.lineTo(x, y) : shp.moveTo(x, y); }
@@ -475,42 +479,75 @@ function makeBrush() {
   brush = outer;
 }
 
-// ---------- camera: a three-quarter top view, a slow 3 % push toward the payoff and back ----------
+// ---------- the little brush: a soft round tuft in a brass ferrule on a slim walnut handle ----------
+// little (at the tuft's contact centre, yawed) > tilt group (35 deg from vertical, leaning along local +x) > ferrule + handle.
+// The bristles live in the yawed frame: roots on the tilted ferrule mouth, tips pressed flat on the pile in a 3.8 cm disk.
+const LT_TILT = 35 * Math.PI / 180;
+function makeLittle() {
+  little = new THREE.Group(); scene.add(little);
+  const tg = new THREE.Group(); tg.rotation.z = -LT_TILT; little.add(tg);
+  const axis = new THREE.Vector3(Math.sin(LT_TILT), Math.cos(LT_TILT), 0), side = new THREE.Vector3(Math.cos(LT_TILT), -Math.sin(LT_TILT), 0), zz = new THREE.Vector3(0, 0, 1);
+  const RT = .095, ROOT = .3;
+  // ferrule (brass) and handle (walnut), along the tilt group's +y
+  const fer = new THREE.Mesh(new THREE.LatheGeometry([[RT * .96, ROOT - .02], [RT * 1.04, ROOT], [RT * 1.06, ROOT + .12], [RT * .98, ROOT + .26], [RT * .84, ROOT + .3]].map(([r, y]) => new THREE.Vector2(r, y)), 40), BRASS);
+  const hp = [[.0, .54], [.082, .56], [.09, .66], [.082, 1.0], [.066, 1.4], [.058, 1.62], [.06, 1.7], [.05, 1.76], [.025, 1.79], [0, 1.8]].map(([r, y]) => new THREE.Vector2(r, y + .04));
+  const hnd = new THREE.Mesh(new THREE.LatheGeometry(hp, 40), WALNUT);
+  fer.castShadow = hnd.castShadow = true; tg.add(fer, hnd);
+  // tuft body: a skirt from the (tilted) ferrule mouth to the flattened, splayed tip ellipse on the pile
+  const r = rng(91), NS = 36, pos = [], idx = [], TIPR = EV.LW / 2 + .005;
+  const rootPt = (a, k = 1) => axis.clone().multiplyScalar(ROOT + .01).addScaledVector(side, Math.cos(a) * RT * .92 * k).addScaledVector(zz, Math.sin(a) * RT * .92 * k);
+  const tipPt = (a, k = 1) => new THREE.Vector3(Math.cos(a) * TIPR * 1.05 * k - .03, .012, Math.sin(a) * TIPR * .95 * k);
+  for (let i = 0; i <= NS; i++) { const a = i / NS * TAU, A = rootPt(a), B = tipPt(a), M = A.clone().lerp(B, .55).addScaledVector(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), .03);
+    for (const P of [A, M, B]) pos.push(P.x, P.y, P.z); }
+  for (let i = 0; i < NS; i++) for (let k = 0; k < 2; k++) { const a = i * 3 + k, b = a + 1, c = a + 3, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const cap = pos.length / 3; pos.push(-.03, .008, 0); for (let i = 0; i < NS; i++) idx.push(cap, i * 3 + 2, (i + 1) * 3 + 2);
+  const bodyG = new THREE.BufferGeometry(); bodyG.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bodyG.setIndex(idx); bodyG.computeVertexNormals();
+  const hairM = new THREE.MeshStandardMaterial({ color: '#e6dccb', roughness: .75, envMapIntensity: .7, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(bodyG, hairM); body.castShadow = true; little.add(body);
+  // loose strands over the body: from the ferrule to the tip disk, a few flicking out past it
+  const sg = new THREE.CylinderGeometry(.0035, .006, 1, 4, 1); sg.translate(0, .5, 0);
+  const NH = 220, hm = new THREE.InstancedMesh(sg, hairM, NH), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  for (let k = 0; k < NH; k++) {
+    const a = r() * TAU, rr = Math.sqrt(r()), A = rootPt(a, rr), B = tipPt(a + (r() - .5) * .3, Math.min(1.25, rr * (1.02 + r() * .2)));
+    B.y = .006 + r() * .02; const d = B.clone().sub(A), L = d.length();
+    q.setFromUnitVectors(_up, d.normalize()); m4.compose(A, q, new THREE.Vector3(1, L, 1)); hm.setMatrixAt(k, m4);
+    hm.setColorAt(k, col.set(r() < .2 ? '#cbb89c' : '#efe6d6').multiplyScalar(.9 + r() * .12)); }
+  hm.castShadow = true; little.add(hm); LTUFT = body;
+}
+
+// ---------- camera: a three-quarter top view, the pillow filling ~87 % of the width; a slow 3 % push into the payoff ----------
 function setCamera(t) {
-  const P = EV.payoff, k = sm((t - (P.t0 - 2.2)) / 2.4) * (1 - sm((t - (P.t1 + .6)) / 2.4));
-  const el = 53 * Math.PI / 180, az = -9 * Math.PI / 180, dist = 18.4 * (1 - .03 * k), tgt = new THREE.Vector3(.12, .5, .18 + .1 * k);
+  const P = EV.payoff, k = sm((t - (P.t0 - 2.2)) / 2.4) * (1 - sm((t - (P.t1 + .3)) / 1.3));
+  const el = 53 * Math.PI / 180, az = -8 * Math.PI / 180, dist = 19.3 * (1 - .03 * k), tgt = new THREE.Vector3(.06, .55, .62 + .1 * k);
   camera.position.set(tgt.x + dist * Math.cos(el) * Math.sin(az), tgt.y + dist * Math.sin(el), tgt.z + dist * Math.cos(el) * Math.cos(az)); camera.lookAt(tgt);
 }
 
 // ---------- frame ----------
-const _up = new THREE.Vector3(0, 1, 0), _m = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _up = new THREE.Vector3(0, 1, 0);
 function render(v) {
   const t = v < EV.TEND ? v : v - EV.duration;
   setCamera(t);
-  // brush
-  const vis = atI(TR.vis, t); brush.visible = !!vis; BP = null; let bct = [0, 0, 0, 0], bce = [.2, .2];
-  if (vis) {
-    const bx = at(TR.x, t), bz = at(TR.z, t), yaw = at(TR.yaw, t), tilt = at(TR.tilt, t), lift = at(TR.lift, t);
-    const flat = 1 - clamp(tilt / .3);                    // 1 = laid flat (the wipe), 0 = on its toe (drawing)
-    const e = .2, gx = (hXZ(bx + e, bz) - hXZ(bx - e, bz)) / (2 * e), gz = (hXZ(bx, bz + e) - hXZ(bx, bz - e)) / (2 * e);
-    const ca = Math.cos(yaw), sa = Math.sin(yaw);
-    // contact patch centre: the toe while drawing, the bed centre when flat
-    const cx = bx - ca * EV.TIPX * flat, cz = bz - sa * EV.TIPX * flat;
-    const press = 1 - clamp(lift / .02), sink = lerp(.012, .022, flat) * press;
-    brush.position.set(bx, hXZ(cx, cz) + (hXZ(bx, bz) - hXZ(cx, cz)) * (1 - flat) - sink + lift, bz);
-    brush.rotation.set(0, 0, 0); brush.rotateY(-yaw);
-    const nrm = new THREE.Vector3(-gx, 1, -gz).normalize(); brush.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(_up, nrm));
-    BTILT.rotation.z = -tilt;
-    const hx = lerp(.13, EV.TIPX + .05, flat), hz = lerp(.12, .3, flat);
-    if (press > 0) BP = { x: cx, z: cz, ca, sa, hx, hz, d: lerp(.016, .03, flat) * press };
-    bct = [cx, cz, yaw, clamp(1 - lift / .25)]; bce = [hx, hz];
+  BP = []; let bct = [0, 0, 0, 0], bce = [.2, .2];
+  // the little brush
+  const lv = atI(TR.vis, t); little.visible = !!lv;
+  if (lv) {
+    const x = at(TR.x, t), z = at(TR.z, t), lift = at(TR.lift, t), yaw = at(TR.yaw, t), press = 1 - clamp(lift / .03);
+    little.position.set(x, hXZ(x, z) - .018 * press + lift, z); little.rotation.set(0, -yaw, 0);
+    LTUFT.scale.set(1, 1, 1);
+    if (press > 0) BP.push({ x, z, ca: 1, sa: 0, hx: EV.LW * .55, hz: EV.LW * .55, d: .026 * press });
+    bct = [x, z, 0, clamp(1 - lift / .3)]; bce = [EV.LW * .62, EV.LW * .62];
+  }
+  // the big velvet brush (payoff wipe): laid flat, long axis across the pillow
+  const wv = atI(TR.wvis, t); brush.visible = !!wv;
+  if (wv) {
+    const x = at(TR.wx, t), z = at(TR.wz, t), lift = at(TR.wlift, t), press = 1 - clamp(lift / .03);
+    const e = .4, gz = (hXZ(x, z + e) - hXZ(x, z - e)) / (2 * e), hmax = Math.max(hXZ(x - .8, z), hXZ(x, z), hXZ(x + .8, z));
+    brush.position.set(x, hmax - .03 * press + lift, z); brush.rotation.set(-Math.atan(gz), 0, 0);
+    if (press > 0) BP.push({ x, z, ca: 1, sa: 0, hx: 1.12, hz: .42, d: .035 * press });
+    bct = [x, z, 0, clamp(1 - lift / .4)]; bce = [1.12, .45];
   }
   VU.uBCt.value.set(...bct); VU.uBCe.value.set(...bce);
   updatePillow();
-  // the wipe's fresh band: a faint gloss that follows the wipe and fades over ~1.6 s
-  const P = EV.payoff, W = EV.strokes[EV.strokes.length - 1];
-  if (t >= P.t0 && t < P.t1 + 1.8) { const zl = at(TR.z, Math.min(t, P.t1)); VU.uFresh.value.set(EV.WIPE_HW, W.pts[0][1] - .3, t <= P.t1 ? zl + .3 : W.pts[W.pts.length - 1][1] + .3, 1 - sm((t - P.t1) / 1.6)); }
-  else VU.uFresh.value.set(0, 0, 0, 0);
   updateDraw(t);
   renderer.render(scene, camera);
   octx.drawImage(renderer.domElement, 0, 0);
@@ -518,7 +555,7 @@ function render(v) {
 window.render = render;
 window.ready = (async () => {
   EV = await (await fetch('events.json')).json(); CU = EV.CU; TR = EV.track;
-  setupLook(); props(); makeDraw(); makePillow(); makeBrush(); render(0); window.DURATION = EV.duration;
+  setupLook(); props(); makeDraw(); makePillow(); makeBrush(); makeLittle(); render(0); window.DURATION = EV.duration;
 })();
 const q = new URLSearchParams(location.search);
 if (!q.has('headless')) { let t = parseFloat(q.get('t') || 0), playing = q.has('play'), last = performance.now();

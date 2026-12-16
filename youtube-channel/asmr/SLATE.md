@@ -303,13 +303,13 @@ A wall of 3x3 hazy frosted glass tiles with a dusty film. Pastel foam is spread 
 
 **Critic fixes (must apply):** Replace foam with a thick frosted haze/condensation layer (canvas roughness and alpha map plus a fine droplet normal map, with instanced micro-droplets only at the squeegee edge). That reads as wet without needing fluid. Or keep foam only as a soft raised displacement bead that the squeegee pushes into a growing ridge at its blade (the ridge is the satisfying part). Squeegee sound: low rubber glide 150-1500 Hz, no squeak, plus a soft 'flick' tick at stroke end. Drop the drip sound. 9 tiles is too many beats: use 6 (2x3) at 20 s with one stubborn tile.
 
-## O01 · Drawing shapes into a velvet pillow with a little brush (Object Spa, 20 s) · owner idea, Dec 16 · BUILT as short-09
+## O01 · Drawing shapes into a velvet pillow with a little brush (Object Spa, 16 s) · owner idea, Dec 16 · BUILT as short-09
 
 Owner, on short-05's closing clothes-brush arc: "at the end, used like a little brush to go over it. And I think that
 sounded actually very nice. And you could like do a video using that specific, you know, like do little shapes in a
-pillow like that." A walnut clothes brush, held on its toe like a pencil, draws a heart, a star and a little sun into a
-merlot velvet pillow (silvery lifted-pile lines on deep combed nap). Payoff: the brush is laid flat and wipes the whole
-column smooth in one far-to-near stroke, which is also the loop's reset.
+pillow like that." A little round soft brush draws a big heart, a 5-point star and a crescent moon into a merlot velvet
+pillow (bright silvery lifted-pile lines on deep combed nap). Payoff: short-05's walnut clothes brush comes in flat and
+wipes the whole pillow smooth in one far-to-near stroke ("little brush draws, big brush erases"), which is also the loop's reset.
 
 **Why satisfying:** the velvet-drawing trend (shapes appear from nothing, then vanish in one wipe), and the soft,
 warm brush sound the owner already approved.

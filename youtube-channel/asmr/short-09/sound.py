@@ -7,12 +7,12 @@ soft flick at lift-off. Rules v3: only foley_clean grade A, one clean primary + 
 saturation / soft clip / compressor, warm per-clip tone (proximity low shelf, 3.3 + 5.5 kHz bells, soft top), master
 -18 LUFS with master_v3.sh, digital silence between strokes.
 
-- Drawing strokes (heart, star, circle, 8 rays): the brush texture, chained from x01 / x02 / fabric_brush_01 at five
+- Drawing strokes (heart, star, crescent moon; drawn with a little round brush): the brush texture, chained from x01 / x02 / fabric_brush_01 at five
   pitches (-2.25..-4 st) so the thin library does not loop audibly; each stroke gets its own seed. Level ~ brush speed
   ** .7, so every corner pause dips and the stroke starts / ends softly. Pan ~ brush x.
 - Touchdown: a soft fabric_brush_01 tap (pitched down) + a faint soft_thud body. Lift-off: a soft flick
-  (fabric_brush_02, pitched down 4-6 st); each shape's completion flick is a little fuller than a ray's.
-- PAYOFF (the wipe): the flat brush, its whole bed on the velvet, sweeping the length of the pillow. The same brush
+  (fabric_brush_02, pitched down 4.5-5.5 st) as each shape is completed.
+- PAYOFF (the wipe): the big walnut velvet brush laid flat, its whole 22 cm bed on the velvet, sweeping the length of the pillow. The same brush
   texture, a fuller chain (pitched -4.5..-5.5 st: a bigger, lower brush), 5 layers, +7 dB over the drawing strokes,
   with one quiet warm body layer under it (fabric_rub_tex_03 hand rub, LP 1.5 kHz) and a soft felt touchdown.
 - Sync: the 5 ms onset of every touchdown / lift-off lands on round(t*48000) for its event time (video time) from
@@ -208,20 +208,20 @@ def stroke_env(s, ref, pw=.7):
     return f, a, b
 
 
-DRAW_DB = {'heart': -26.0, 'star': -26.5, 'circle': -26.0, 'ray': -28.5}
+DRAW_DB = {'heart': -27.0, 'star': -27.5, 'moon': -27.0}
 n_draw = 0
 for i, s in enumerate(STR):
     if s['kind'] != 'draw': continue
     f, a, b = stroke_env(s, SPD_DRAW)
     pf = lambda u: pan_x(curve(bx, u))
-    seg = (.2, .3) if s['shape'] == 'ray' else (.25, .44)
+    seg = (.25, .44)
     texture(a, b + .05, f, BRU, BRU_EQ, DRAW_DB[s['shape']] + U(-.4, .4), pf, 100 + 17 * i, seg=seg, xf=.05, fade_in=.05, fade_out=.07)
     n_draw += 1
 LOG.append(('drawing strokes', None, f'{n_draw} strokes: fabric_brush_x01/x02/01 chains at 7 pitch variants (-2.25..-4 st), level ~ speed^.7, pan ~ brush x'))
 
 # the PAYOFF wipe: the whole bed on the velvet. Fuller, lower brush texture, 5 layers, + a warm hand-rub body.
 W = STR[-1]; fw, wa, wb = stroke_env(W, 2.6, .6)
-texture(wa, wb + .06, fw, BRU_W, WIPE_EQ, -19.5, lambda u: .02, 700, seg=(.3, .46), xf=.06, fade_in=.06, fade_out=.09)
+texture(wa, wb + .06, fw, BRU_W, WIPE_EQ, -18.5, lambda u: .02, 700, seg=(.3, .46), xf=.06, fade_in=.06, fade_out=.09)
 RUB = sections([('fabric_rub/fabric_rub_tex_03.wav', 1.0, 3.6, -3.0)])
 texture(wa + .02, wb + .06, fw, RUB, dict(shelf=4, bell=-10, bell2=-6, hs=-12, cut=1500, hpf=60), -26.0, lambda u: .0, 720, seg=(.5, 1.0), xf=.08, fade_in=.1, fade_out=.1)
 LOG.append(('PAYOFF wipe', PAY['t0'], 'fabric_brush_x01/x02 at -4.5..-5.5 st (5 layers, +7 dB) + fabric_rub_tex_03 hand-rub body LP 1.5 kHz'))
@@ -239,14 +239,12 @@ for k, s in enumerate(STR):
         y = soft_attack(warm(pitch(clean(FLICK), -6), shelf=6, bell=-14, hs=-10, cut=4500, hpf=60, bell2=-8), 2)
         put(y, un(s['t1']), pan_x(0) + .05, -12, 'wipe off')
         continue
-    ray = s['shape'] == 'ray'
-    y = soft_attack(warm(pitch(clean(TD[0]), U(-2.5, -1.5) - (1 if ray else 0)), shelf=4, bell=-9, hs=-9, cut=3500, hpf=60), 3)
-    put(y, un(s['t0']), pan_x(x0), (-19 if ray else -16) + U(-.7, .7), 'down')
-    if not ray:
-        b_ = soft_attack(warm(pitch(clean('soft_thud/soft_thud_16.wav'), -1), shelf=3, bell=0, hs=-6, cut=1500, hpf=40), 3)
-        put(b_, un(s['t0']) + .004, pan_x(x0), -22, 'down', primary=False)
-    y = soft_attack(warm(pitch(clean(FLICK), U(-5.5, -4.5) if not ray else U(-4.5, -3.5)), shelf=6, bell=-14, hs=-10, cut=5000, hpf=70, bell2=-8), 2)
-    put(y, un(s['t1']), pan_x(x1), (-17.5 if ray else -15) + U(-.6, .6), 'flick' if not ray else 'ray flick')
+    y = soft_attack(warm(pitch(clean(TD[0]), U(-2.5, -1.5)), shelf=4, bell=-9, hs=-9, cut=3500, hpf=60), 3)
+    put(y, un(s['t0']), pan_x(x0), -16 + U(-.7, .7), 'down')
+    b_ = soft_attack(warm(pitch(clean('soft_thud/soft_thud_16.wav'), -1), shelf=3, bell=0, hs=-6, cut=1500, hpf=40), 3)
+    put(b_, un(s['t0']) + .004, pan_x(x0), -22, 'down', primary=False)
+    y = soft_attack(warm(pitch(clean(FLICK), U(-5.5, -4.5)), shelf=6, bell=-14, hs=-10, cut=5000, hpf=70, bell2=-8), 2)
+    put(y, un(s['t1']), pan_x(x1), -15 + U(-.6, .6), 'flick')
 LOG.append(('touchdowns', None, 'fabric_brush_01 (-1.5..-3.5 st) + soft_thud_16 body; wipe: soft_thud_15 + fabric_brush_01 body'))
 LOG.append(('lift-off flicks', None, 'fabric_brush_02 (-3.5..-6 st)'))
 
