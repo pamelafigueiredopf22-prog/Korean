@@ -220,18 +220,18 @@ penv[i0:i0 + fo] *= np.linspace(1, 0, fo); penv[i0 + fo:int((ev['t_pay'] + .2) *
 penv = np.sqrt(np.clip(penv, 0, 1))                     # level follows the squash rate, softly
 if not SOLO or 'felt_tex' in SOLO:
     # soft felt fibres, not hands: alternating slices of two clean brush-on-canvas strokes (steady, no rhythm), pitched
-    # down 5-7 semitones and kept dark (low-passed ~1.3 kHz), joined with 90 ms equal-power crossfades. Static level.
+    # down 5-7 semitones and kept dark (low-passed ~1.3 kHz), joined with 120 ms equal-power crossfades. Static level.
     BR = []
     for nb in (1, 2):
         rel = f'fabric_brush/fabric_brush_x{nb:02d}.wav'; used.add(rel)
         BR.append(foley.load_clean('fabric_brush', 'A', foley.files_clean('fabric_brush', 'A', 'all').index(rel), kind='all').astype(np.float32))
-    xf = int(.09 * SR); fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32); fout = fin[::-1].copy()
+    xf = int(.12 * SR); fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32); fout = fin[::-1].copy()
 
     def felt_bed(m, seed):
         r = np.random.default_rng(seed); out = np.zeros(m + xf, np.float32); i, k = 0, int(r.integers(2))
         while i < m:
             src = BR[k % 2]; k += 1
-            y = repitch(src[int(r.uniform(.02, .08) * SR):int(r.uniform(.42, .47) * SR)], r.uniform(-700, -500))[ON:]
+            y = repitch(src[int(r.uniform(.13, .17) * SR):int(r.uniform(.40, .44) * SR)], r.uniform(-700, -500))[ON:]   # the even middle of a stroke
             y = y.copy(); y[:xf] *= fin; y[-xf:] *= fout
             n = min(len(y), len(out) - i); out[i:i + n] += y[:n]; i += len(y) - xf
         return out[:m]
