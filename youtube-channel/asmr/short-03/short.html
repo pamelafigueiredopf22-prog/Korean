@@ -209,14 +209,14 @@ function makeSlab() {
   const top = new THREE.Mesh(new THREE.CircleGeometry(r0 - .006, 128), brass); top.rotation.x = -Math.PI / 2; top.position.y = M.h;
   const rim = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0 + .002, -.004), new THREE.Vector2(r0, 0), new THREE.Vector2(r0 - .001, M.h - .0025), new THREE.Vector2(r0 - .0035, M.h - .0004), new THREE.Vector2(r0 - .0065, M.h)], 128), brass);
   [top, rim].forEach(m => { m.receiveShadow = true; med.add(m); });
-  med.position.set(M.x, EV.TOP - .0004, M.z); scene.add(med);
+  med.position.set(M.x, EV.TOP - .0004, M.z); if (M.on !== false) scene.add(med);
   refl = new Reflector(new THREE.PlaneGeometry(EV.W, EV.D), { textureWidth: 540, textureHeight: 960, clipBias: .002, multisample: 2 });   // perf: 2x MSAA on the mirror target (0x showed serration under the roll; 4x cost ~1 s/frame)
   refl.rotation.x = -Math.PI / 2; refl.position.set(0, EV.TOP, 0); refl.updateMatrixWorld(); refl.camera.layers.set(1);
   UNI.uMir.value = refl.getRenderTarget().texture;
 }
 
 // ---------- the film: a grid laid out along the peel direction, clipped per pixel to the slab ----------
-const NS = 220, NL = 120, INSET = .02, NB = 9;   // perf: 220 x 120 grid (was 300 x 230)
+const NS = 220, NL = 120, INSET = .02, NB = 13;   // must equal plan.py NBUB (owner asked for more bubbles; was 9)   // perf: 220 x 120 grid (was 300 x 230)
 let film, fgeo, FV, LMIN, LMAX;
 const FUNI = { uBub: { value: Array.from({ length: NB }, () => new THREE.Vector4()) }, uBubX: { value: Array.from({ length: NB }, () => new THREE.Vector4()) }, uPop: { value: new THREE.Vector4(0, 0, 1, -1) },
   uGeoFront: { value: 0 }, uWebEnd: { value: 0 }, uInner: { value: -1 }, uClipF: { value: 0 }, uSTab: { value: .1 }, uMirPass: { value: 0 }, uMirFlat: { value: 1 }, uLip: { value: .5 },

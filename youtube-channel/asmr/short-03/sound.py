@@ -209,7 +209,7 @@ while tau < T1 - .15:
 LOG.append(('tack ticks on the peel', None, f'{n_tack} single tape_peel one-shots (18/16/11/12/20/06, -4..-6 st)'))
 
 # a -7 dB duck on the peel around bubbles / medallion (15 ms before, back over 160 ms): each pop sits in its own space
-duck = np.ones(NT, np.float32); DK = db(-7)
+duck = np.ones(NT, np.float32); DK = db(-15)   # deeper since Dec 16: owner wants the bubbles heard
 for te in EVT:
     for base in (te, te + DUR):
         a = int((base - .025) * SR)
@@ -219,17 +219,19 @@ for te in EVT:
 # ----------------------------------------------------------------------------------------------- 2. bubbles
 # trapped air under the film flattens as the peel line reaches it: a soft, round pop (small blister pops pitched down
 # 5-7 st, warm) + one quiet low body (a small soft thud). Level and pitch follow the bubble size s.
-POPS = ['pop_small/pop_small_10.wav', 'pop_small/pop_small_05.wav', 'pop_small/pop_small_12.wav',
-        'pop_small/pop_small_09.wav', 'pop_small/pop_small_04.wav', 'pop_small/pop_small_01.wav']
+POPS = ['pop_small/pop_small_10.wav', 'pop_small/pop_small_05.wav', 'pop_small/pop_small_02.wav',
+        'pop_small/pop_small_09.wav', 'pop_small/pop_small_04.wav', 'pop_small/pop_small_01.wav',
+        'pop_small/pop_small_08.wav', 'pop_small/pop_small_11.wav', 'pop_small/pop_small_06.wav',
+        'pop_small/pop_small_07.wav']   # 12 small bubbles since Dec 16 (owner wanted more): 10 distinct pops + pitch by size
 BODS = ['soft_thud/soft_thud_10.wav', 'soft_thud/soft_thud_14.wav', 'soft_thud/soft_thud_09.wav', 'soft_thud/soft_thud_13.wav']
 small = [b for b in ev['bubbles'] if not b['big']]
 for k, b in enumerate(small):
     t, s, pn_ = b['t'], b['s'], b['pan']
     rel = POPS[k % len(POPS)]; brel = BODS[k % len(BODS)]
     x = soft_attack(warm(pitch(clean(rel), -5 - 1.2 * (s - .77)), shelf=6, bell=-10, hs=-9, cut=7000, hpf=120, bell2=-5), 1.5)
-    put(x, t, pn_, -9 + 3 * (s - .77), 'bubble')
+    put(x, t, pn_, -1.5 + 3 * (s - .77), 'bubble')
     y = soft_attack(warm(pitch(clean(brel), -3), shelf=3, bell=-6, hs=-6, cut=1500, hpf=50), 3)
-    put(y, t + .004, pn_, -17 + 3 * (s - .77), 'bubble', primary=False)
+    put(y, t + .004, pn_, -9 + 3 * (s - .77), 'bubble', primary=False)
     LOG.append(('bubble', t, f'{rel.split("/")[1][:-4]} (pitched) + {brel.split("/")[1][:-4]} body'))
 bb = [b for b in ev['bubbles'] if b['big']][0]
 x = soft_attack(warm(pitch(clean('pop_small/pop_small_12.wav'), -7), shelf=6, bell=-10, hs=-9, cut=6500, hpf=90, bell2=-5), 2)

@@ -40,7 +40,7 @@ CORNER = np.array([-W / 2, -D / 2])  # origin of the peel coordinates
 DIR = np.array([math.sin(TILT), math.cos(TILT)])   # the peel runs toward the camera (and a little right)
 NRM = np.array([-DIR[1], DIR[0]])    # along the roll's axis, toward its LEFT end (the end cap the camera sees)
 L = W * math.sin(TILT) + D * math.cos(TILT)
-MED = dict(x=0.06, z=-0.12, r=0.15, h=0.0045)   # embossed brass medallion
+MED = dict(x=0.06, z=-0.12, r=0.15, h=0.0, on=False)   # brass medallion: removed at owner's request (Dec 16), kept as data so code paths stay simple
 S_TAB = .10                          # the clay pull tab: the first film to wind, it becomes the roll's clay core
 R0, THK = .024, .0030                # roll core radius, effective film thickness (exaggerated so wraps read)
 KR = THK / math.pi
@@ -103,27 +103,28 @@ def front_mid(fv):
     if not m.any(): return np.array([W / 2, D / 2])
     return pts[m].mean(0)
 # medallion: the peel front climbs onto it and off it again (two tack releases at its rim)
-med_t = [round(float(T[np.argmax(f >= s_of(MED['x'], MED['z']) + k * MED['r'])]), 4) for k in (-1, 1)]
+med_t = [round(float(T[np.argmax(f >= s_of(MED['x'], MED['z']) + k * MED['r'])]), 4) for k in (-1, 1)] if MED['on'] else []
 
 # ---- trapped air bubbles: they flatten as the peel front reaches them (the camera sees the front, nothing occludes) ----
 def t_reach(s):
     m = (f[:int(T_REL * FPS)] >= s)
     return float(T[np.argmax(m)]) if m.any() else T_REL
+NBUB = 13   # owner asked for a few more bubbles (was 9)
 bubbles = []
 def ok(x, z, r):
     if abs(x) > W / 2 - .07 - r or abs(z) > D / 2 - .08 - r: return False
-    if math.hypot(x - MED['x'], z - MED['z']) < MED['r'] + r + .05: return False
+    if MED['on'] and math.hypot(x - MED['x'], z - MED['z']) < MED['r'] + r + .05: return False
     if s_of(x, z) < F0 + .22: return False
     return all(math.hypot(x - b['x'], z - b['z']) > b['r'] + r + .08 for b in bubbles)
 # the big one pops when the peel front is 0.06 short of its centre, at T_BIG
 sb = float(peel(T_BIG)) + .06; lb = float(np.dot(front_mid(sb) - CORNER, NRM)) + .1; xb, zb = CORNER + DIR * sb + NRM * lb
 bubbles.append(dict(x=round(float(xb), 4), z=round(float(zb), 4), r=.08, big=True, t=round(float(t_reach(sb - .06)), 4)))
 tries = 0
-while len(bubbles) < 9 and tries < 40000:
+while len(bubbles) < NBUB and tries < 80000:
     tries += 1; r = U(.026, .046); x, z = U(-W / 2, W / 2), U(-D / 2, D / 2)
     if not ok(x, z, r): continue
     tb = t_reach(s_of(x, z) - .45 * r)
-    if abs(tb - bubbles[0]['t']) < .6 or any(abs(tb - o['t']) < .45 for o in bubbles[1:]) or not (1.6 < tb < 8.95): continue
+    if abs(tb - bubbles[0]['t']) < .6 or any(abs(tb - o['t']) < .32 for o in bubbles[1:]) or not (1.6 < tb < 8.95): continue
     if any(abs(tb - mt) < .3 for mt in med_t): continue
     bubbles.append(dict(x=round(float(x), 4), z=round(float(z), 4), r=round(float(r), 4), big=False, t=round(float(tb), 4)))
 bubbles.sort(key=lambda b: b['t'])
