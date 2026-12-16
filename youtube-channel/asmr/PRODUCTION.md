@@ -54,3 +54,22 @@ Owner verdict on the synthesized audio: "sounds fake/synthetic, not crunchy/cris
 - Quiet background: no hiss, noise bed, hum or drone. Room tone is optional, ≤ -66 dBFS. In every gap ≥ 150 ms the 50 ms RMS must be below -55 dBFS after mastering. Textures play only while something moves.
 - Synthesis is allowed only for sub-bass weight under the payoff.
 - Credit CC-BY clips in notes.md under "## Sound credits".
+
+## Sound rules v3 (owner feedback Dec 16: "too loud, dirty, not clean and satisfying")
+Owner's reference: a screen recording of top trigger-ASMR channels (close-mic tapping, scratching, squishy
+textures on Tascam / binaural mics). Measured against our v2 shorts:
+
+| | energy < 500 Hz | 500 Hz-2 kHz | 2-6 kHz | 6-12 kHz | level spread p90-p10 |
+|---|---|---|---|---|---|
+| reference (3 segments) | 81-95 % | 3.5-11.5 % | 0.4-5 % | 0.3-2 % | 8-16 dB |
+| our v2 shorts | 18-42 % | 32-47 % | 17-25 % | 2.5-10 % | 4.5-30 dB |
+
+We put ~5-50x more energy in 2-6 kHz (the band the ear hears as loud and harsh) and far too little warm low end.
+Rules v3, on top of v2:
+- Warm, soft, close-mic tone: most energy below 500 Hz (target >= 60 %), 2-6 kHz <= 6 %, 6-12 kHz <= 3 %.
+  Detail comes from soft, clean high-frequency texture at low level, not from bright attacks.
+- Only clean recordings (foley_clean grade A); one clean sample per contact plus at most one quiet body layer.
+  No grain swarms of noisy clips.
+- No saturation or soft clipping anywhere. No bus compressor. Master to -16 LUFS integrated, true peak <= -2 dBTP
+  measured after AAC encoding, LRA 8-14.
+- Proximity: a gentle low-shelf boost (+3 to +6 dB below 200 Hz) on contact sounds, so it feels like the mic is touching the object.
