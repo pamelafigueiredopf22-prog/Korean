@@ -13,6 +13,12 @@ API
     vary(x, rng, pitch_cents=150, gain_db=2, tilt_db=2) -> randomly re-pitched / EQ-tilted copy (onset kept at 5 ms)
     place_sample(mix, x, at_s, pan=0.0, gain=1.0, itd_ms=0.35) -> adds x so its 5 ms onset hits at_s
     texture(category, dur_s, rng, xfade_s=0.12) -> loops/crossfades textures to dur_s
+
+Cleaned library (../foley_clean, built by clean.py: denoised, pre-roll and tail ending in digital zeros, -6 dBFS
+peak, onset still at 5 ms; graded A = clean / B = quiet underlayer only / C = do not use; see foley_clean/index.json)
+    files_clean(category, grade='A', kind='oneshot') -> relative paths whose grade is `grade` or better
+    load_clean(category, grade='A', i=None, rng=None, kind='oneshot') -> float32 array, 48 kHz mono, like load()
+    clean_info(path)                     -> that file's index.json record (SNR, cutoff, grade, license, ...)
 """
 import json
 import os
@@ -187,3 +193,58 @@ def texture(category, dur_s, rng=None, xfade_s=0.12):
     out[:f] *= np.linspace(0, 1, f); out[N - f:] *= np.linspace(1, 0, f)
     pk = np.abs(out).max()
     return (out / pk * 10 ** (-3 / 20)).astype(np.float32) if pk > 0 else out
+
+
+# ----------------------------------------------------------------------------------------------- cleaned library
+CLEAN_ROOT = os.path.join(os.path.dirname(ROOT), 'foley_clean')
+_GRADES = {'A': ('A',), 'B': ('A', 'B'), 'C': ('A', 'B', 'C')}
+_cindex = None
+
+
+def _cidx():
+    global _cindex
+    if _cindex is None:
+        _cindex = json.load(open(os.path.join(CLEAN_ROOT, 'index.json')))['files']
+    return _cindex
+
+
+def clean_info(path):
+    for e in _cidx():
+        if e['path'] == path:
+            return dict(e)
+    raise KeyError(path)
+
+
+def files_clean(category, grade='A', kind='oneshot'):
+    """Paths (relative to foley_clean/) of `category` graded `grade` or better ('A' -> A only, 'B' -> A+B,
+    'C' -> all). kind: 'oneshot' | 'texture' | 'all' (a category with no one-shots falls back to its textures)."""
+    ok = _GRADES[grade.upper()]
+    pool = [e for e in _cidx() if e['category'] == category and e['grade'] in ok]
+    L = [e['path'] for e in pool if kind == 'all' or e['kind'] == kind]
+    if not L and kind == 'oneshot':
+        L = [e['path'] for e in pool]
+    if not L:
+        have = {}
+        for e in _cidx():
+            if e['category'] == category:
+                have[e['grade']] = have.get(e['grade'], 0) + 1
+        raise KeyError(f'no grade-{grade} clean foley for {category!r} (kind={kind}); grades there: {have or "none"}')
+    return sorted(L)
+
+
+def load_clean(category, grade='A', i=None, rng=None, kind='oneshot'):
+    """Like load(), from the cleaned library: i indexes files_clean(category, grade, kind) (wraps); None -> random
+    pick with rng. Mono float32, 48 kHz, peak -6 dBFS, one-shot transient at 5 ms, so vary()/place_sample() work
+    unchanged. Grade B files are for quiet underlayers only."""
+    L = files_clean(category, grade, kind)
+    if i is None:
+        rng = rng if rng is not None else np.random.default_rng()
+        i = int(rng.integers(len(L)))
+    rel = L[i % len(L)]
+    key = 'clean:' + rel
+    if key not in _cache:
+        x, sr = sf.read(os.path.join(CLEAN_ROOT, rel), dtype='float32', always_2d=False)
+        if sr != SR:
+            x = signal.resample_poly(x, SR, sr, axis=0).astype(np.float32)
+        _cache[key] = x
+    return _cache[key].copy()
