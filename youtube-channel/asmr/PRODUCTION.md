@@ -70,6 +70,6 @@ Rules v3, on top of v2:
   Detail comes from soft, clean high-frequency texture at low level, not from bright attacks.
 - Only clean recordings (foley_clean grade A); one clean sample per contact plus at most one quiet body layer.
   No grain swarms of noisy clips.
-- No saturation or soft clipping anywhere. No bus compressor. Master to -16 LUFS integrated, true peak <= -2 dBTP
+- No saturation or soft clipping anywhere. No bus compressor. Master to -18 LUFS integrated (owner-approved test level; at -16 the limiter took up to 6.7 dB off payoffs), true peak <= -2 dBTP
   measured after AAC encoding, LRA 8-14.
 - Proximity: a gentle low-shelf boost (+3 to +6 dB below 200 Hz) on contact sounds, so it feels like the mic is touching the object.
