@@ -11,11 +11,12 @@ sparkle (a moderate 3.3 kHz dip, a gentle 9 kHz shelf, low-pass ~10-11 kHz), and
   thin-ice / glass recording, very quiet. The felt bed under the press is the same soft fibre brush as v3b.
 - The crack: (1) one crisp first-fracture tick (ice-cube-tray crack), (2) 12 ms later the thin shell giving way: a real
   light-bulb pop (a fine, fast cascade of glass crackles), (3) the felt dropping through onto the core: a round,
-  warm felt thump. Then (4) the lower shell opening like petals: 3-4 fine crackles, each locked to a petal event and
-  each quieter than the last.
+  warm felt thump. Then (4) the lower shell opening like petals: on the first petal event one natural, irregular
+  cascade of fine crackles (a real ice-cracking recording, never a grid of grains), on the last one tiny crackle.
 - The tinkle tail: shards dropping into the brass cup = clear, separate glass clicks and taps (glass-on-glass /
   spoon-on-cup recordings), at most four, getting quieter, then the brass cap's small metal clink, then silence. The
-  three late shard tips (12.8 s, 14.9 s, 15.4 s) are single tinkles that step down in level into the silence.
+  three late shard tips (12.8 s, 14.9 s, 15.4 s) are single short glass rings that step down in level into the
+  silence. Rings are chosen / cut so no two partials beat (a beating ring reads as a buzz).
 - Variety: ornament 1 (sage) is the reference, 2 (blush) is small and bright (+2.5 semitones, quieter, a lighter
   thump), 3 (butter) is bigger and deeper (-2.5 semitones, the deepest thump), 4 (mirror) is the payoff.
 - Payoff (mirror, 0.35x slow motion): the same stages, larger and slowed (the fracture -3, the bulb cascade -5
@@ -169,10 +170,16 @@ def norm(x):
     return (x / r).astype(np.float32)
 
 
-def put(x, t, pan=0.0, gain_db=0.0, kind='x', primary=True, c=2.5):
-    """place so the clip's 5 ms onset lands exactly on event time t (real seconds; the padded timeline adds PAD)."""
+PK = float(os.environ.get('PK', -19))
+
+
+def put(x, t, pan=0.0, gain_db=0.0, kind='x', primary=True, c=2.5, pk=None):
+    """place so the clip's 5 ms onset lands exactly on event time t (real seconds; the padded timeline adds PAD).
+    pk: a ceiling for this clip's sample peak (dB on the same scale as gain_db, default PK): a short, sharp clip gets
+    a lower static gain, so no small detail (a tick, a tinkle) ever peaks like a big hit. A level choice, not dynamics."""
     if SOLO and kind not in SOLO: return
     if c: x = norm(tame(x, c))
+    gain_db = min(gain_db, (PK if pk is None else pk) - 20 * np.log10(np.abs(x).max() + 1e-12))
     x = edge_fade(x)
     edges.append(float(max(abs(x[0]), abs(x[-1])) / (np.abs(x).max() + 1e-12)))
     foley.place_sample(MX, x, t + PAD, pan, db(gain_db))
@@ -196,9 +203,7 @@ EV = lambda k, d: float(os.environ.get(k, d))
 # 2 butter = bigger and deeper, 3 mirror = the payoff (slow motion: lower)
 ORN = {0: dict(c=0, g=0, thud=13), 1: dict(c=250, g=-2.5, thud=9), 2: dict(c=-250, g=0, thud=8), 3: dict(c=-300, g=0, thud=8)}
 TICK_SRC = [2, 3, 4, 6, 7, 11]                 # crackle_glass_thin: single short ice / glass cracks
-PETAL_SRC = [('crackle_glass_thin', 8, .05), ('crackle_glass_thin', 10, .045), ('crackle_glass_thin', 3, .04),
-             ('crunch_candy', 3, .04), ('crackle_glass_thin', 2, .04)]
-TINK_SRC = [13, 14, 3, 12]                     # tinkle: clear glass taps / glass clicks
+TINK_SRC = [13, 14, 3, 12]                     # tinkle: clear glass taps / glass clicks (no beating rings)
 CRUMB = [3, 4, 7]                              # crumble_powder grains (glitter)
 _last = {}
 
@@ -283,7 +288,7 @@ def contact(e):
     """felt ball settling onto the frosted shell: one round felt thump + a very quiet brush of the fibres."""
     t, x = e['t'], e['x']; p = pan_of(x, 1.05, 0, t)
     y = warm(clip('soft_thud', cyc('thud', [8, 9, 13])), ls=(160, 5), bell=(3000, -6), hs=(6000, -6), lpf=2500)
-    put(norm(y), t, p, EV('CT', -21.5), 'contact', c=2.0)
+    put(norm(y), t, p, EV('CT', -26), 'contact', c=2.0)
     y = warm(clip('fabric_brush', 1), ls=(200, 3), bell=(3500, -9), hs=(6000, -9), lpf=3000)
     put(norm(y), t + .004, p * .8, -24, 'contact_body', primary=False)
 
@@ -293,7 +298,7 @@ def tick(e):
     o = ORN[e['j']]; x = e['x'] + rng.uniform(-.1, .1); z = rng.uniform(-.1, .1)
     y = clip('crackle_glass_thin', cyc('tick', TICK_SRC), length=rng.uniform(.025, .035), fade_ms=10)
     y = glass_tone(soft_attack(repitch(y, o['c'] + rng.uniform(-150, 150)), .5, .5), lpf=10000, bell=-7)
-    g = EV('TK', -37) + 10 * e['th'] + o['g'] * .5 + rng.uniform(-2, 0)
+    g = EV('TK', -35) + 10 * e['th'] + o['g'] * .5 + rng.uniform(-2, 0)
     put(norm(y), e['t'], pan_of(x, 1.0, z, e['t']), g, 'tick', c=2.5)
 
 
@@ -305,7 +310,7 @@ def collapse(e):
     s = glass_tone(repitch(clip('pop_small', 12, fade_ms=40), o['c'] - 100), lpf=10000, bell=-6)
     th = warm(clip('soft_thud', o['thud']), ls=(160, 6), bell=(3000, -8), hs=(5000, -8), lpf=1800)
     stack([(f, 0, EV('BRF', -3), 'brk', True), (s, .012, EV('BRS', -1.5), 'brk_shell', False), (th, .02, EV('BRT', -2), 'brk_body', False)],
-          t, p, EV('BRK', -20) + o['g'], EV('CB', 3.0))
+          t, p, EV('BRK', -23.5) + o['g'], EV('CB', 1.8))
 
 
 def payoff(e):
@@ -318,9 +323,9 @@ def payoff(e):
     br = glass_tone(repitch(clip('shatter_small', 14, fade_ms=80), -500), lpf=7500, bell=-9)
     th = warm(clip('soft_thud', 8), ls=(150, 6), bell=(3000, -8), hs=(5000, -8), lpf=1600)
     th2 = warm(clip('soft_thud', 12), ls=(150, 4), bell=(3000, -8), hs=(5000, -8), lpf=1600)
-    stack([(f, 0, EV('PYF', -4), 'pay', True), (s, .015, EV('PYS', -1), 'pay_shell', False), (th, .02, EV('PYT', -1), 'pay_body', False),
-           (br, .035, EV('PYB', -6), 'pay_body', False), (c2, .12, EV('PYC', -4), 'pay_shell', False),
-           (th2, .14, -6, 'pay_body', False)], t, p, EV('PAY', -15), EV('CP', 3.0))
+    stack([(f, 0, EV('PYF', -4), 'pay', True), (s, .015, EV('PYS', 0), 'pay_shell', False), (th, .02, EV('PYT', 1), 'pay_body', False),
+           (br, .035, EV('PYB', -2), 'pay_body', False), (c2, .12, EV('PYC', -2), 'pay_shell', False),
+           (th2, .14, -6, 'pay_body', False)], t, p, EV('PAY', -18.5), EV('CP', 1.2))
 
 
 def petal(e):
@@ -336,14 +341,14 @@ def petal(e):
         y = glass_tone(soft_attack(repitch(y, o['c']), .5, .5), lpf=10000, bell=-7)
         put(norm(y), e['t'], p, EV('PT', -27) + o['g'] - 6, 'petal', c=2.5)
     if j == 3 and k == 0:          # the mirror shell opening: one quiet crystal-glass ring, the sparkle of the payoff
-        y = glass_tone(repitch(clip('tinkle', 4, fade_ms=200), -200), lpf=9000, bell=-6, hs=-5)
+        y = glass_tone(repitch(clip('tinkle', 4, length=.3, fade_ms=150), -200), lpf=9000, bell=-6, hs=-5)
         put(norm(y), e['t'] + .01, p * .5, EV('RING', -31), 'ring', primary=False, c=3.0)
 
 
 def tink(e):
     """a shard dropping into the brass cup: one clear, separate glass tap, each quieter than the last (the tail)."""
     j = e['j']; o = ORN[j]; k = e['_k']; p = pan_of(e['x'], .25, e['z'], e['t'])
-    y = clip('tinkle', cyc('tink', TINK_SRC), length=rng.uniform(.14, .2), fade_ms=70)
+    y = clip('tinkle', cyc('tink', TINK_SRC), length=rng.uniform(.1, .15), fade_ms=60)   # short: two rings never overlap into beats
     y = glass_tone(soft_attack(repitch(y, o['c'] + rng.uniform(-200, 200)), .5, .5), lpf=10000, bell=-7)
     g = EV('LD', -27) + o['g'] - 3 * k + 3 * float(np.clip(e['size'] / .26, .5, 1)) - 3 + rng.uniform(-1, 1)
     put(norm(y), e['t'], p, g, 'tink', c=3.0)
@@ -391,14 +396,15 @@ TIP_N = [0]
 
 
 def tip(e):
-    """a late shard rolling over in the crater: one soft grain as it starts, one clear glass tap as it lands; the three
-    tips step down in level, so the tail decays into silence."""
+    """a late shard rolling over in the crater: one soft grain as it starts, one clean glass ring as it lands on its
+    side; the three tips step down in level, so the tail decays into silence."""
     t, x, z = e['t'], e['x'], e['z']; p = pan_of(x, .25, z, t); k = TIP_N[0]; TIP_N[0] += 1
     y = soft_tone(repitch(clip('crumble_powder', cyc('crumb', CRUMB), length=.05, fade_ms=20), -200))
-    put(norm(y), t, p, EV('TIPG', -27) - 2 * k, 'tip', c=1.8)
-    y = clip('tinkle', [14, 13, 3][k % 3], length=.16, fade_ms=60)
-    y = glass_tone(soft_attack(repitch(y, [-150, 100, 300][k % 3]), .5, .5), lpf=10000, bell=-7)
-    put(norm(y), t + .17, p, EV('TIP', -27) - 2.5 * k, 'tip2', primary=False, c=3.0)
+    put(norm(y), t, p, EV('TIPG', -24) - 2 * k, 'tip', c=1.8)
+    src, cents, ln = [(14, -150, .29), (4, 200, .3), (3, 300, .28)][k % 3]   # single clean glass rings, each one higher (rings without beating partials)
+    y = clip('tinkle', src, length=ln, fade_ms=150)
+    y = glass_tone(soft_attack(repitch(y, cents), .8, .4), lpf=10000, bell=-7)
+    put(norm(y), t + .17, p, EV('TIP', -17) - 2.5 * k, 'tip2', primary=False, c=2.5, pk=EV('TIPK', -16) - 1.5 * k)
 
 
 def creak(e):

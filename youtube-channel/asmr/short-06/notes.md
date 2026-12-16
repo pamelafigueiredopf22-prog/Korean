@@ -144,8 +144,40 @@ second-derivative scan; contacts / collapses / payoff / cap landings / tips / li
   400 ms momentary loudness; master limiter gain reduction <= 1.7 dB anywhere (only on the payoff).
 - master_v3.sh's alimiter delay is 95 samples (measured with an impulse); the score's compensation is now 95 (was 96).
 
+**Sound v4 A / B (Dec 16): two alternative scores for the owner to choose by ear** (owner: "they're not that
+satisfying ... make them satisfying to listen to, so people get invested in the sounds"). The v3 score is kept as
+`sound_v3b.py`; `sound.py` = variant A. Both: grade-A clean foley only, no saturation / compression, gaps >= 150 ms are
+digital silence, onsets sample-locked to events.json, 95-sample limiter compensation, tone.py strict limits met
+(2-6 kHz <= 6 %, 6-12 kHz <= 3 %; the relaxed 9 % / 4 % allowance was not needed).
+- Shared changes: the glass is no longer pitched down a fifth and low-passed into thuds (moderate 3.3 kHz dip, 9 kHz
+  shelf, low-pass 9-11 kHz); crazing ticks thin progressively (sparse -> closer and louder as the craze spreads); every
+  crack is staged (first fracture tick -> shell giving way -> felt thump -> petals opening -> separate glass taps in the
+  brass cup -> cap clink -> silence); per-ornament variety (blush small and bright, butter bigger and deeper, mirror =
+  payoff); a per-clip peak ceiling so no tick or tinkle peaks like a big hit; tail rings chosen / cut so no two
+  partials beat (a beating ring reads as a buzz). Envelope periodicity at 30-500 Hz checked on every layer (<= 15.7 dB
+  line-over-median; random crackle ~13, a buzz ~29).
+- A "delicate and crystalline": light-bulb pop cascade, single ice-crack ticks, clear glass taps, a short crystal ring
+  as the mirror opens. audio_A.wav: -18.0 LUFS, TP -3.7, LRA 13.5; tone <500 Hz 76.0 %, 2-6 kHz 4.1 %, 6-12 kHz 1.1 %;
+  payoff +3.3 dB over anything else (100 ms RMS), limiter <= 1.6 dB, only on the payoff.
+- B "rich and crunchy": thin ice / meringue: a dense hammer-on-bottle crunch + a biscuit bite + the bulb pop + a deep
+  felt thump per ornament, crunchy petals, warmer spoon-on-cup taps, fuller glitter pour; payoff = two long crunches
+  back to back. audio_B.wav: -18.0 LUFS, TP -3.8, LRA 13.8; tone <500 Hz 74.7 %, 2-6 kHz 5.7 %, 6-12 kHz 0.8 %;
+  payoff +3.6 dB, limiter <= 1.7 dB on the payoff.
+
 ## Sound credits
-Sound v3 (Dec 16, `sound.py`; the v2 score is kept as `sound_v2.py`) uses only the cleaned, graded library
+Sound v4 (Dec 16): `sound_A.py` (= `sound.py`) and `sound_B.py` use only the cleaned, graded library `asmr/foley_clean/`
+(grade A; exact files in `build/foley_log_A.json` / `build/foley_log_B.json` -> `used`). All other clips are CC0.
+Edited: trimmed, re-pitched (resampled), EQ, level, fades. No synthesis.
+- Both A and B:
+  - "Light Bulb Pop.mp3" by CGEffex, https://freesound.org/s/92642/, CC BY 3.0 (pop_small_12)
+  - "crystal_glass.wav" by reinsamba, https://freesound.org/s/35631/, CC BY 3.0 (tinkle_04)
+  - "metal clink" by daenerys, https://freesound.org/s/260721/, CC BY 3.0 (metal_knock_soft_19)
+  - "Brush Writing SFX" by runirasmussen, https://freesound.org/s/178445/, CC BY 3.0 (fabric_brush_01)
+  - "two thumps.aif" by gpenn76, https://freesound.org/s/235689/, CC BY 3.0 (soft_thud_13)
+- B only:
+  - "Person Eating Chips" by RuonVNiekerk, https://freesound.org/s/327916/, CC BY 3.0 (crunch_crisp_17)
+
+Sound v3 (Dec 16, now `sound_v3b.py`; the v2 score is kept as `sound_v2.py`) uses only the cleaned, graded library
 `asmr/foley_clean/` (grade A only; FSD50K / Freesound recordings, denoised, see `foley_clean/index.json` and
 `foley/LICENSES.csv`; the exact files are listed in `build/foley_log.json` -> `used`). All other clips used are CC0.
 Edited: trimmed, re-pitched (resampled), EQ, level, fades. No synthesis.
