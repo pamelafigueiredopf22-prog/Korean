@@ -22,8 +22,8 @@ v3 (owner feedback Dec 16: "too loud, dirty, not a clean and satisfying sound"; 
   level gain envelopes: tame() rounds the first-ms spikes of a single clip (a smooth gain dip, never waveshaping), and
   the felt-rub texture slice gets a slow 150 ms gain ride so it stays even. master_v3.sh does the loudness (-16 LUFS)
   and its limiter is only a safety net (about 4 dB on the payoff's first milliseconds, <= 3 dB anywhere else).
-- master_v3.sh's alimiter delays by 96 samples (2 ms look-ahead): raw.wav is advanced by that much (circularly) so
-  every onset stays sample-locked after mastering; the loop seam gets a smooth 3 ms dip around those 96 zeros.
+- master_v3.sh's alimiter delays by 95 samples (2 ms look-ahead, measured): raw.wav is advanced by that much (circularly) so
+  every onset stays sample-locked after mastering; the loop seam gets a smooth 3 ms dip around those 95 zeros.
 - The clip loops: rendered on a padded timeline, head and tail folded back (circular).
 - Deterministic: one seeded rng; SOLO=kind,kind renders build/solo.wav with only those kinds (sync checks)."""
 import json, os, sys
@@ -219,27 +219,41 @@ b0 = real_of(creak_e['s'] + creak_e['dur']); i0 = int(b0 * SR); fo = int(.12 * S
 penv[i0:i0 + fo] *= np.linspace(1, 0, fo); penv[i0 + fo:int((ev['t_pay'] + .2) * SR)] = 0   # the silent breath
 penv = np.sqrt(np.clip(penv, 0, 1))                     # level follows the squash rate, softly
 if not SOLO or 'felt_tex' in SOLO:
-    TEXF = 'fabric_rub/fabric_rub_tex_03.wav'; used.add(TEXF)
-    src = foley.load_clean('fabric_rub', 'A', foley.files_clean('fabric_rub', 'A', 'all').index(TEXF), kind='all')
+    # soft felt fibres, not hands: alternating slices of two clean brush-on-canvas strokes (steady, no rhythm), pitched
+    # down 5-7 semitones and kept dark (low-passed ~1.3 kHz), joined with 90 ms equal-power crossfades. Static level.
+    BR = []
+    for nb in (1, 2):
+        rel = f'fabric_brush/fabric_brush_x{nb:02d}.wav'; used.add(rel)
+        BR.append(foley.load_clean('fabric_brush', 'A', foley.files_clean('fabric_brush', 'A', 'all').index(rel), kind='all').astype(np.float32))
+    xf = int(.09 * SR); fin = np.sin(np.linspace(0, np.pi / 2, xf)).astype(np.float32); fout = fin[::-1].copy()
+
+    def felt_bed(m, seed):
+        r = np.random.default_rng(seed); out = np.zeros(m + xf, np.float32); i, k = 0, int(r.integers(2))
+        while i < m:
+            src = BR[k % 2]; k += 1
+            y = repitch(src[int(r.uniform(.02, .08) * SR):int(r.uniform(.42, .47) * SR)], r.uniform(-700, -500))[ON:]
+            y = y.copy(); y[:xf] *= fin; y[-xf:] *= fout
+            n = min(len(y), len(out) - i); out[i:i + n] += y[:n]; i += len(y) - xf
+        return out[:m]
+
     on_ = np.concatenate([[0], (penv > 0).astype(np.int8), [0]]); d_ = np.diff(on_)
     wins = list(zip(np.where(d_ == 1)[0], np.where(d_ == -1)[0]))
     if len(wins) > 1 and wins[0][0] == 0 and wins[-1][1] == NS:          # the press that wraps over the loop seam
         wins = [(wins[-1][0], wins[0][1] + NS)] + wins[1:-1]
     mal_x = np.array(ev['mal'])[:, 0]
     for n_, (a_, b_) in enumerate(wins):
-        m = b_ - a_; s0 = int((.15 + .9 * n_) * SR) % (len(src) - m - 1)
-        y = src[s0:s0 + m].copy()
-        y = lp(warm(y, ls=(180, 4), bell=(3000, -12), hs=(4000, -12), lpf=None, hpf=60), 1100, 4)[:m]
-        hw = np.hanning(int(.15 * SR)); hw /= hw.sum()                   # level-steady: a slow (150 ms) gain ride on
-        ev_ = np.sqrt(np.convolve(y * y, hw, 'same')); ev_ = np.maximum(ev_, .5 * np.median(ev_)) + 1e-9   # this one
-        y = (y / ev_).astype(np.float32)                                 # clip, so the rub stays even (no clipping)
-        tt_ = np.arange(m) / SR; fo_ = min(.08, m / SR / 4)                # every press: one steady soft fibre rub,
-        pe = (np.clip(tt_ / fo_, 0, 1) * np.clip((m / SR - tt_) / fo_, 0, 1)).astype(np.float32)   # on only while pressing
-        y = norm(tame(y, float(os.environ.get('CTEX', 1.8)), .1)) * pe
+        m = b_ - a_
+        y = felt_bed(m + int(.2 * SR), 610 + n_)
+        y = lp(warm(y, ls=(180, 5), bell=(2800, -10), hs=(3500, -10), lpf=None, hpf=70, tail_ms=0), float(os.environ.get('FTLP', 1300)), 4)
+        y = y[int(.1 * SR):int(.1 * SR) + m]                               # (the filters settle in the 100 ms pre-roll)
+        y = norm(y)
+        tt_ = np.arange(m) / SR; fo_ = min(.12, m / SR / 4)                # every press: one steady soft fibre brush,
+        pe = (np.sin(np.pi / 2 * np.clip(tt_ / fo_, 0, 1)) ** 2 * np.sin(np.pi / 2 * np.clip((m / SR - tt_) / fo_, 0, 1)) ** 2).astype(np.float32)
+        y = y * pe                                                         # on only while pressing, raised-cosine edges
         f = min(NF - 1, int(a_ / SR * FPS) % NF)
         p = pan_of(mal_x[f], 1.0, 0, a_ / SR, .3)
         for ch, gch, dd in ((L, np.cos((p + 1) * np.pi / 4), 0), (R, np.sin((p + 1) * np.pi / 4), int(.0004 * SR))):
-            yy = np.roll(y, dd) * gch * db(float(os.environ.get('FT', -21.5))) * np.sqrt(2)             # a soft fibre rub, tiny ITD for width
+            yy = np.roll(y, dd) * gch * db(float(os.environ.get('FT', -26))) * np.sqrt(2)             # tiny ITD for width
             idx = (P + a_ + np.arange(m))
             ch[idx % N] += yy
         log.append((a_ / SR, 'felt_tex', m / SR, False))
@@ -258,7 +272,7 @@ def contact(e):
 def tick(e):
     """hairline crazing: one short, dark crackle slice, pitched down, very quiet."""
     a = e['a']; x = e['x'] + rng.uniform(-.1, .1); z = rng.uniform(-.1, .1)
-    y = clip('crackle_glass_thin', cyc('tick', GLASS_TICK), length=rng.uniform(.03, .05), fade_ms=12)
+    y = clip('crackle_glass_thin', cyc('tick', GLASS_TICK), length=min(rng.uniform(.03, .05), .033), fade_ms=12)   # one crackle, no trailing second impulse
     y = sparkle_tone(soft_attack(repitch(y, rng.uniform(-500, -250)), 1.0, .4))
     put(norm(y), e['t'], pan_of(x, 1.0, z, e['t']), float(os.environ.get('TK', -31)) + 6 * a + rng.uniform(-2, 0), 'tick', c=2.0)
 
@@ -296,15 +310,19 @@ def payoff(e):
     y = glass_tone(soft_attack(repitch(y, -800), 4, .15), lpf=5500, bell=-11)
     b = warm(clip('crumble_powder', 1, start=1.835, length=.45, fade_ms=90), ls=(170, 3), bell=(3200, -8),
              hs=(6000, -8), lpf=3500)
-    stack([(y, 0, 0, 'pay', True), (repitch(b, -200), .004, float(os.environ.get('PAYB', -3)), 'pay_body', False)], t, p,
-          float(os.environ.get('PAY', -14.8)), float(os.environ.get('CP', 1.8)))
+    layers = [(y, 0, 0, 'pay', True), (repitch(b, -200), .004, float(os.environ.get('PAYB', -3)), 'pay_body', False)]
+    for it in [v for v in os.environ.get('PAYSTEPS', '').split(',') if v]:
+        s0, dt, cents, g = (float(v) for v in it.split(':'))
+        b2 = warm(clip('crumble_powder', 1, start=s0, length=.45, fade_ms=90), ls=(170, 3), bell=(3200, -8), hs=(6000, -8), lpf=3500)
+        layers.append((repitch(b2, cents), dt, g, 'pay_body', False))
+    stack(layers, t, p, float(os.environ.get('PAY', -14.8)), float(os.environ.get('CP', 1.8)))
 
 
 def spill(e):
     """the glitter core slumping out: one contiguous slice of the clean paprika crush (pitched down a fifth:
     heavier, warmer, softer grains), sustained while the core pours, then thinning out."""
     t = e['t']; d = real_of(e['s'] + e['dur']) - t; big = e['j'] == 3
-    tail = .8 if big else .45; n = d + tail; r = 2 ** (700 / 1200)    # critic fix: shorter thinning tail (was 1.3 / .6 s: isolated pops)
+    tail = float(os.environ.get('SPT', .8)) if big else .45; n = d + tail; r = 2 ** (700 / 1200)    # critic fix: shorter thinning tail (was 1.3 / .6 s: isolated pops)
     y = clip('crumble_powder', 3, start=.26 + .28 * (e['j'] % 3), length=n / r + .01, fade_ms=10)   # critic fix: paprika crush (was puffed rice tex_05: 25 pops/s over 8x)
     y = warm(repitch(y, -700), ls=(200, 4), bell=(3000, -13), hs=(5000, -9), lpf=2600)
     tt = np.arange(len(y)) / SR - ON / SR
@@ -322,7 +340,7 @@ def land(e):
     g = float(os.environ.get('LD', -31)) + 6 * float(np.clip(s / .26, .4, 1.0)) + rng.uniform(-2, 1)
     if e['cap']:     # brass cap: a muted metal tube on carpet, the start only
         y = warm(clip('metal_knock_soft', 14, length=.16, fade_ms=50), ls=(200, 4), bell=(3200, -9), hs=(6000, -8), lpf=3000)
-        put(norm(y), t, p, -22, 'cap', c=1.8); return
+        put(norm(y), t, p, float(os.environ.get('CAPG', -22)), 'cap', c=1.8); return
     if surf == 'glass':      # petals settling in the cup: a soft spoon-on-glass click
         y = clip('tinkle', cyc('click', GLASS_CLICK), length=rng.uniform(.05, .08), fade_ms=30)
         y = sparkle_tone(soft_attack(repitch(y, rng.uniform(-400, -150)), 1.0, .4))
@@ -343,7 +361,7 @@ def speck(e):
 def lift(e):
     """the felt peeling off the broken shell: a soft brush on canvas."""
     y = warm(clip('fabric_brush', 1, fade_ms=40), ls=(200, 3), bell=(3500, -9), hs=(6000, -9), lpf=2500)
-    put(norm(y), e['t'], pan_of(e['x'], 1.1, 0, e['t'], .3), -17, 'lift')
+    put(norm(y), e['t'], pan_of(e['x'], 1.1, 0, e['t'], .3), float(os.environ.get('LFT', -17)), 'lift')
 
 
 def tip(e):
@@ -406,7 +424,7 @@ def fold(x):
 
 x = np.stack([fold(L), fold(R)])
 x = x * db(float(os.environ.get('RAWG', -18)))           # plain fixed gain only; master_v3.sh sets the loudness
-MD = 96; f3 = int(.003 * SR); dip = np.ones(NS, np.float32)    # alimiter look-ahead in master_v3.sh = 96 samples
+MD = 95; f3 = int(.003 * SR); dip = np.ones(NS, np.float32)    # alimiter look-ahead in master_v3.sh = 95 samples (measured)
 dip[NS - f3:] = np.cos(np.linspace(0, np.pi / 2, f3)) ** 2; dip[:MD] = 0; dip[MD:MD + f3] = np.sin(np.linspace(0, np.pi / 2, f3)) ** 2
 x = np.roll(x * dip, -MD, axis=1)
 os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)

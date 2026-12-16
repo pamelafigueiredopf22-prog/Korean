@@ -6,8 +6,8 @@ more low end, less 3.5 kHz, softer top - was "indeed the right direction"). That
 - Only the cleaned library (foley.load_clean, grade A; nothing from the old foley.load()). Denoised clips whose tails
   end in true zeros, so nothing hisses or stacks up between hits.
 - Few, deliberate sounds. Every contact = ONE clean primary sample + at most ONE quiet body layer. No grain swarms:
-  the rolling crush is a steady cadence of single, well-spaced warm grit-crunch grains (~5/s, at most two ringing)
-  plus a sparse small sugar crunch (~2/s);
+  the rolling crush is a steady cadence of single warm grit-crunch grains (4-8/s; denser grains are softer, so the
+  grind's loudness stays even and sits well under the payoff) plus a sparse small sugar crunch (~2/s);
   hairline ticks, shard landings and crumbs are thinned to well-spaced single clicks.
 - Warm close-mic tone per sound, BEFORE mixing: candy / snap / glass samples are pitched down 2-7 semitones (payoff: 12; a bigger,
   rounder sugar slab), get a proximity low shelf (+4..+6 dB at 220 Hz), a -6..-10 dB bell at 3.5 kHz, a -6 dB high shelf
@@ -16,14 +16,15 @@ more low end, less 3.5 kHz, softer top - was "indeed the right direction"). That
 - Levels are static: each key contact (and any contact landing within 40 ms of it, e.g. a break and the drum dropping
   into it) is summed and given ONE clip gain so its peak sits at a set level (PEAK); every texture grain is set to the
   same peak. A short raised-cosine fade-in (1-8 ms) rounds off each clip's first-millisecond spike. No saturation, no
-  soft clipping, no compressor, no limiter here; raw.wav is plain gain to -27 LUFS and master_v3.sh does -16 LUFS.
-  Honest note: this material is impulsive (single crunches have 17-22 dB peak-to-400 ms-loudness), so master_v3's
-  look-ahead limiter still takes about 2-4 dB off the contacts and ~6.5 dB off the payoff peak (no clipping).
+  soft clipping, no compressor, no limiter here; raw.wav is plain gain to -27 LUFS and master_v3.sh does -18 LUFS.
+  Balance (Dec 16, payoff pass): the grind, strips, breaks and contacts sit low, so the payoff is the loudest moment
+  (+3.3 dB on 100 ms RMS, +2.5 LU on 400 ms momentary loudness over anything else) while master_v3's limiter stays a
+  safety net (<= 1.9 dB gain reduction anywhere, only on the payoff body).
 - Stereo: contacts follow the on-screen position (|pan| <= .45); texture grains reach the far mic 0.25-0.6 ms later
   (spaced pair, equal level), alternating sides, so the image is wide (lr_corr ~0.55) without any hard-panned click.
 - Primary onsets are sample-locked to events.json (5 ms onset of every clean one-shot placed on the event sample).
-- Payoff (burst 13.61 s): the richest moment, a slow-motion (half-speed) bottle-glass break as the primary, a deep
-  felt thump as its body, then the roller's dull landing and a slow, warm debris grind.
+- Payoff (burst 13.61 s): the richest moment, a slow-motion (half-speed) bottle-glass break as the primary over a dense
+  warm dirt-crunch body (three single clean steps across ~0.6 s, see burst()), then a slow, warm debris grind.
 - master_v3.sh's alimiter delays by 95 samples (2 ms look-ahead, measured): raw.wav is advanced by that much
   (circularly) so every onset stays sample-locked after mastering; the loop seam gets a smooth 3 ms dip.
 - Deterministic (fixed seeds). Debug env: ONLY=kind,.. / ONLYROLE=primary render stems; PEAKS=1 / CREST=1 print levels.
@@ -228,7 +229,12 @@ env = np.maximum(np.convolve(act, sm, 'same') - .02, 0) / .98          # hard ze
 # the rolling crunch itself: a steady cadence of single warm grit steps (one dirt-crunch step each, <= 4/s, at most two
 # ringing at once), alternating either side of the drum, plus a sparse small sugar crunch (<= 2/s) for the candy detail
 GR_CRUNCH = [('crunch_candy', 17), ('crunch_candy', 18), ('crunch_candy', 13), ('crunch_crisp', 13), ('crunch_candy', 15)]
-GRITG = db(float(os.environ.get('GRITG', '-14.5'))); CANDG = db(float(os.environ.get('CANDG', '-20')))   # grain peaks, dBFS
+GRITG = db(float(os.environ.get('GRITG', '-23.5'))); CANDG = db(float(os.environ.get('CANDG', '-24')))   # grain peaks, dBFS
+
+
+# per-grain level ~ act^-0.75: where the drum rolls faster the grains come denser but each is softer, so the grind's loudness
+# stays nearly even (no loud stretches competing with the payoff); a static gain per grain, not a dynamics process
+GDENS = dict(grain=.75)
 
 
 def stream(step, make, gain, kind, seed):
@@ -250,7 +256,7 @@ def stream(step, make, gain, kind, seed):
         d = r.uniform(.25, .6) * 1e-3 * SR; far = foley._shift(np.concatenate([x, np.zeros(int(d) + 2, np.float32)]), d)
         near = np.concatenate([x, np.zeros(int(d) + 2, np.float32)])
         st = np.stack([near, far], 1) if j % 2 else np.stack([far, near], 1)
-        put(st * np.float32(np.sqrt(.5)), t, X, 0, gain * db(r.uniform(-1, 0)) * (.8 + .2 * a), kind, 'texture', pan=p)
+        put(st * np.float32(np.sqrt(.5)), t, X, 0, gain * db(r.uniform(-1, 0)) * (.8 + .2 * a) * max(a, .45) ** -GDENS.get(kind, 0), kind, 'texture', pan=p)
 
 
 def diffuse(x, ms, seed):
@@ -269,7 +275,7 @@ GSH = float(os.environ.get('GSH', '0')); GHP = float(os.environ.get('GHP', '150'
 def grit_grain(r, slow, j):
     x = GRITC[int(r.integers(len(GRITC)))]
     if SMEAR: x = diffuse(x, SMEAR, int(r.integers(1 << 30)))
-    return warm(pitch(x, r.uniform(-3.5, -1.5) - (2 if slow else 0)), shelf=GSH, bell=-6, hs=-6, cut=7000, hpf=GHP)
+    return warm(pitch(x, r.uniform(-3.5, -1.5) - (2 if slow else 0)), shelf=GSH, bell=-6, hs=-6, cut=2500, hpf=GHP)
 
 
 def candy_grain(r, slow, j):
@@ -277,7 +283,7 @@ def candy_grain(r, slow, j):
     return warm(trim(pitch(clip(c, n), r.uniform(-7, -5) - (2 if slow else 0)), .1), shelf=6, bell=-10, hs=-8, cut=8000, hpf=80)
 
 
-stream(tuple(float(v) for v in os.environ.get('GSTEP', '.14,.22').split(',')), grit_grain, GRITG, 'grain', 401)
+stream(tuple(float(v) for v in os.environ.get('GSTEP', '.1,.15').split(',')), grit_grain, GRITG, 'grain', 401)
 stream((.35, .6), candy_grain, CANDG, 'sugar', 402)
 
 
@@ -307,7 +313,7 @@ def pane_break(e):
     (c, n), st = BREAK[kind]
     x = warm(pitch(clip(c, n), st), shelf=6, bell=-9, cut=10000)
     put(x, t, e['x'], e['z'], 1.0 * g, 'break')
-    put(warm(pitch(GRIT[{'star': 0, 'web': 4, 'diag': 2, 'crumble': 5}[kind]], -3), shelf=2, bell=-6, cut=6000, hpf=110),
+    put(warm(pitch(GRIT[{'star': 7, 'web': 4, 'diag': 2, 'crumble': 5}[kind]], -3), shelf=2, bell=-6, cut=6000, hpf=110),
         t + .012, e['x'], e['z'], BODY * g, 'break', 'body')
 
 
@@ -339,7 +345,10 @@ def drop(e):
     """the heavy drum settles into the broken mosaic: a round, dull felt thud (centre, low-passed)."""
     i = _di[0]; _di[0] += 1; c, n = THUD[i % len(THUD)]
     g = float(np.clip(e['size'] / .026, .7, 1.5))
-    put(warm(pitch(clip(c, n), -1), shelf=3, bell=0, hs=0, cut=1400, hpf=95), e['t'], e['x'], 0, .4 * g, 'drop', pan=0.0)
+    y = warm(pitch(clip(c, n), -1), shelf=3, bell=0, hs=0, cut=1400, hpf=95)
+    if abs(e['t'] - tb) < .05:      # under the payoff: a quiet landing, polarity set so its low end adds to the dirt body
+        y = -y * .25                 # instead of stacking on the glass break's first peak (no level change elsewhere)
+    put(y, e['t'], e['x'], 0, .4 * g, 'drop', pan=0.0)
 
 
 def spread(e, w):
@@ -390,13 +399,22 @@ def creak(e):
 
 
 def burst(e):
-    """the payoff: a slow-motion (half-speed, one octave down) bottle-glass break = the big, glassy, sugary crunch,
-    with one deep felt thump as its body. Full and warm, not a spike."""
+    """the payoff: a slow-motion (half-speed, one octave down) bottle-glass break = the big, glassy, sugary crunch, over a
+    dense warm crunch body: three single steps of the clean dirt-crunch recording (crumble_powder_tex_01), each pitched
+    down 2-4 semitones, given 30 ms of grain diffusion (the micro-impacts spread like crushed sugar) and the proximity EQ.
+    The first lands with the break, the other two 0.28-0.31 s later as the drum sinks through the slab, so the crunch
+    keeps its weight for ~0.6 s. Few clean layers, no swarm; full and warm, not a spike."""
     t, x, z = e['t'], e['x'], e['z']
     prim = warm(pitch(clip('shatter_small', 12), -12), shelf=5, bell=-10, hs=-8, cut=8000, hpf=70)
-    put(prim, t, x, z, .55, 'burst')
-    body = warm(pitch(clip('soft_thud', 13), -2), shelf=4, bell=0, hs=0, cut=900, hpf=80)
-    put(body, t + .015, x, z, .9, 'burst', 'body', pan=0.0)
+    put(prim, t, x, z, .70, 'burst')
+    src = clip('crumble_powder', 1, 'texture')
+    # (source onset s, offset after the break s, semitones, level dB, diffusion seed): chosen so the layers' peaks interleave
+    for s, dt, st, g, sd in ((3.3462, .004, -2, 0, 93), (0.45, .309, -4, -1, 99), (5.2883, .281, -2, -3, 117)):
+        s0 = int(s * SR); y = src[s0 - ON:s0 - ON + int(.5 * SR)].copy(); y[:ON] = 0
+        y = diffuse(trim(y, .5, .3), 30, sd)
+        y = warm(pitch(y, st), shelf=3, bell=-8, hs=-8, cut=5000, hpf=70)
+        w5 = int(.05 * SR); y = y / (np.sqrt(np.convolve(y * y, np.ones(w5) / w5, 'same')).max() + 1e-12) * .1   # unit 50 ms RMS
+        put(y, t + dt, x, z, db(g), 'burst', 'body', pan=0.0, atk=6)
 
 
 # thin the crack ticks to single, well-spaced clicks (>= 45 ms apart), lands to >= 55 ms (settle) / 35 ms, crumbs >= 60 ms
@@ -411,8 +429,9 @@ thin('tick', lambda e: .045)
 thin('land', lambda e: .055 if tb <= e['t'] < tb + 1.6 else .035)
 thin('crumb', lambda e: .06)
 
-# each key contact's sample peak (dBFS before the final -27 LUFS trim); size scales it gently
-PEAK = dict(contact=-19, strip=-18.5, snap=-18, break_=-17.5, drop=-20, burst=-14)
+# each key contact's sample peak (dBFS before the final -27 LUFS trim); size scales it gently. The payoff's peak is no
+# higher than a contact's: its loudness comes from its dense body (it is the loudest moment by 100 ms RMS and momentary)
+PEAK = dict(contact=-23, strip=-26, snap=-22, break_=-23, drop=-23, burst=-21.8)
 PEAK.update({k: float(v) for k, v in (kv.split('=') for kv in os.environ.get('PEAKSET', '').split(',') if kv)})
 FN = dict(contact=contact, strip=strip, snap=big_snap, drop=drop, burst=burst, brk=pane_break)
 # key contacts that land within 40 ms of each other (a break and the drum dropping into it, a strip and the contact)
